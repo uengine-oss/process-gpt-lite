@@ -24,6 +24,24 @@
 - 회사 스위치는 꺼진 채로 나간다. 실제 모델로 잰 결과가 기준을 넘은 뒤 켠다.
 - 승인된 설계와 스펙의 배우기 부분을 `raise-model-and-learn` 에서 옮겨 온다.
 
+## Capabilities
+
+### New Capabilities
+
+- `learned-ways`: 올린 답에서 일하는 순서를 배우고, 다음 같은 일에 쓰고, 효과를 세고, 되풀이해 못 하면 쉬게 한다.
+
+### Modified Capabilities
+
+- `folder-skills`: 「등록한 스킬은 실행에서 쓰인다」에 배운 방식의 예외를 더한다.
+- `llm-usage-tags`: `run` 꼬리표를 배운 방식을 전달한 실행에도 단다.
+- `model-retry-skill-learning`: 관리자 설정에 「해낸 방식 배우기」를 더하고, 24시간이 지나지 않은 실행은 정리에서 남긴다.
+
+## Impact
+
+- 화면: 답 아래의 배우기 카드, 설정 › 스킬의 「배운 방식」, 시스템 설정의 스위치와 합계.
+- API: `/api/learned/…`와 `/api/admin/learned`(새로). 프로젝트의 다른 구성원에게 가는 메시지에서 배우기의 네 칸을 뺀다.
+- 데이터베이스: SQL 101(새 테이블 둘, 칸 셋). 새 서비스와 환경 변수는 없다.
+
 ## 범위 밖
 
 - 올리기 단추 · 등급 설정 · 이어받기(raise-model-and-learn).

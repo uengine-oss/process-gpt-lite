@@ -7,5 +7,5 @@ begin
     if not exists (select 1 from pg_class where oid = ('public.' || t)::regclass and relrowsecurity) then raise exception '101_learned_ways: no row security on %', t; end if;
     if has_table_privilege('anon', 'public.' || t, 'select') or has_table_privilege('authenticated', 'public.' || t, 'select') then raise exception '101_learned_ways: % is readable', t; end if;
   end loop;
-  if (select count(*) from information_schema.columns where table_schema='public' and (table_name, column_name) in (('pro_model_retry', 'version'), ('pro_model_retry_settings', 'learn_enabled'), ('pro_billing_usage', 'run_id'))) <> 3 then raise exception '101_learned_ways: columns are missing'; end if;
+  if (select count(*) from information_schema.columns where table_schema='public' and (table_name, column_name) in (('pro_learned_drafts', 'tries'), ('pro_model_retry', 'version'), ('pro_model_retry_settings', 'learn_enabled'), ('pro_billing_usage', 'run_id'))) <> 4 then raise exception '101_learned_ways: columns are missing'; end if;
 end $$;

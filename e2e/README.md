@@ -6184,7 +6184,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --proje
 | 요금제에 없는 등급 · 다 쓴 횟수 · 영어 화면 | design | F-RM-05 · `raise.integration` | feature · DB | ✅ |
 | 에이전트 서비스가 옛 판이면 단추가 없고 관리자에게 까닭 · 비밀이 없는 설치의 턴은 예전 그대로 | design | F-RM-06 · RM-08 | feature · DB | ✅ |
 | 고르는 동안 다른 구성원 · 다른 하위 대화의 메시지로는 닫히지 않음(RM-26) · 주인 서버가 사라진 뒤 다시 올리기(RM-29) · 에이전트 없이 처리된 메시지가 단추를 없애지 않음(RM-30) · 두 번 올린 뒤 실패하면 바로 앞 등급이 이음(RM-31 · 32) · 오류 뒤 한 번 더 할 때도 바깥에 한 일은 잠금(RM-33) · 이름이 todo로 시작하는 연결 도구도 판정(RM-34) · 바깥에 한 일은 20번 올려도 두 번 하지 않음 · 남의 일 · 겹쳐 누르기 · 서버가 둘일 때 | design | `raise.integration` | DB | ✅ |
-| 실제 모델이 다른 제공자의 대화를 이어받음 | design | — | 남은 일(tasks 0.3) | ✗ |
+| 실제 모델이 다른 제공자의 대화를 이어받음 · 바깥에 남는 일인지 읽음 | design | 손으로 한 번(12-27, 앞 변경의 record 「실제 모델 시험」) — 이어받기 5/5, 판정 30/30, 한 자리는 재지 못함 · Claude는 재지 않음 | 수동 | ◐ |
 
 ### 217. 지난날의 표를 변경 기록으로 만들어 하루 사본과 견주기 (변경 `openspec/changes/restore-from-change-log`(ADR `design.md`), 스펙 델타 `company-data`)
 
@@ -6220,5 +6220,6 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --proj
 | 영어 화면 · 키보드만으로 저장 | design | F-LW-05 | feature | ✅ |
 | 고객 내용 · 비밀값을 심은 30건이 깨끗한 초안으로 나오지 않음 · 도구가 돌려준 글은 재료에 없음 | design | `learnedDraft.test.js` | 단위 | ✅(읽어서 거르는 모델은 대역) |
 | 다른 사람에게 가지 않음 · 파일을 돌려받은 실행만 셈 · 세 번 해낸 뒤 공유 한 번 · 회사 스킬은 내 fork에 · 일하는 중 올린 일 | design | LW-05 · 08 · 18 · 19 · 20 | DB | ✅ |
+| 막 배운 방식은 열한 개째여도 전달 · 프로젝트의 다른 구성원에게 물음과 방식 이름이 가지 않음 · 폴더에 쓰지 못하면 초안이 남고 다시 저장 · 한 답에서 스무 번 · 다른 회사 | spec-check 12-27 | LW-23~26 | DB | ✅ |
 | 실행마다의 비용(`run:` 꼬리표) | design | `learnedCost.integration` | DB(LiteLLM 표는 임시 표) | ✅ |
 | 실제 모델로 배운 뒤 나아지는지 | design | `server/eval/learnedWays/bench.mjs` | 남은 일(tasks 3.6) — 채점기와 판정은 `learnedBench.test.js` | ✗ |

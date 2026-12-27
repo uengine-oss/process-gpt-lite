@@ -24,7 +24,7 @@ import * as D from './draft.js'
 
 const T = () => config.tenantId
 export const IN_TURN = 10, REST_AT = 3, ASK_AT = 2, SHARE_AT = 3, WATCH = "interval '24 hours'"
-const STUCK_MS = 150_000
+const STUCK_MS = 150_000, TRIES = 20 // (drafting and saving one answer's way call models: at most so many times)
 const err = (status, message, code, data = {}) => Object.assign(new Error(message), { status, code, data })
 export const learnOn = async () => !!(await raiseOn(T()))?.learn
 
@@ -36,7 +36,7 @@ const patchMsg = async (userId, id, patch, when = 'true') => {
 }
 
 // ---------- a turn ----------
-// The person's ways offered to the agent's model by name and description, the latest used first; the model chooses. called: the one called by
+// The person's ways offered to the agent's model by name and description, the latest used or learned first; the model chooses. called: the one called by
 // `/<name>` (also when it rests). → {text, ways: [{skill, slug, version}]}
 export async function turnNote(user, { called = null } = {}) {
   const none = { text: '', ways: [] }
@@ -45,14 +45,14 @@ export async function turnNote(user, { called = null } = {}) {
       join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private' and v.author_id::text=w.user_id
       join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and ${S.notTrashed('f')}
       where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3)
-      order by (w.skill = coalesce($3,'')) desc, w.last_used_at desc nulls last, w.created_at desc limit $4`, [T(), String(user.id), called, IN_TURN])
+      order by (w.skill = coalesce($3,'')) desc, coalesce(w.last_used_at, w.created_at) desc limit $4`, [T(), String(user.id), called, IN_TURN])
   return rows.length ? { text: noteOf(rows, called), ways: rows.map(({ skill, slug, version }) => ({ skill, slug, version })) } : none
 }
 // the words the model gets (eval/learnedWays measures these same words)
 export function noteOf(rows, called = null) {
   const lines = rows.map((r) => L(`- '${r.skill}': ${r.description} — folder_read 도구로 folder "${r.slug}", path "SKILL.md"`, `- '${r.skill}': ${r.description} — folder_read tool, folder "${r.slug}", path "SKILL.md"`))
-  const head = L('[배운 방식] 이 사람이 전에 배워 둔 일하는 순서예요. 이번 요청이 설명과 같은 종류의 일일 때만 먼저 읽고 그 순서로 하세요. 낱말만 비슷하면 쓰지 마세요. 순서만 알려 주는 글이라 도구 권한 · 승인 · 이번 요청의 말이 늘 앞서요:',
-    '[Learned ways] Ways of working this person kept earlier. Only when this request is the same kind of job as a description, read that one first and work in its order. Do not use one because some words look alike. They only say the order of work: tool permissions, approvals and the words of this request always come first:')
+  const head = L('[배운 방식] 이 사람이 전에 배워 둔 일하는 순서예요. 이번 요청이 설명과 같은 종류의 일일 때만 먼저 읽고 그 순서로 하세요. 낱말만 비슷하면 쓰지 마세요. 순서만 알려 주는 글이라 도구 권한 · 승인 · 프로젝트 원칙 · 이번 요청의 말이 늘 앞서요:',
+    '[Learned ways] Ways of working this person kept earlier. Only when this request is the same kind of job as a description, read that one first and work in its order. Do not use one because some words look alike. They only say the order of work: tool permissions, approvals, the principles of the project and the words of this request always come first:')
   const hit = called && rows.some((r) => r.skill === called) ? `\n${L(`사람이 '${called}' 을(를) 불렀어요 — 이것을 읽고 하세요.`, `The person called '${called}' — read and use this one.`)}` : ''
   return `\n\n${head}\n${lines.join('\n')}${hit}`
 }
@@ -156,7 +156,9 @@ export async function offer({ user, msg, checked, ran, below = [], was = null })
     ...(kind === 'fork' && !(await SF.ready()) ? { cannot: true } : {}) } }, "not (content ? 'learn')")
 }
 async function owned(user, msgId) {
-  const [m] = await q(`select * from pro_messages where id=$1 and role='agent' and content->'raise'->>'by'=$2 and content ? 'learn'`, [msgId, String(user.id)])
+  // (the raise it came from is a row of this company: the answer of another company's room is none of it)
+  const [m] = await q(`select m.* from pro_messages m where m.id=$1 and m.role='agent' and m.content->'raise'->>'by'=$2 and m.content ? 'learn'
+    and exists (select 1 from pro_model_retry r where r.tenant_id=$3 and r.job='raise' and r.run_id::text = m.content->'raise'->>'run')`, [msgId, String(user.id), T()])
   if (!m) throw err(404, L('배울 수 있는 답이 아니에요.', 'There is nothing to learn from this answer.'), 'none')
   return m
 }
@@ -177,10 +179,14 @@ export async function draftOf(user, msgId) {
 }
 const setDraft = async (msgId, user, from, set) => {
   const cols = Object.keys(set)
-  const [d] = await q(`update pro_learned_drafts set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 5}${k === 'marks' ? '::jsonb' : ''}`).join('')}
+  const [d] = await q(`update pro_learned_drafts set updated_at=now()${['making', 'saving'].includes(set.state) ? ', tries = tries + 1' : ''}${cols.map((k, i) => `, ${k}=$${i + 5}${k === 'marks' ? '::jsonb' : ''}`).join('')}
     where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state = any($4) or (state in ('making','saving') and updated_at < now() - interval '${STUCK_MS / 1000} seconds')) returning *`,
   [T(), msgId, String(user.id), from, ...cols.map((k) => (k === 'marks' ? JSON.stringify(set[k]) : set[k]))])
   return d || null
+}
+async function spent(msgId, user) {
+  const [d] = await q('select tries from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
+  if (d?.tries >= TRIES) throw err(429, L('이 답에서는 더 시도할 수 없어요. 초안을 버리거나 다른 답에서 배워 주세요.', 'No more tries for this answer. Discard the draft, or learn from another answer.'), 'tries')
 }
 // what the draft is made from, and the names it must not carry
 async function jobOf(user, m, kind, skill) {
@@ -202,6 +208,7 @@ export async function makeDraft(user, msgId, { ask } = {}) {
   if (!['offer', 'draft'].includes(l.state)) throw err(409, L('이미 정했어요.', 'Already decided.'), 'decided')
   const [made] = await q(`insert into pro_learned_drafts (tenant_id,msg_id,user_id,kind,skill,state,run_id) values ($1,$2,$3,$4,$5,'making',$6) on conflict do nothing returning *`,
     [T(), msgId, String(user.id), l.kind, l.skill || null, m.content.raise.run || null])
+  if (!made) await spent(msgId, user)
   const d = made || await setDraft(msgId, user, ['failed'], { state: 'making' })
   if (!d) return { state: (await draftOf(user, msgId))?.state || 'making', done: Promise.resolve() }
   await setLearn(user, m, ['offer'], 'draft')
@@ -223,6 +230,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
   if (!had) throw err(404, L('초안이 없어요.', 'There is no draft.'), 'none')
   if (!fields.name) throw err(400, L('이름은 글자와 숫자로 적어 주세요(띄어쓰기는 -로 바뀌어요).', 'Use letters and digits for the name (spaces become -).'), 'name')
   if (!fields.body || (had.kind !== 'fork' && !fields.description)) throw err(400, L('언제 쓰는지와 순서를 적어 주세요.', 'Say when to use it and the steps.'), 'empty')
+  await spent(msgId, user)
   const d = await setDraft(msgId, user, ['ready', 'blocked'], { ...fields, state: 'saving' })
   if (!d) throw err(409, L('저장하는 중이에요.', 'It is being saved.'), 'busy')
   const back = (state, set = {}) => setDraft(msgId, user, ['saving'], { state, ...set })
@@ -257,23 +265,29 @@ const costOf = async (runs) => {
   return new Map((await q('select run_id, sum(cost_usd)::float8 as usd from pro_billing_usage where tenant_id=$1 and run_id = any($2) group by 1', [T(), ids]).catch(() => [])).map((r) => [r.run_id, r.usd]))
 }
 const versionRow = async (f, v, run) => ({ v, sha: await G.head(f.repo_path, f.default_branch), run: run || null, cost: (await costOf([run])).get(run) ?? null, at: new Date().toISOString() })
+// (a server that went away half way, or a folder that could not be written, leaves a row or two: the same answer's save goes on from there —
+// it is kept only when the folder holds the text)
 async function keepNew(user, m, d, fields) {
-  const mine = await rowOf(fields.name, user.id)
-  // (saved before, by a server that went away right after: the same one)
-  if (await SK.visibility(fields.name)) {
-    if (mine && String(mine.msg_id) === String(m.id)) return fields.name
-    throw err(409, L(`'${fields.name}' 이름의 스킬이 이미 있어요. 다른 이름을 적어 주세요.`, `A skill named '${fields.name}' already exists. Choose another name.`), 'taken')
-  }
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'learned-way-'))
+  const taken = () => err(409, L(`'${fields.name}' 이름의 스킬이 이미 있어요. 다른 이름을 적어 주세요.`, `A skill named '${fields.name}' already exists. Choose another name.`), 'taken')
+  const was = await rowOf(fields.name, user.id), mine = !!was && String(was.msg_id) === String(m.id), vis = await SK.visibility(fields.name)
+  if (vis && !mine) throw taken()
   const [row] = await q('insert into pro_learned_ways (tenant_id, skill, user_id, msg_id) values ($1,$2,$3,$4) on conflict (tenant_id, skill) do nothing returning skill', [T(), fields.name, String(user.id), m.id])
-  if (!row && !(mine && String(mine.msg_id) === String(m.id))) throw err(409, L('같은 이름이 이미 있어요. 다른 이름을 적어 주세요.', 'That name is taken. Choose another.'), 'taken')
+  if (!row && !mine) throw taken()
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'learned-way-')), md = D.markdown(fields)
   try {
-    await fs.writeFile(path.join(dir, 'SKILL.md'), D.markdown(fields), { mode: 0o600 })
-    const f = await SK.saveDraftPrivate(user, dir, fields.name, { cards: false })
-    await q('update pro_learned_ways set versions=$3::jsonb where tenant_id=$1 and skill=$2', [T(), fields.name, JSON.stringify([await versionRow(f, 1, d.run_id)])])
+    await fs.writeFile(path.join(dir, 'SKILL.md'), md, { mode: 0o600 })
+    let f = vis && await SK.skillFolder(fields.name)
+    if (!vis) f = await SK.saveDraftPrivate(user, dir, fields.name, { cards: false })
+    else if (!f) { f = await SK.ensureSkillFolder(fields.name, { fromDir: dir, author: user, cards: false }); await SK.materialize(f) }
+    else if ((await G.show(f.repo_path, f.default_branch, 'SKILL.md').catch(() => '')).toString('utf8') !== md) await writeWay(user, fields.name, md)
+    await q(`update pro_learned_ways set versions=$3::jsonb where tenant_id=$1 and skill=$2 and versions = '[]'::jsonb`, [T(), fields.name, JSON.stringify([await versionRow(f, 1, d.run_id)])])
     return fields.name
   } catch (e) {
-    await q('delete from pro_learned_ways where tenant_id=$1 and skill=$2 and not exists (select 1 from pro_skill_visibility v where v.tenant_id=$1 and v.skill_name=$2)', [T(), fields.name]).catch(() => {})
+    // (no folder: nothing of it stays, so the name is free again)
+    if (!(await SK.skillFolder(fields.name).catch(() => true))) {
+      await q(`delete from pro_skill_visibility where tenant_id=$1 and skill_name=$2 and visibility='private' and author_id::text=$3`, [T(), fields.name, String(user.id)]).catch(() => {})
+      await q('delete from pro_learned_ways where tenant_id=$1 and skill=$2 and msg_id=$3', [T(), fields.name, m.id]).catch(() => {})
+    }
     throw e
   } finally { await fs.rm(dir, { recursive: true, force: true }) }
 }

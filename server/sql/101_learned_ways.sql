@@ -36,6 +36,7 @@ create table if not exists pro_learned_drafts (
   updated_at  timestamptz not null default now(),
   primary key (tenant_id, msg_id)
 );
+alter table pro_learned_drafts add column if not exists tries integer not null default 0;  -- 만들고 저장하며 모델을 부른 횟수(답마다 상한)
 alter table pro_learned_drafts enable row level security;
 revoke all on pro_learned_drafts from public, anon, authenticated;
 

@@ -18,7 +18,7 @@
 
 | 차례 | 어디에 | 무엇을 |
 |---|---|---|
-| 0 | 켜기 전 확인 | 등급에 넣을 실제 모델끼리 도구를 부른 대화를 서로 이어받는지 본다. 아직 하지 않은 시험이다(할 일 0.3) |
+| 0 | 켜기 전 확인 | 등급에 넣을 실제 모델끼리 도구를 부른 대화를 서로 이어받는지 본다. 2026-12-27에 회사 안 모델과 OpenAI 모델 하나씩으로 한 번 돌렸다. 바깥일 판정 30건은 모두 맞았고 이어받기는 돌린 다섯 자리를 모두 해냈다. 한 자리(OpenAI → 회사 안 모델, 끝난 답)는 비용 상한에 닿아 재지 못했고, Claude는 재지 않았다. 등급에 다른 모델을 넣으면 다시 돌린다 |
 | 1 | 데이터베이스 | `server/sql/100_raise_model.sql`, 확인은 `server/sql/verify/100_raise_model.sql` |
 | 2 | 에이전트 서비스(process-gpt-deepagents) | 등급 표를 받는 판으로 바꾸고 `MODEL_TICKET_SECRET`(32자 이상), `MODEL_ALLOW_LIST`(허용할 게이트웨이 모델 별칭, 쉼표로 나눔)를 넣는다. Responses API로 불러야 하는 모델은 `MODEL_RESPONSES_LIST`에도 넣는다 |
 | 3 | Lite 서버 | `PRO_AGENT_MODEL_SECRET`에 2번과 **같은 값** |
