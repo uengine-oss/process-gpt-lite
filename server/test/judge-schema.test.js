@@ -148,7 +148,7 @@ test('JS-U-06 화면 벽 판정도 앞단 모델에 보기마다 확률로 먼�
   try {
     const snap = { url: 'https://accounts.google.com/v3/signin/identifier', title: '로그인 - Google 계정', text: '로그인 Google 계정 사용 이메일 또는 휴대전화', els: [{ tag: 'button', text: '다음' }], fields: { signIn: true } }
     reply = (b) => (b.response_format?.type === 'json_schema'
-      ? '{"probabilities":{"login_needed":0.96,"refused":0,"human_check":0,"site_error":0,"ok":0.04}}' : '{"key":"login_needed","confidence":0.9}')
+      ? '{"probabilities":{"login_needed":0.96,"refused":0,"human_check":0,"site_error":0,"choose_account":0,"ok":0.04}}' : '{"key":"login_needed","confidence":0.9}')
     let task = { goal: '노트북에 소스 넣기', stats: { wall_checks: [] }, secrets: new Set() }
     const before = seen.length
     const wall = await BR.judgeWall(snap, task)

@@ -271,7 +271,7 @@ onUnmounted(() => clearInterval(timer))
 
 <template>
   <div class="pcn">
-    <p class="hint lead">에이전트가 결과가 남는 일(메일 보내기, 결제, 배포 …)을 하기 전에 아래 정책으로 판단해요. 여러 정책이 걸리면 가장 엄격한 결과를 따르고, 판단은 규칙으로만 해요 — AI 모델이 승인 여부를 정하지 않아요.</p>
+    <p class="hint lead">에이전트가 결과가 남는 일(메일 보내기, 결제, 배포 …)을 하기 전에 아래 정책으로 판단해요. 여러 정책이 걸리면 가장 엄격한 결과를 따르고, 판단은 규칙으로만 해요 — AI 모델이 승인 여부를 정하지 않아요. 브라우저 에이전트가 웹 화면에서 하는 동작만 달라요. 화면을 보고 정해야 해서 AI 모델이 판정하고, 아래 「브라우저 에이전트」 설정을 따라요.</p>
     <div class="legend glass">
       <div v-for="(label, d) in DEC" :key="d" class="lg"><span class="chip" :class="d">{{ label }}</span><small>{{ DEC_HINT[d] }}</small></div>
     </div>

@@ -87,7 +87,7 @@ test('판정에 묻는 것: 제목 · 호스트 · 비밀번호/로그인 칸(�
   assert.ok(!state.includes('typed-value@example.com'), '칸의 값은 판정에 보내지 않는다')
   assert.ok(state.length < 1400, '보이는 글은 앞부분만')
   assert.ok(question.length > 0)
-  assert.deepEqual(options.map((o) => o.key), ['login_needed', 'refused', 'human_check', 'site_error', 'ok'])
+  assert.deepEqual(options.map((o) => o.key), ['login_needed', 'refused', 'human_check', 'site_error', 'choose_account', 'ok'])
   assert.equal(wallState(page('x')).includes('Has a password field: no'), true)
 })
 

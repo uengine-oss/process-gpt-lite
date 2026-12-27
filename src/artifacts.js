@@ -2,6 +2,7 @@
 // conversation's artifact stack (ArtifactStack.vue), so both open it the same way.
 import { officeEditorFor, craftMissing } from './officeEditor.js'
 import { api } from './api.js'
+import { BASE } from './base.js'
 import { officeDocOf } from './stores/app.js'
 // the decision itself, without a browser (src/openPlan.js)
 import { openPlan, isDrive, loose } from './openPlan.js'
@@ -92,6 +93,8 @@ async function openCard(app, router, msg, { link, edit }) {
       if (link) window.alert(reason)
       return { how: 'none', opened: false, reason }
     }
+    // (an address of this server: under this app's own path)
+    if (String(c?.url || '').startsWith('/api/')) c = { ...c, url: BASE + c.url }
     plan = openPlan(c, { craftMissing, edit })
     // (a project's file no longer where the card says: the card's own copy opens, and the person is told — spec chat-artifacts)
     if (c.projectGone && link) window.alert('이 파일은 프로젝트 지식에서 지워졌어요(또는 옮겨졌어요) — 카드를 만든 때의 내용을 열어요.')

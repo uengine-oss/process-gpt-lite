@@ -161,7 +161,7 @@ export async function learnHabits(task, deps = {}) {
   const add = scope === 'project' ? deps.add || (async (a) => (await import('./projectNote.js')).addHabit(a))
     : deps.addOwn || (async (a) => (await import('./browserHabitsOwn.js')).addHabit(a))
   const policy = deps.policy || (async (host) => (await import('./browserApprovals.js')).approvalPolicy(undefined, { host }).catch(() => ({})))
-  const readStep = deps.readStep || ((input) => B.readEffect(input, { model: B.gateModel() || model, all: true, ms: B.GATE_JUDGE_MS }))
+  const readStep = deps.readStep || ((input) => B.readEffect(input, { model: B.gateModel() || model, all: true, ms: B.gateMs(B.gateModel() || model) }))
   const barred = deps.barred || B.habitBarred
   const signIn = deps.signIn || B.signInHost
   const journal = deps.journal || J.note

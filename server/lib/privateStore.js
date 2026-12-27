@@ -160,11 +160,11 @@ export async function signedUrl(key, seconds) {
   return data.signedUrl
 }
 // the object as storage serves it — a part when asked (Range: a player seeks, Safari plays only so), streamed (lib/team/shares.js stream)
-export async function stream(key, range) {
+export async function stream(key, range, { signal } = {}) {
   if (!safeKey(key)) throw Object.assign(new Error('not a key of ours'), { status: 400 })
   const path = key.split('/').map(encodeURIComponent).join('/')
   const r = await fetch(`${config.supabaseUrl}/storage/v1/object/${encodeURIComponent(BUCKET)}/${path}`, {
-    headers: { Authorization: `Bearer ${config.serviceKey}`, apikey: config.serviceKey, ...(range ? { Range: String(range) } : {}) },
+    headers: { Authorization: `Bearer ${config.serviceKey}`, apikey: config.serviceKey, ...(range ? { Range: String(range) } : {}) }, signal,
   })
   if (!r.ok && r.status !== 416) {
     await r.body?.cancel().catch(() => {})

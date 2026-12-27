@@ -30,7 +30,14 @@ const LLM_TOKENS = Number(process.env.PRO_JUDGE_LLM_MAX_TOKENS || 2048)
 // two tries of 15 s each, then an approval card)
 const OTHER_TOKENS = Number(process.env.PRO_JUDGE_OTHER_MAX_TOKENS || 1000)
 // the token budget of one judgment on the LLM: model — the one asked ('' = the fast model)
-export const tokensFor = (model = '') => (model && model !== config.llm.fastModel ? OTHER_TOKENS : LLM_TOKENS)
+// (2026-12-27: the working model standing in for a front model that is not set — judgeModel — thinks as the fast one does: its budget too)
+export const tokensFor = (model = '') => (model && model !== config.llm.fastModel && !(model === config.llm.model && !frontApart()) ? OTHER_TOKENS : LLM_TOKENS)
+const frontApart = () => !!config.llm.frontModel && config.llm.frontModel !== config.llm.fastModel
+// The model a judgment goes to first (2026-12-27, change browser-agent-keeps-goal): the front model when it is another than the fast one,
+// else the model that does the work — also when that is the fast model by name. Until then 「one model everywhere」 read as 「no judge of its
+// own」: on 2026-12-13 every role was set to one model, and the answer's JSON schema, the weight on every option, the second ask side by
+// side, 「is it within what they asked for」, the habits and the remembered approvals all went off at once, with nothing saying so.
+export const judgeModel = () => (frontApart() ? config.llm.frontModel : config.llm.model || config.llm.fastModel || '')
 // a server that refused or timed out is not asked again for a minute (each call would wait for it)
 let downUntil = 0
 
@@ -83,7 +90,9 @@ export function allOf(options, j) {
 // PRO_JUDGE_SCHEMA=0 asks every model as before. The numbers' range is not in the schema (Anthropic's structured outputs take no minimum or
 // maximum): allOf and spread check it, as before.
 export const schemaOn = () => process.env.PRO_JUDGE_SCHEMA !== '0'
-export const schemaFor = (model = '') => schemaOn() && !!model && model !== config.llm.fastModel
+// (2026-12-27: also the fast model when it is the one model of this server — judgeModel; an endpoint that takes no schema is asked for plain
+// JSON by lib/llm.js, once and for all)
+export const schemaFor = (model = '') => schemaOn() && !!model && (model !== config.llm.fastModel || model === judgeModel())
 export function answerSchema(options, { all = false, say = false } = {}) {
   const keys = options.map((o) => o.key)
   if (all) {
@@ -113,7 +122,7 @@ async function viaLlm({ state, question, options, say = '', timeoutMs = LLM_MS, 
       : 'Answer JSON only: {"key": "<one option key>", "confidence": <0..1, how sure you are>}. ')
     + 'Be strict: pick an option only when the remark clearly is that; when unsure, give a low confidence.'
   const j = await chatJson(system, `${state}\n\nQuestion: ${question}\nOptions:\n${list}${say ? `\n\nsay: ${say}` : ''}`,
-    { model: m, temperature: 0, timeoutMs, maxTokens: tokensFor(model), effort: 'low', ...schema })
+    { model: m, temperature: 0, timeoutMs, maxTokens: tokens || tokensFor(model), effort: 'low', ...schema })
   return { probabilities: spread(options, String(j.key || ''), j.confidence), model: m, via: 'llm', form,
     ...(say ? { say: String(j.say || '').replace(/\s+/g, ' ').trim().slice(0, 240) || null } : {}) }
 }
@@ -134,6 +143,39 @@ export async function judge({ state, question, options, timeoutMs = 0, say = '',
   }
   if (!LLM_ON) throw new Error('no judge')
   return { ...(await viaLlm({ state, question, options, say, all, ...(timeoutMs ? { timeoutMs } : {}), ...(model ? { model } : {}), ...(tokens ? { tokens } : {}) })), ms: Date.now() - t0 }
+}
+
+// Two tries of one question, side by side: the second is asked when the first has not answered after hedgeMs, or at once when it failed; the first
+// answer to come wins. tries: [first, second] (functions — the same ask twice, or the second in another form); an answer ok() says no to is a try
+// that failed. → { value } or { errors: [each failure, in the order they came] } (hedgeMs 0: the second only after the
+// first failed; together: all at once). The one way this server asks twice (lib/browser.js hedgedRead, firmJudge below).
+export function sideBySide(tries, { hedgeMs = 3500, ok = () => true, together = false } = {}) {
+  const errors = []
+  return new Promise((resolve) => {
+    let open = 0, started = 0, over = false, timer = null
+    const done = (x) => { if (over) return; over = true; clearTimeout(timer); resolve(x) }
+    const failed = (e) => { open--; errors.push(e); if (over) return; if (started < tries.length) { clearTimeout(timer); go() } else if (!open) done({ errors }) }
+    const go = () => {
+      if (over || started >= tries.length) return
+      const f = tries[started++]
+      open++
+      Promise.resolve().then(f).then((r) => { if (ok(r)) done({ value: r, errors }); else failed(r) }, failed)
+    }
+    go()
+    if (together) while (started < tries.length) go()
+    else if (hedgeMs > 0) { timer = setTimeout(go, hedgeMs); timer.unref?.() }
+  })
+}
+// One short judgment that work waits on, asked so that one slow or broken answer is not 「no judgment」 (2026-12-27, change
+// browser-agent-keeps-goal: which file a task means was one try of 6 s on the fast model, and its time-out became a card with every file of the
+// room): the judge model with a weight on every option, and beside it the same question the plain way with twice the tokens (sideBySide).
+// → judge's answer, with tries (why a try gave none); throws the first error when both fail
+export async function firmJudge(q, { ask = judge, ms = 15000, hedgeMs = 3500 } = {}) {
+  const model = judgeModel()
+  const r = await sideBySide([() => ask({ ...q, timeoutMs: ms, ...(judgeLlm() && model ? { model, all: true } : {}) }), () => ask({ ...q, timeoutMs: ms, tokens: 4096 })], { hedgeMs })
+  const tries = r.errors.map(failKind)
+  if (!r.value) throw Object.assign(r.errors[0], { tries })
+  return { ...r.value, tries }
 }
 
 // What a try that gave no judgment came to, as a fixed kind (the run journal keeps it; the model service's own words stay in the log):

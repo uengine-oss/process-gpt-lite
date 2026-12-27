@@ -37,6 +37,9 @@ import * as ST from './steps.js'
 import { josa, eulReul } from '../josa.js'
 import { latestDesktop, older, offersOff, DOWNLOAD } from './desktopRelease.js'
 import { pageRefs } from '../attachments.js'
+import * as VR from '../videoRead.js'
+import * as TP from '../turnPlan.js'
+import * as turns from '../turns.js'
 
 const T = () => config.tenantId
 export const KIND = 'chat'
@@ -297,6 +300,23 @@ function wordsOf(text, files = []) {
   return `${t}\n\n${L('[첨부한 파일]', '[Attached files]')}\n${fs_.map((f) => `- ${f.name || 'file'}${f.url ? ` — ${f.url}` : ''}${pages(f)}`).join('\n')}`
 }
 
+// a video read before the run: a turn in its front stage, so the chat's progress line says what is waited for and 멈추기 reaches the reading
+async function watched(user, thread, msgId, files, read) {
+  const turn = turns.enqueue({ userId: user.id, threadId: thread.id })
+  turn.front = true
+  let state = 'failed'
+  try {
+    TP.begin({ turn, userId: user.id, threadId: thread.id, msgId, text: '', plan: false })
+    const r = await read(user, files, { signal: turn.abort.signal, onStage: (t) => TP.stage(turn, 'watching', { text: t }) })
+    state = turn.stopped ? 'stopped' : 'done'
+    return turn.stopped ? { stopped: true } : r
+  } catch (e) {
+    if (!turn.stopped && !turn.abort.signal.aborted) throw e
+    state = 'stopped'
+    return { stopped: true }
+  } finally { TP.end(turn, state); turn.finish() }
+}
+
 // The composer sent a message to a local agent: the message in the chat (tagged with its agent), then — into the chat's running CLI as
 // its owner's input, onto the run that waits for the desktop, or a new run (the same CLI session when there was one). The server agent is
 // not called. → {jobId, steered, queued, delivered}
@@ -305,7 +325,7 @@ function wordsOf(text, files = []) {
 // session is the chat's hand-over session (key …#pc), apart from the one the person picks; it works in their own folder (never a project's
 // variation), with no room part (the room's plan and rule are the picked CLI's); words: the hand-over as the CLI gets it (handoff.js)
 export const HANDOFF_KEY = '#pc'
-export async function send({ user, thread, text, agent, conversation = null, files = [], refs = [], clientId = null, handoff = null }) {
+export async function send({ user, thread, text, agent, conversation = null, files = [], refs = [], clientId = null, handoff = null }, { read = VR.wordsOfVideo } = {}) {
   if (!isAgent(agent)) throw err(400, L('고를 수 있는 에이전트가 아니에요.', 'That is not an agent you can pick.'))
   if (!['chat', 'project'].includes(thread.kind)) throw err(400, L('이 대화에서는 기본 에이전트만 쓸 수 있어요.', 'Only the default agent answers here.'))
   if (handoff) return sendRun({ user, thread, agent, conversation, handoff })
@@ -325,9 +345,28 @@ export async function send({ user, thread, text, agent, conversation = null, fil
     ...(pointed?.shown?.length ? { refs: pointed.shown } : {}), ...(conv ? { conv } : {}),
     // (the page's id for it — lib/sendOnce.js: the same message sent again is taken once)
     ...(clientId ? { clientId: String(clientId) } : {}) })
-  for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { name: f.name, url: f.url, ...(conv ? { conv } : {}) })
+  for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) if (f?.url || f?.name) await addMessage(user.id, thread.id, 'user', 'file', { ...(f.video ? VR.cardFile(user.id)(f) : { name: f.name, url: f.url }), ...(conv ? { conv } : {}) })
+  // a video goes with what it says and shows (lib/videoRead.js, change video-attachment-upload): the CLI on the PC has neither the
+  // transcription nor the reader. Sent with no words, what is asked is in it — nothing made out: asked, and no run is started. The words
+  // after such a question go with that video, read again (what was read is kept)
+  let bare = !String(text || '').trim()
+  const alone = bare && !pointed?.context
+  const videos = VR.videosOf(files).length ? files : !bare && !files?.length ? await VR.askedAbout(user, thread.id, msg.id).catch(() => []) : []
+  if (VR.videosOf(videos).length) {
+    const r = await watched(user, thread, msg.id, videos, read)
+    const said = (c) => addMessage(user.id, thread.id, 'agent', 'text', { ...c, ...(conv ? { conv } : {}) })
+    if (r.stopped) { await said({ text: `(${L('멈췄어요', 'Stopped')})`, stopped: true }); return { stopped: true } }
+    if (alone && r.ask) { await said({ text: r.ask, askedAbout: videos.map(VR.cardFile(user.id)) }); return { asked: true } }
+    if (alone) await said({ text: r.note, note: true })
+    // (words with a video: they go, and the person is told what of the video did not)
+    else if (r.failed || r.gaps) await said({ text: r.failed ? L(`${r.why} 적어 주신 말만 전했어요.`, `${r.why} Only your words were passed on.`) : r.gaps, note: true })
+    const heard = r.read ? [r.context || VR.factsOf(r.read), ...(r.shots?.length ? [r.shots.map((x) => `- ${x.name} — ${x.url}`).join('\n')] : [])]
+      : [L(`(서버가 이 영상을 읽지 못했어요: ${r.why || ''} 영상의 내용은 지어내지 말고, 필요하면 사람에게 물으세요.)`, `(The server could not read this video: ${r.why || ''} Do not make up what is in it; ask the person if you need it.)`)]
+    words = [...(alone ? [r.text] : []), ...heard, words, ...(files?.length ? [] : [wordsOf('', videos).trim()])].join('\n\n')
+    bare = false
+  }
   // (filler: a message of files only — its typed words are Lite's own 「첨부한 파일을 확인해 줘」, not the person's: pcBrowser.js runWords)
-  return sendRun({ user, thread, agent, conversation, msg, words, typed, filler: !String(text || '').trim() })
+  return sendRun({ user, thread, agent, conversation, msg, words, typed, filler: bare })
 }
 
 // (what was said, added to the run's own list of messages — $2 the new ones as a JSON array: a steer from the composer or from the card)

@@ -29,6 +29,7 @@ import * as P from './privateStore.js'
 import { mainLangOf, normMain, langName } from './mainLang.js'
 import * as T from './meetings/transcribe.js'
 import * as TD from './tempDirs.js'
+import { uploadOfUrl, about } from './bigUpload.js'
 import { slots } from './slots.js'
 
 // what one request to /audio/transcriptions may carry, and the formats it takes
@@ -152,6 +153,15 @@ export async function readSource(user, file, deps = {}, { max = maxBytes(null), 
   }
   const storageFailed = (e) => { throw e?.expose ? e : e?.code === 'not_found' ? notFound() : e?.code === 'timeout' ? slow() : unreadable() }
   if (/^https?:\/\//i.test(f)) {
+    // a long recording kept in its parts (lib/bigUpload.js): read here by its id, only this person's; its sound alone is taken from it
+    const long = uploadOfUrl(f)
+    if (long) {
+      if (long.userId !== String(user.id).toLowerCase()) throw notMine()
+      const { size, name } = await about(long.userId, long.id).catch(() => { throw notFound() })
+      if (!ff) throw big(size, extOfKey(name))
+      const { soundOf } = await import('./videoRead.js')
+      return { buf: await soundOf(user, long.id, ff, deadline, limits().maxS + 60).catch((e) => { throw e?.code === 'timeout' ? slow() : e?.expose ? e : unreadable() }), name }
+    }
     const o = storageObject(f)
     if (!o || !ownObject(user, o)) throw notMine()
     return { buf: await fetchObject(o.bucket, o.key).catch(storageFailed), name: '' }

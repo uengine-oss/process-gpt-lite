@@ -2174,7 +2174,7 @@
   "정책": "Policies",
   "시험해 보기": "Try it",
   "결정 원장": "Decision ledger",
-  "에이전트가 결과가 남는 일(메일 보내기, 결제, 배포 …)을 하기 전에 아래 정책으로 판단해요. 여러 정책이 걸리면 가장 엄격한 결과를 따르고, 판단은 규칙으로만 해요 — AI 모델이 승인 여부를 정하지 않아요.": "Before an agent does something with consequences (sending mail, paying, releasing …), these policies decide. When several apply, the strictest wins, and only rules decide — no AI model decides whether something needs approval.",
+  "에이전트가 결과가 남는 일(메일 보내기, 결제, 배포 …)을 하기 전에 아래 정책으로 판단해요. 여러 정책이 걸리면 가장 엄격한 결과를 따르고, 판단은 규칙으로만 해요 — AI 모델이 승인 여부를 정하지 않아요. 브라우저 에이전트가 웹 화면에서 하는 동작만 달라요. 화면을 보고 정해야 해서 AI 모델이 판정하고, 아래 「브라우저 에이전트」 설정을 따라요.": "Before an agent does something with consequences (sending mail, paying, releasing …), these policies decide. When several apply, the strictest wins, and only rules decide — no AI model decides whether something needs approval. The one exception is what the browser agent does on web pages: that has to be read from the page, so an AI model judges it, following the “Browser agent” settings below.",
   "정책 켜기·끄기는 관리자만 할 수 있어요. 바꿀 일이 있으면 관리자에게 알려 주세요.": "Only administrators can turn policies on or off. Tell an administrator if one should change.",
   "승인·예외": "Approves / exceptions",
   "담당 없음 → 관리자": "No one assigned → administrators",
@@ -4599,7 +4599,12 @@
   "관리자에게 부탁하기": "Ask an administrator",
   "설정에서 보기 ›": "Open in Settings ›",
   "브라우저 에이전트 가드레일": "Browser agent guardrails",
-  "에이전트가 시작한 브라우저 작업이 무엇을 묻지 않고 하고 무엇을 먼저 묻는지는 정책·가드레일에서 항목마다 정해요. 사이트별로 정할 수 있고, 바꾼 기록이 남아요.": "What a browser task the agent started does without asking, and what it asks first, is set item by item in Policies & guardrails — per site if you like, with a history of every change.",
+  "물어야 할지 에이전트가 스스로 판정": "The agent judges for itself when to ask",
+  "일하는 에이전트가 동작을 고르면서, 시킨 일이 맞는지와 먼저 물어야 하는지도 함께 판정해요. 따로 확인하느라 기다리지 않아 빨라요. 보내기 · 공유 · 공개만 한 번 더 확인해요.": "As the agent chooses each action, it also judges whether you asked for it and whether it should ask first. There is no wait for a separate check, so it is quick. Only sending, sharing and publishing are checked once more.",
+  "일하는 쪽이 스스로 판정하는 것이라, 따로 확인하는 것보다 약해요. 끄면 동작마다 한 번 더 따로 확인해요. 더 안전하지만 느리고 비용이 더 들어요.": "The one doing the work is judging itself, so this is weaker than a separate check. Turned off, each action is checked separately once more: safer, but slower and more costly.",
+  "켜 두어도 결제 · 구매는 늘 먼저 물어요(장바구니에 담는 것은 시켰으면 묻지 않아요). 아래에서 「차단」을 하나라도 정한 사이트에서는 따로 확인하고, 막은 일은 하지 않아요.": "Even when it is on, paying and buying always ask first (putting something you asked for in the cart does not). On sites where anything below is set to Block, actions are checked separately and what is blocked is not done.",
+  "지금은 판정을 따로 맡는 모델이 정해져 있어 그 모델이 확인해요. 이 설정은 그 모델이 없을 때 쓰여요.": "A separate judging model is set up now, so that model does the checking. This setting is used when there is none.",
+  "에이전트가 시작한 브라우저 작업이 무엇을 묻지 않고 하고 무엇을 먼저 묻는지는 정책·가드레일에서 항목마다 정해요. 물어야 할지 에이전트가 스스로 판정하게 할지도 거기서 켜고 꺼요.": "What a browser task the agent started does without asking, and what it asks first, is set item by item in Policies & guardrails. You can also turn the agent's own judgment of when to ask on or off there.",
   "게시 · 공개 범위": "Publishing · who can see it",
   "사람이 시킨 동작": "What the person asked for",
   "확실하지 않은 동작": "Unclear action",
@@ -6110,9 +6115,37 @@
   "처음부터 정하기": "Start over",
   "정한 뒤에는 대화 · 메일 · 대화방 파일의 근거만 목표와 함께 남아요.": "Once set, only sources from the chat, its files and the mail stay with a goal.",
   "목표 초안을 만들지 못했어요": "Couldn't draft the goals",
-  "까닭 보기": "See why"
+  "까닭 보기": "See why",
+  "마무리하는 중…": "Finishing…",
+  "빈 파일이라 올릴 수 없어요": "It's an empty file, so it can't be uploaded",
+  "첨부를 다 올리면 저절로 보내요": "Sends by itself once the attachment is up",
+  "올리지 못한 첨부가 있어 보내지 않았어요. 「다시」를 누르거나 ×로 뺀 뒤 보내 주세요.": "Not sent: an attachment didn't upload. Press “Again” or take it off with ×, then send.",
+  "연결이 자꾸 끊겨 멈췄어요": "Stopped: the connection kept dropping",
+  "로그인이 끝났어요. 다시 로그인해 주세요": "Your sign-in ended. Please sign in again",
+  "파일을 다시 붙여 주세요": "Attach the file again",
+  "화면을 새로 열어 올리던 파일이 멈췄어요 · 파일을 다시 붙여 주세요(올라간 데부터 이어 올려요)": "The upload stopped when the page was opened again · attach the file again (it goes on from where it was)"
  },
  "patterns": [
+  [
+   "{0}MB예요. 영상 · 녹음은 300MB까지 올릴 수 있어요(휴대폰 화면 녹화로 8~13분). 나누어 녹화하거나 짧게 잘라 주세요",
+   "{0} MB. Videos and recordings can be up to 300 MB (8–13 minutes of phone screen recording). Record it in pieces or trim it"
+  ],
+  [
+   "{0}MB예요. 저장소가 파일 하나로 받는 크기라서 문서 · 사진은 50MB까지 올릴 수 있어요",
+   "{0} MB. Documents and photos can be up to 50 MB, the size storage takes as one file"
+  ],
+  [
+   "첨부 파일을 올리지 못했어요({0}) · {1}",
+   "The attachment didn't upload ({0}) · {1}"
+  ],
+  [
+   "끊긴 데부터 다시 잇는 중 · {0}%",
+   "Reconnecting from where it was cut · {0}%"
+  ],
+  [
+   "인터넷 연결을 기다려요 · {0}%",
+   "Waiting for the internet · {0}%"
+  ],
   [
    "{0}일 맞음",
    "{0} days match"
@@ -13271,6 +13304,11 @@
   ]
  ],
  "context": [
+  [
+   ".att",
+   "다시",
+   "Again"
+  ],
   [
    "header.top .seg",
    "프로세스",

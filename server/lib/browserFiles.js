@@ -13,7 +13,7 @@
 import path from 'node:path'
 import { q } from './supa.js'
 import { L } from './lang.js'
-import { judge } from './judge.js'
+import { firmJudge } from './judge.js'
 import { config } from '../config.js'
 import { shown, NAME_MAX, PATH_MAX, FOLDER_MAX } from './roomOutputs.js'
 import { privateSeenBy } from './privateStore.js'
@@ -51,7 +51,7 @@ function cardCandidate(m, user) {
   // (a 「내 PC」 run's card — lib/localAgents/chat.js fileCards: its published copy, by its address or private key)
   // (at: when the card came — two files of one name in a conversation, a person's upload and the AI's new versions of it, are told apart
   // by it: lib/officeOpen.js versions)
-  return { id: `card:${m.id}`, name, size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}),
+  return { id: `card:${m.id}`, name, size: Number(c.size) || 0, ...(m.created_at ? { at: new Date(m.created_at).toISOString() } : {}), from: m.role === 'user' ? 'chat' : c.mailAtt || c.gmailAtt ? 'mail' : c.localRun ? 'local' : 'artifact', src: { card: m.id, path: c.path || '', url: c.url || '', key: c.key || '', ...(c.private?.key ? { private: c.private.key } : {}), ...(c.video?.upload ? { video: c.video } : {}),
     ...(c.localRun?.path ? { local: { folder: String(c.localRun.folder || ''), path: String(c.localRun.path) } } : {}) } }
 }
 
@@ -112,7 +112,7 @@ const candidateSource = c => liveOutput(c) ? L('이번 작업', 'current task') 
 
 // The new output and an earlier card at the same workspace path are one
 // candidate. Explicit attachments stay on the task and are never replaced.
-export function pickCandidates(posted, outputs = [], held = []) {
+export function pickCandidates(posted, outputs = [], held = [], max = MAX_CANDIDATES) {
   const ids = new Set(held.map(f => f.cid).filter(Boolean))
   const paths = new Set(held.filter(f => f.from === 'artifact').map(f => f.path).filter(Boolean))
   const result = []
@@ -122,7 +122,7 @@ export function pickCandidates(posted, outputs = [], held = []) {
     if (p) paths.add(p)
     ids.add(c.id)
     result.push(c)
-    if (result.length === MAX_CANDIDATES) break
+    if (result.length === max) break
   }
   return result
 }
@@ -130,6 +130,8 @@ export function pickCandidates(posted, outputs = [], held = []) {
 // Keep the current output visible even when the judge's uncertain shortlist
 // only mentions old cards. The label is for the choice, never the upload name.
 export function offerFiles(list, r = {}) {
+  // (only: the files of one name the words wrote — nothing else is offered beside them)
+  if (r.only?.length) list = r.only
   const choices = r.maybe?.length ? r.maybe : list
   const live = list.filter(liveOutput)
   const offered = [...new Set([...live.slice(0, 2), ...choices, ...live])].slice(0, 6)
@@ -202,7 +204,9 @@ export async function namedFiles(user, threadId, names, { list = null, turn = nu
 
 // What the judge reads: the task (or what the person said), what the page wants (a kind, when known), and the candidates
 export const FILE_QUESTION = () => L('이 작업이 사이트에 올려야 하는 파일은 아래 가운데 어느 것인가?', 'Which of these files is the one this task has to give to the site?')
-export const fileOptions = (list) => [...list.map((c, i) => ({ key: `f${i}`, label: `${cap(c.name, 100)} · ${c.kind || L('형식 모름', 'unknown kind')}${c.size ? ` · ${sizeText(c.size)}` : ''} · ${candidateSource(c)}` })),
+// (how long ago it came: 「아까 만든 표」 · 「방금 올린 파일」 is told by it)
+const agoText = (at, now = Date.now()) => { const m = at ? Math.round((now - new Date(at).getTime()) / 60000) : NaN; return !Number.isFinite(m) || m < 0 ? '' : m < 1 ? L(' · 방금', ' · just now') : m < 60 ? L(` · ${m}분 전`, ` · ${m} min ago`) : m < 1440 ? L(` · ${Math.round(m / 60)}시간 전`, ` · ${Math.round(m / 60)} h ago`) : L(` · ${Math.round(m / 1440)}일 전`, ` · ${Math.round(m / 1440)} d ago`) }
+export const fileOptions = (list) => [...list.map((c, i) => ({ key: `f${i}`, label: `${cap(c.name, 100)} · ${c.kind || L('형식 모름', 'unknown kind')}${c.size ? ` · ${sizeText(c.size)}` : ''} · ${candidateSource(c)}${agoText(c.at)}` })),
   { key: 'none', label: L('이 가운데 맞는 파일이 없다', 'None of these') }]
 export const fileState = (goal, { want = '' } = {}) => [L(`작업: ${cap(goal, 600)}`, `Task: ${cap(goal, 600)}`), ...(want ? [L(`찾는 파일: ${cap(want, 200)}`, `The file it looks for: ${cap(want, 200)}`)] : [])].join('\n')
 // probabilities → { pick: candidate | null, maybe: [candidates] (the ones worth offering when none is sure) }
@@ -217,22 +221,60 @@ export function filePick(probabilities, list, { bar = FILE_BAR, maybe = FILE_MAY
   if (best && best[1] >= bar && !(second && second[1] >= maybe) && none < maybe) return { pick: best[0], maybe: [] }
   return { pick: null, maybe: ranked.filter(([, p]) => p >= maybe).map(([c]) => c) }
 }
-// → { pick, maybe, probabilities, via, ms } — nothing to choose from, or a judge that cannot answer: no file
-export async function readFile(list, goal, { want = '' } = {}) {
+// one a name and origin, the newest (the lists come newest first) — what fileCandidates gives without `all`; this turn's own output apart
+export const latest = (list) => { const seen = new Set(); return (list || []).filter((c) => { const k = `${liveOutput(c) ? 'turn' : c.from}:${nfc(c.name)}`; if (seen.has(k)) return false; seen.add(k); return true }) }
+// where a file sits, for telling versions of one file from two files of one name: a folder's or a share's own place, a file of the agent's
+// workspace by its path (the live output of this turn and its card later are one place); a card with no path of its own is a version of the
+// room's file of that name
+const seat = (c) => (c.src?.slug || c.src?.share ? placeOf(c) : c.from === 'artifact' && c.src?.path ? `at:${c.src.path}` : `${c.from}:${nfc(c.name)}`)
+const newestOf = (list) => { const seen = new Set(); return list.filter((c) => { const k = seat(c); if (seen.has(k)) return false; seen.add(k); return true }) }
+// every file of the conversation; a part of it that cannot be read (a teammate's shares) does not lose the rest
+export const allCandidates = (user, threadId) => fileCandidates(user, threadId, { all: true }).catch(() => fileCandidates(user, threadId))
+// The files whose whole name (with its extension) is written in these words — by identity, as namedFiles looks a name up, never by meaning
+// (2026-12-27 production, change browser-agent-keeps-goal: the goal said the file's exact name and the task started with none — the reading
+// of it had not come within 6 s — and the person was asked which of six files it was). A name inside a longer name that is written there is
+// not its own mention (「표.xlsx」 in 「근무표.xlsx」). → { found: [candidate] (in the order written), twins: [[candidates of one name]] — two files
+// of one name are told apart by the person, never by this }
+export function writtenFiles(list, words) {
+  const text = nfc(words).toLowerCase()
+  const taken = []
+  const at = new Map()
+  const names = [...new Set((list || []).map((c) => nfc(c.name).trim().toLowerCase()))].filter((n) => /[^.]\.[a-z0-9]{1,8}$/.test(n)).sort((a, b) => b.length - a.length)
+  for (const n of names) {
+    for (let i = text.indexOf(n); i >= 0; i = text.indexOf(n, i + 1)) {
+      if (taken.some(([a, b]) => i < b && i + n.length > a)) continue
+      // (part of a longer name no candidate has — 「우리근무표.xlsx」 for 「근무표.xlsx」 — is another file)
+      if (/[\p{L}\p{N}_-]/u.test(text[i - 1] || '') || /[\p{L}\p{N}]/u.test((text[i + n.length] || '').replace(/[가-힣]/, ''))) continue
+      taken.push([i, i + n.length])
+      if (!at.has(n)) at.set(n, i)
+    }
+  }
+  const found = [], twins = []
+  for (const [n] of [...at].sort((a, b) => a[1] - b[1])) {
+    // (files of one name in one place are versions of one file: the newest; in two places they are two files, told apart by the person)
+    const same = newestOf(list.filter((c) => nfc(c.name).trim().toLowerCase() === n))
+    if (same.length === 1) found.push(same[0]); else twins.push(same)
+  }
+  return { found, twins }
+}
+
+// → { pick, maybe, probabilities, via, ms, tries } — nothing to choose from, or a judge that cannot answer: no file (tries: why it did not)
+export async function readFile(list, goal, { want = '', ask } = {}) {
   const t0 = Date.now()
   if (!list.length) return { pick: null, maybe: [], probabilities: {}, ms: 0 }
   try {
-    const r = await judge({ state: fileState(goal, { want }), question: FILE_QUESTION(), options: fileOptions(list), timeoutMs: 6000 })
-    return { ...filePick(r?.probabilities, list), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0 }
+    const r = await firmJudge({ state: fileState(goal, { want }), question: FILE_QUESTION(), options: fileOptions(list) }, { ms: FILE_JUDGE_MS, ...(ask ? { ask } : {}) })
+    return { ...filePick(r?.probabilities, list), probabilities: r?.probabilities || {}, via: r?.via || '', ms: Date.now() - t0, ...(r?.tries?.length ? { tries: r.tries } : {}) }
   } catch (e) {
-    return { pick: null, maybe: [], probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message }
+    return { pick: null, maybe: [], probabilities: {}, via: 'none', ms: Date.now() - t0, error: e.message, tries: e.tries || [] }
   }
 }
+const FILE_JUDGE_MS = 12000
 
 // A candidate as one of the task's files (what attach_file uses): where its bytes are, never a public address for a page
 export function asTaskFile(c) {
   return { name: c.name, cid: c.id, ...(c.size ? { size: c.size } : {}), from: c.from, ...(c.src?.private ? { private: { key: c.src.private } } : {}), ...(c.src?.path ? { path: c.src.path } : {}), ...(c.src?.key ? { key: c.src.key } : {}), ...(c.src?.url ? { url: c.src.url } : {}),
-    ...(c.src?.stream ? { stream: c.src.stream } : {}),
+    ...(c.src?.stream ? { stream: c.src.stream } : {}), ...(c.src?.video ? { video: c.src.video } : {}),
     ...(c.src?.slug ? { folder: { slug: c.src.slug, path: c.src.path } } : {}), ...(c.src?.share ? { share: c.src.share } : {}) }
 }
 // The bytes of a folder file or a share, read as the person (the room's own cards go by their workspace path or storage key —
