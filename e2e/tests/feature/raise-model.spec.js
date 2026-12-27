@@ -127,7 +127,7 @@ test('F-RM-02 390px 밤 화면 · 일하는 중에 올리면 바깥에 한 일�
   await p.getByTestId('raise-external-yes').click()
   await expect(p.getByTestId('raise-going').or(p.getByTestId('raise-choosing'))).toBeVisible({ timeout: 2000 })
   console.log(`[F-RM-02] pressed → raising ${Date.now() - t0} ms`)
-  await expect(p.getByTestId('raise-choosing')).toContainText('calendar create event', { timeout: 15_000 })
+  await expect(p.getByTestId('raise-choosing')).toContainText('일정 calendar create event', { timeout: 15_000 })
   await expect(two.getByTestId('raise-choosing')).toBeVisible()
   await fits(p)
   await shot(p, 'rm-02-phone-dark-choosing')

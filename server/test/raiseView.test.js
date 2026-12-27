@@ -1,7 +1,7 @@
 // 「더 높은 모델로」의 화면 계산 (change raise-model-and-learn, src/raise.js · src/turnState.js): 서버 없이
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { standing, dearer, raisable, raisedOver, cardPlace, troubled } from '../../src/raise.js'
+import { standing, dearer, raisable, raisedOver, cardPlace, troubled, toolName } from '../../src/raise.js'
 import { applyTurnEvent } from '../../src/turnState.js'
 
 const ladder = { enabled: true, rungs: [{ key: 'a', name: '빠른', cost: 1 }, { key: 'b', name: '중간', cost: 5.2 }, { key: 'c', name: '높은', cost: null }] }
@@ -50,4 +50,10 @@ test('화면은 turnState 가 읽는 turn.* 사건을 모두 듣는다', async (
   const reads = [...new Set([...state.matchAll(/type === '(turn\.\w+)'/g)].map((m) => m[1]))]
   assert.ok(reads.includes('turn.raise'))
   assert.deepEqual(reads.filter((x) => !api.includes(`'${x}',`)), [])
+})
+
+test('바깥에 한 일의 도구는 무엇에 한 일인지로 보이고, 모르는 도구는 이름 그대로', () => {
+  assert.deepEqual(toolName('calendar_create_event'), { name: '일정', detail: 'calendar create event' })
+  assert.deepEqual(toolName('send_mail_as_me', true), { name: 'Mail', detail: 'send mail as me' })
+  assert.deepEqual(toolName('crm_add_row'), { name: 'crm add row', detail: '' })
 })

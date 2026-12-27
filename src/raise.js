@@ -50,3 +50,10 @@ export function troubled(content) {
   if (Array.isArray(p?.steps) && p.steps.some((s) => s.state === 'missed')) return 'missed'
   return p?.unchecked ? 'unchecked' : ''
 }
+
+// a tool's own name in the words of what it works on, beside the name itself (names of tools, not words of a person; as server lib/agent.js PHASES)
+const WORKS_ON = [[/calendar/, '일정', 'Calendar'], [/mail/, '메일', 'Mail'], [/drive/, '드라이브', 'Drive'], [/slack|telegram|message/, '메시지', 'Message'], [/^browser_/, '브라우저', 'Browser']]
+export function toolName(tool, en = false) {
+  const plain = String(tool || '').replace(/_/g, ' ').trim(), hit = WORKS_ON.find(([re]) => re.test(String(tool || '').toLowerCase()))
+  return { name: hit ? hit[en ? 2 : 1] : plain, detail: hit ? plain : '' }
+}

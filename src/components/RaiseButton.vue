@@ -10,7 +10,7 @@ import { api } from '../api.js'
 import { useApp } from '../stores/app.js'
 import { isEnglish } from '../i18n/lang.js'
 import { narrow } from '../viewport.js'
-import { standing, dearer, troubled } from '../raise.js'
+import { standing, dearer, troubled, toolName } from '../raise.js'
 
 const props = defineProps({ turn: { type: Object, default: null }, msg: { type: Object, default: null } })
 const app = useApp()
@@ -124,7 +124,7 @@ function keys(e) {
 watch(() => [state.value, shown.value], ([s, on]) => { if (props.turn && sheet.value && (s !== 'ready' || !on)) close() })
 const again = computed(() => !!st.value?.top) // the highest rung already: once more only with what was missing said
 const canGo = computed(() => !!pickKey.value && !busy.value && !spent.value && (!again.value || !!note.value.trim()))
-const toolName = (t) => String(t.tool).replace(/_/g, ' ')
+const named = (t) => toolName(t.tool, isEnglish)
 const plans = () => { close(); router.push('/settings/usage') }
 </script>
 
@@ -134,7 +134,7 @@ const plans = () => { close(); router.push('/settings/usage') }
     <p v-if="state === 'raising'" class="going" role="status" data-testid="raise-going"><span class="shimmer-text">{{ r.stay ? T('하던 모델로 이어 하는 중', 'Going on with the same model') : T('더 높은 모델로 올리는 중', 'Raising to a higher model') }}</span><b v-if="!r.stay && nameOf(r.to)"> · {{ nameOf(r.to) }}</b></p>
     <section v-else-if="state === 'choosing'" class="outside" role="group" :aria-label="T('이미 바깥에 한 일', 'Already done outside')" data-testid="raise-choosing">
       <p class="q">{{ T('이미 바깥에 한 일이 있어요. 어떻게 이어 갈까요?', 'Some work was already done outside. How should it go on?') }}</p>
-      <ul><li v-for="t in r.tools || []" :key="t.tool" :data-state="t.state"><Icon :name="t.state === 'unknown' ? 'alert' : 'check'" :size="13" /><b>{{ toolName(t) }}</b><small>{{ t.state === 'unknown' ? T('결과 모름', 'result unknown') : T('끝남', 'done') }}</small></li></ul>
+      <ul><li v-for="t in r.tools || []" :key="t.tool" :data-state="t.state"><Icon :name="t.state === 'unknown' ? 'alert' : 'check'" :size="13" /><b>{{ named(t).name }} <i v-if="named(t).detail">{{ named(t).detail }}</i></b><small>{{ t.state === 'unknown' ? T('결과 모름', 'result unknown') : T('끝남', 'done') }}</small></li></ul>
       <div class="acts">
         <button class="act main press" :disabled="choosing" data-testid="raise-keep" @click="choose('keep')">{{ T('한 일은 두고 이어 하기', 'Keep it and go on') }}</button>
         <button class="act press" :disabled="choosing" data-testid="raise-reuse" @click="choose('reuse')">{{ T('이 도구를 다시 쓰게 하기', 'Let it use these tools again') }}</button>
@@ -194,7 +194,7 @@ const plans = () => { close(); router.push('/settings/usage') }
           </template>
           <template v-else>
             <h3 id="raise-title">{{ T('이미 바깥에 한 일이 있어요', 'Some work was already done outside') }}</h3>
-            <ul class="did"><li v-for="t in asked.tools" :key="t.tool" :data-state="t.state"><Icon :name="t.state === 'unknown' ? 'alert' : 'check'" :size="13" /><b>{{ toolName(t) }}</b><small>{{ t.state === 'unknown' ? T('결과 모름', 'result unknown') : T('끝남', 'done') }}</small></li></ul>
+            <ul class="did"><li v-for="t in asked.tools" :key="t.tool" :data-state="t.state"><Icon :name="t.state === 'unknown' ? 'alert' : 'check'" :size="13" /><b>{{ named(t).name }} <i v-if="named(t).detail">{{ named(t).detail }}</i></b><small>{{ t.state === 'unknown' ? T('결과 모름', 'result unknown') : T('끝남', 'done') }}</small></li></ul>
             <p class="say dim">{{ T('「한 일은 두고」를 고르면 다음 모델은 이 도구를 쓸 수 없어 같은 일이 두 번 되지 않아요.', 'With “Keep it”, the next model cannot use these tools, so nothing is done twice.') }}</p>
             <div class="acts tall">
               <button class="act main press" data-first :disabled="busy" data-testid="raise-ask-keep" @click="go({ to: asked.to, choice: 'keep' })">{{ T('한 일은 두고 이어 하기', 'Keep it and go on') }}</button>
@@ -242,6 +242,7 @@ const plans = () => { close(); router.push('/settings/usage') }
 ul { list-style: none; margin: 8px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 li { display: flex; align-items: baseline; gap: 7px; color: var(--text-primary); overflow-wrap: anywhere; }
 li b { font-weight: 500; }
+li b i { font-style: normal; font-weight: 400; font-size: 12px; color: var(--text-secondary); margin-left: 4px; }
 li small { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 li[data-state="unknown"] :deep(svg) { color: var(--color-attention); }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }

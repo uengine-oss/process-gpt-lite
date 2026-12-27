@@ -14,7 +14,7 @@ export async function probeModel({ user, session, model, ms = PROBE_MS }) {
   const res = await fetch(`${config.deepagentsUrl}/chat/stream`, {
     method: 'POST', signal: AbortSignal.timeout(ms),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, 'X-Tenant-Id': config.tenantId, ...llmKeys.agentHeaders(auth) },
-    body: JSON.stringify({ message: '연결을 확인하는 중이에요. ls 도구로 작업 폴더를 한 번만 보고, 「확인」이라고만 답해 주세요.', message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
+    body: JSON.stringify({ message: '연결을 확인하는 중이에요. ls 도구로 작업 공간을 한 번만 보고, 「확인」이라고만 답해 주세요.', message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
       user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: session.access_token, conversation_id: conv, stream: true,
       metadata: { ...agentMetadata({ client: 'pgpt-pro', language: 'ko' }), model_ticket: modelTicket({ model, user: user.id, tenant: config.tenantId, conv }) } }),
   })
