@@ -40,7 +40,7 @@ const http = async (who, method, p, body, port = API[0]) => {
 const ok = async (...a) => { const r = await http(...a); assert.equal(r.status, 200, `${a[1]} ${a[2]} → ${r.status} ${r.text.slice(0, 200)}`); return r.j }
 const no = async (status, ...a) => { const r = await http(...a); assert.equal(r.status, status, `${a[1]} ${a[2]} → ${r.status} ${r.text.slice(0, 200)}`); return r }
 let step = 0
-const log = (m) => console.log(`${String(++step).padStart(2)}. ${m}`)
+const log = (m) => console.log(`TJ-E-${String(++step).padStart(2, '0')} ${m}`)
 async function login(key, name, host) {
   const r = await http({ host }, 'POST', '/auth/email/verify', { email: mail(key), code: '000000' })
   assert.equal(r.status, 200, r.text)

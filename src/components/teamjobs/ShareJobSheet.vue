@@ -73,10 +73,10 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); if (
           </label>
           <div class="box" data-testid="share-notice">
             <p class="t"><b>공유되는 것</b><br />작업 이름과 설명, 결과 글, 결과 파일</p>
-            <p class="t"><b>공유되지 않는 것</b><br />할 일 원문, 다른 대화, 로그인 정보</p>
-            <p class="dim">작업은 지금처럼 내 에이전트가 실행하고, 비용도 내 사용량에서 나가요. 공유는 언제든 끝낼 수 있어요.</p>
+            <p class="t"><b>공유되지 않는 것</b><br />에이전트에게 시킨 글, 내 다른 대화, 내 로그인 정보</p>
+            <p class="dim">작업은 지금처럼 내 에이전트가 실행하고, 내 크레딧을 써요. 공유는 언제든 그만둘 수 있어요.</p>
           </div>
-          <p v-if="busy" class="dim" role="status" data-testid="share-checking"><span class="shimmer-text">개인 자료를 읽는 작업인지 확인하고 있어요. 몇 초 걸릴 수 있어요.</span></p>
+          <p v-if="busy" class="dim" role="status" data-testid="share-checking"><span class="shimmer-text">내 메일·일정 같은 개인 자료를 읽는 작업인지 확인하고 있어요.</span></p>
           <div class="acts end">
             <button type="button" class="b press" @click="emit('close')">취소</button>
             <button type="submit" class="b main press" :disabled="!canShare" data-testid="share-submit">{{ busy ? '확인하는 중…' : '공유하기' }}</button>

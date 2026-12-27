@@ -492,7 +492,7 @@ onMounted(async () => {
     <ModelRetryReply v-else-if="msg.kind === 'text' && c.modelRetry" :key="c.modelRetry.id" :content="c" />
     <template v-else-if="msg.kind === 'text'">
       <!-- 구독해 받은 정기 작업의 결과(server lib/teamJobs/deliver.js): 누가 제공하는지와, 그 작업의 자리(끊기 · 주기 변경 요청) -->
-      <small v-if="c.subscription?.share" class="subtag" data-testid="sub-tag"><span v-if="c.subscription.provider">{{ `${c.subscription.provider}님이 제공` }}</span><button data-testid="sub-manage" @click="router.push({ path: '/team-activity', query: { job: c.subscription.share } })">구독 관리</button></small>
+      <small v-if="c.subscription?.share" class="subtag" data-testid="sub-tag"><span v-if="c.subscription.provider">{{ `${c.subscription.provider}님이 공유` }}</span><button data-testid="sub-manage" @click="router.push({ path: '/team-activity', query: { job: c.subscription.share } })">구독 관리</button></small>
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
       <div class="hbox ans" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">

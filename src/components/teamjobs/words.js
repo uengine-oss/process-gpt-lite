@@ -3,7 +3,7 @@ export const REACH = { team: '팀', department: '부서', company: '회사' }
 
 // 상태 표시 하나(가장 먼저 알아야 할 것): 제공자가 확인하는 중 → 일시정지 → 최근 실행 실패. 문제가 없으면 null
 export function stateOf(j) {
-  if (j.state === 'held') return { id: 'held', text: j.mine ? '확인이 필요해요' : '제공자 확인 중' }
+  if (j.state === 'held') return { id: 'held', text: j.mine ? '공유하려면 확인해 주세요' : '공유한 사람 확인 대기' }
   if (j.paused) return { id: 'paused', text: '일시정지됨' }
   if (j.last_failed) return { id: 'failed', text: '최근 실행 실패' }
   return null

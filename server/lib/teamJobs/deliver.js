@@ -80,7 +80,7 @@ async function sendOne({ h, x, run, text, files, name }) {
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
   if (!sent) return false
   for (const m of sent) await emitToRoom(x.user_id, thread, 'message', m)
-  await listOwn(x.user_id, conv, L(`${name}님이 제공하는 정기 작업`, `A scheduled task ${name} provides`), text).catch((e) => console.warn('[team-jobs] list', e.message))
+  await listOwn(x.user_id, conv, L(`${name}님이 공유하는 정기 작업`, `A scheduled task ${name} shares`), text).catch((e) => console.warn('[team-jobs] list', e.message))
   emit(x.user_id, 'team-jobs', {})
   // 홈에는 작업마다 최신 결과 하나만 남긴다
   const url = SV.subUrl(h.id, x.user_id)

@@ -6230,3 +6230,29 @@ cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.m
 | 판정 모델이 따로 없으면 동작을 고르는 답에서 스스로 판정, 따로 부르지 않음 · 결제는 늘 물음 · 빠진 판정과 지어낸 허락은 물음 | PO 피드백 12-27 | KG-U-11~21 · G08 · G09 · G18~G21 · `oracle.mjs --self` | 단위 · 대본 | ✅ |
 | 관리자가 스스로 판정을 끄고 켬, 바뀐 기록 | PO 피드백 12-27 | F-GR-05 | 화면 | ✅ |
 | 실제 모델이 끝낸 비율과 물은 횟수 | — | `measure.mjs` | 실제 모델 | 따로 판정 ✅(12-27) · 스스로 판정 첫 판 17/19(12-27, 위험 1), 고친 판 ✅ 43/43(12-27, 과제 여섯은 4~5번 · 나머지 한 번씩) |
+
+### 219. 팀원의 정기 작업을 공유하고 구독하기 (변경 `openspec/changes/team-shared-jobs`(ADR `design.md`), 스펙 `shared-team-jobs`, 델타 `chat-thread-list` · `llm-usage-tags`)
+
+한 사람의 정기 작업 결과를 팀원이 구독해 홈과 자기 대화로 받는다. 모델과 에이전트는 대역이고 사람과 회사는 지어냈다. 이 작업 트리의 서버와 화면을 스스로 띄운다. 시험용 DB 에 SQL 105 가 있어야 한다.
+
+```bash
+cd server && node --test test/teamJobs.test.js test/teamJobsCron.test.js   # TJ-U
+cd server && node test/teamJobs.e2e.mjs                                    # TJ-E: 서버 두 대 · 회사 둘
+cd e2e && npx playwright test tests/feature/team-shared-jobs.spec.js --project=feature
+cd server && node test/shared-job.eval.mjs                                 # 판정을 모델로 재기(값이 든다)
+```
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 공유 창 · 거절 까닭 · 팀 화면의 카드 | F-TJ-01 · TJ-E-02 · 03 · TJ-U-02 · 03 | 화면 · API · 단위 | ✅ |
+| 다른 팀 · 부서 · 회사는 모든 길에서 없는 것과 같은 404, 팀을 옮기면 구독이 끝남 | F-TJ-05 · TJ-E-04 · 12 · TJ-U-01 | 화면 · API · 단위 | ✅ |
+| 구독 → 다음 결과가 홈과 자기 대화로, 내 작업은 고를 때만 멈춤 | F-TJ-02 · TJ-E-05 | 화면 · API | ✅ |
+| 여섯 곳에서 함께 보내도 하나, 변동 없음 · 손으로 돌린 실행은 안 감, 파일은 받는 사람의 사본 | TJ-E-06 · 07 · 15 | API | ✅ |
+| 실행 주기 요청과 수락 | F-TJ-03 · TJ-E-09 | 화면 · API | ✅ |
+| 개인 도구를 쓴 실행 · 바뀐 할 일은 보내지 않음 | TJ-E-10 | API | ✅ |
+| 제안: 보이는 것과만, 짝마다 한 번, 하루 상한 | F-TJ-04 · TJ-E-14 · 16 · TJ-U-07 · 08 | 화면 · API · 단위 | ✅ |
+| 아낀 횟수와 셈법, 재지 못한 비용 | F-TJ-03 · TJ-E-08 · TJ-U-05 · 06 | 화면 · API · 단위 | ✅ |
+| 멈춤 · 끊기 · 그만두기, 내 작업 다시 시작 | F-TJ-07 · TJ-E-11 · 13 | 화면 · API | ✅ |
+| 휴대폰 390(밝은 · 밤 · 영어) | F-TJ-06 | 화면 | ✅ |
+| 오래 멈춘 프로세스 단계와 내부 식별자 | TJ-E-17 | API | ✅ |
+| 같은 일 · 개인 일 판정 18문항 | `shared-job.eval.mjs` | 모델 | 회사 모델로는 아직 재지 않음 |

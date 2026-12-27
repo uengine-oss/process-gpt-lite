@@ -63,17 +63,17 @@ const toSchedules = () => router.push('/settings/schedules')
     <div v-for="w in d.waiting" :key="w.schedule_id" class="ask" data-testid="waiting">
       <div class="tx">
         <b data-no-i18n>{{ w.name }}</b>
-        <small>{{ stillSubscribed(w) ? '구독하던 작업이 멈춰서 지금은 결과가 오지 않아요. 내 작업을 켜도 구독은 그대로예요.' : '구독하던 작업의 공유가 끝났어요. 내 작업은 아직 꺼져 있어요.' }}</small>
+        <small>{{ stillSubscribed(w) ? '구독한 작업이 일시정지돼 지금은 결과가 오지 않아요. 일시정지해 둔 내 작업을 다시 시작해도 구독은 유지돼요.' : '구독한 작업의 공유가 끝났어요. 일시정지해 둔 내 작업은 자동으로 시작되지 않아요. 직접 다시 시작해 주세요.' }}</small>
       </div>
-      <button class="b main press" :disabled="!!busy" data-testid="waiting-resume" @click="turnOn(w)">{{ busy === `wait:${w.schedule_id}` ? '켜는 중…' : '내 작업 다시 켜기' }}</button>
+      <button class="b main press" :disabled="!!busy" data-testid="waiting-resume" @click="turnOn(w)">{{ busy === `wait:${w.schedule_id}` ? '다시 시작하는 중…' : '내 작업 다시 시작' }}</button>
     </div>
 
     <div v-for="o in offers" :key="o.id" class="ask" data-testid="offer" :data-kind="o.kind">
       <div class="tx">
-        <b>이 작업과 비슷한 작업을 하는 팀원이 있어요</b>
+        <b>내 작업과 같은 일을 하는 팀원이 있어요</b>
         <small>내 작업: <span data-no-i18n>{{ o.schedule?.name }}</span></small>
         <small v-if="o.other"><span data-no-i18n>{{ o.other.name }}: {{ o.other.title }}</span><template v-if="o.other.cron"> · {{ cronText(o.other.cron) }}</template></small>
-        <small v-if="o.kind === 'share'" class="q">내 것을 공유할까요?</small>
+        <small v-if="o.kind === 'share'" class="q">팀원도 결과를 받아 볼 수 있게 내 작업을 공유할까요?</small>
       </div>
       <div class="acts">
         <button v-if="o.kind === 'subscribe'" class="b main press" data-testid="offer-subscribe" @click="emit('open', o.share)">구독하기</button>
@@ -88,10 +88,10 @@ const toSchedules = () => router.push('/settings/schedules')
       <p>팀원이 공유한 정기 작업의 결과가 여기에 모여요. 구독하면 내 홈과 채팅에서도 받아 볼 수 있어요.</p>
       <button class="b main press" data-testid="share-mine" @click="toSchedules">내 정기 작업 공유하기</button>
     </div>
-    <p v-else-if="!jobs.length" class="dim">아직 이 범위에서 공유한 작업이 없어요.</p>
+    <p v-else-if="!jobs.length" class="dim">선택한 범위에는 아직 공유한 작업이 없어요. 다른 범위를 선택해 보세요.</p>
 
     <template v-if="jobs.length">
-      <div class="givers row" data-testid="givers" tabindex="0" role="group" aria-label="제공한 사람">
+      <div class="givers row" data-testid="givers" tabindex="0" role="group" aria-label="공유한 사람">
         <div v-for="g in givers" :key="g.id" class="give" data-testid="give" :data-user="g.id">
           <div class="who">
             <PersonAvatar :id="g.id" :name="g.name" size="sm" />
@@ -100,26 +100,26 @@ const toSchedules = () => router.push('/settings/schedules')
           <div class="ts"><button v-for="j in jobsOf(g)" :key="j.id" class="tt press" data-no-i18n @click="emit('open', j.id)">{{ j.title }}</button></div>
           <dl>
             <div><dt>구독자</dt><dd>{{ `${n(g.subscribers)}명` }}</dd></div>
-            <div><dt>대신 실행</dt><dd data-testid="give-saved">{{ `${n(g.saved_runs)}회` }}</dd></div>
+            <div><dt>대신 실행한 횟수</dt><dd data-testid="give-saved">{{ `${n(g.saved_runs)}회` }}</dd></div>
             <div><dt>아낀 크레딧(추정)</dt><dd data-testid="give-credits">{{ g.saved_runs && g.unmeasured === g.saved_runs ? '–' : n(g.saved_credits) }}</dd></div>
           </dl>
-          <small v-if="g.unmeasured" class="un" data-testid="give-unmeasured">{{ `${n(g.unmeasured)}회는 아직 재지 못함` }}</small>
+          <small v-if="g.unmeasured" class="un" data-testid="give-unmeasured">{{ `${n(g.unmeasured)}회는 비용을 아직 알 수 없어 아낀 크레딧에서 뺐어요.` }}</small>
         </div>
       </div>
       <button class="lk" :aria-expanded="how" data-testid="give-how" @click="how = !how">계산 방법</button>
       <div v-if="how" class="how" data-testid="give-how-text">
-        <p>구독하면서 자기 작업을 멈춘 사람만 세요. 멈춘 작업이 실행됐을 때마다 대신 실행 1회로 세요.</p>
-        <p>아낀 크레딧은 그 횟수에 제공자의 실행 한 번 비용을 곱한 추정이에요.</p>
-        <p>구독만 한 사람은 세지 않아요.</p>
+        <p>구독하면서 자기 작업을 일시정지한 사람만 세요. 그 작업을 멈추지 않았다면 실행됐을 때마다 대신 실행한 횟수를 1회씩 더해요.</p>
+        <p>아낀 크레딧은 대신 실행한 횟수에 공유한 사람이 작업을 한 번 실행하는 데 쓴 크레딧을 곱해 추정해요.</p>
+        <p>자기 작업을 일시정지하지 않고 구독만 한 사람은 세지 않아요.</p>
       </div>
 
-      <h3>최근 결과물</h3>
-      <div class="cards row" data-testid="job-cards" tabindex="0" role="group" aria-label="최근 결과물">
+      <h3>최근 결과</h3>
+      <div class="cards row" data-testid="job-cards" tabindex="0" role="group" aria-label="최근 결과">
         <button v-for="j in jobs" :key="j.id" class="card press" data-testid="job-card" :data-job="j.id" @click="emit('open', j.id)">
-          <span class="top"><b data-no-i18n>{{ j.title }}</b><i v-if="j.subscribed" class="tag on" data-testid="card-subscribed">구독 중</i><i v-else-if="j.mine" class="tag">내가 제공</i><i v-else-if="j.state === 'on'" class="tag go">구독</i></span>
+          <span class="top"><b data-no-i18n>{{ j.title }}</b><i v-if="j.subscribed" class="tag on" data-testid="card-subscribed">구독 중</i><i v-else-if="j.mine" class="tag">내가 공유 중</i><i v-else-if="j.state === 'on'" class="tag go">구독</i></span>
           <span class="by"><PersonAvatar :id="j.provider.id" :name="j.provider.name" size="xs" /><span data-no-i18n>{{ j.provider.name }}<template v-if="j.provider.team"> · {{ j.provider.team }}</template></span><i v-if="j.local" class="tag">로컬 에이전트</i></span>
           <span v-if="j.last" class="pv" data-no-i18n>{{ preview(j.last.text) }}</span>
-          <span v-else class="pv none">아직 나온 결과가 없어요</span>
+          <span v-else class="pv none">공유한 뒤 아직 실행되지 않아 결과가 없어요.</span>
           <span class="ft">
             <span v-if="j.cron">{{ cronText(j.cron) }}</span>
             <span v-if="j.last">{{ ago(j.last.at) }}</span>
@@ -127,7 +127,7 @@ const toSchedules = () => router.push('/settings/schedules')
           </span>
           <span v-if="stateOf(j) || (j.mine && j.asks.length)" class="sts">
             <i v-if="stateOf(j)" class="tag st" :class="stateOf(j).id" data-testid="card-state">{{ stateOf(j).text }}</i>
-            <i v-if="j.mine && j.asks.length" class="tag st held" data-testid="card-asks">{{ `주기 변경 요청 ${n(j.asks.length)}건` }}</i>
+            <i v-if="j.mine && j.asks.length" class="tag st held" data-testid="card-asks">{{ `주기 요청 ${n(j.asks.length)}건 대기` }}</i>
           </span>
         </button>
       </div>

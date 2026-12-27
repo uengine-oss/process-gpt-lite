@@ -19,21 +19,21 @@ import * as J from './judge.js'
 import { REACHES, inReach, whyNot, personalTools, validCron, contribution, clip } from './rules.js'
 
 const { JobError } = S
-const gone = () => new JobError(404, 'gone', L('찾지 못했어요. 공유가 끝났거나 볼 수 있는 범위가 아니에요.', "Not found. Sharing ended, or it isn't open to you."))
+const gone = () => new JobError(404, 'gone', L('공유한 작업을 찾지 못했어요. 팀 화면에서 볼 수 있는 작업을 확인해 주세요.', "Not found. Sharing ended, or it isn't open to you."))
 export const TEAM_URL = '/team-activity'
 export const shareUrl = (id) => `${TEAM_URL}?job=${id}`
 export const subUrl = (shareId, userId) => `/chat/c/${subscriptionConversationId(shareId, userId)}`
 
 // 나눌 수 없는 까닭의 말
 export const WHY = {
-  process: () => L('프로세스를 시작하는 작업이라 나눌 결과 글이 없어요.', 'This task starts a process, so there is no result text to share.'),
-  timer: () => L('회사 프로세스 지도의 타이머라 공유할 수 없어요.', "This is a timer on the company process map and can't be shared."),
-  once: () => L('한 번만 실행하는 작업이에요.', 'This task runs only once.'),
-  project: () => L('결과를 프로젝트에 올리는 작업이라 여기서는 공유할 수 없어요.', "This task posts to a project, so it can't be shared here."),
-  account: () => L('내 계정으로 로그인하는 작업이라 공유할 수 없어요.', "This task signs in with your account, so it can't be shared."),
-  personal: () => L('개인 계정이나 개인 자료를 읽는 작업으로 보여 공유할 수 없어요.', "This task seems to read your personal account or data, so it can't be shared."),
+  process: () => L('업무를 시작하기만 하는 작업이라 공유할 결과 글이 없어요.', 'This task starts a process, so there is no result text to share.'),
+  timer: () => L('회사 업무가 자동으로 시작되도록 정한 예약이라 공유할 수 없어요.', "This is a timer on the company process map and can't be shared."),
+  once: () => L('한 번만 실행하는 작업이라 공유할 수 없어요.', 'This task runs only once.'),
+  project: () => L('결과를 프로젝트에 올리는 작업이라 여기서는 공유할 수 없어요. 프로젝트 구성원은 그곳에서 결과를 볼 수 있어요.', "This task posts to a project, so it can't be shared here."),
+  account: () => L('내 계정으로 사이트에 로그인하는 작업이라 나만 볼 자료가 결과에 섞일 수 있어 공유할 수 없어요.', "This task signs in with your account, so it can't be shared."),
+  personal: () => L('메일·일정 같은 개인 자료를 읽는 작업으로 보여 공유할 수 없어요.', "This task seems to read your personal account or data, so it can't be shared."),
   unchecked: () => L('개인 자료를 읽는 작업인지 지금 확인하지 못해 공유하지 않았어요. 잠시 뒤에 다시 눌러 주세요.', "We couldn't check whether this task reads personal data, so it wasn't shared. Try again in a moment."),
-  paused: () => L('일시정지한 작업이에요. 다시 켠 뒤에 공유해 주세요.', 'This task is paused. Turn it back on, then share it.'),
+  paused: () => L('일시정지한 작업이에요. 다시 시작한 뒤에 공유해 주세요.', 'This task is paused. Turn it back on, then share it.'),
 }
 const refuse = (why) => new JobError(409, why, WHY[why]())
 
@@ -149,17 +149,17 @@ export async function ofSchedule(me, scheduleId) {
   if (h) return { share: (await withRows(await viewerOf(me), [h]))[0] }
   const why = await eligible(s)
   const v = await viewerOf(me)
-  return { share: null, name: s.name, can: !why && v.org.people.has(v.id), why: why ? WHY[why]() : v.org.people.has(v.id) ? null : L('조직도에 내 자리가 없어 공유할 수 없어요.', "You're not in the org chart, so you can't share.") }
+  return { share: null, name: s.name, can: !why && v.org.people.has(v.id), why: why ? WHY[why]() : v.org.people.has(v.id) ? null : L('조직도에 등록되어 있지 않아 공유할 수 없어요. 관리자에게 등록을 요청해 주세요.', "You're not in the org chart, so you can't share.") }
 }
 
 // ── 제공 ──────────────────────────────────────────────────────────────
-const reachOf = (r) => { if (!REACHES.includes(r)) throw new JobError(400, 'reach', L('공유 범위를 골라 주세요.', 'Choose who to share with.')); return r }
+const reachOf = (r) => { if (!REACHES.includes(r)) throw new JobError(400, 'reach', L('공개 범위를 골라 주세요.', 'Choose who to share with.')); return r }
 export async function share(me, { scheduleId, reach = 'team', title, about } = {}, { call } = {}) {
   reachOf(reach)
   const s = await S.ownSchedule(me.id, scheduleId)
   if (!s) throw gone()
   const v = await viewerOf(me)
-  if (!v.org.people.has(v.id)) throw new JobError(409, 'org', L('조직도에 내 자리가 없어 공유할 수 없어요.', "You're not in the org chart, so you can't share."))
+  if (!v.org.people.has(v.id)) throw new JobError(409, 'org', L('조직도에 등록되어 있지 않아 공유할 수 없어요. 관리자에게 등록을 요청해 주세요.', "You're not in the org chart, so you can't share."))
   const name = clip(clean(title || s.name), 80)
   if (!name) throw new JobError(400, 'title', L('작업 이름을 적어 주세요.', 'Enter a name for the task.'))
   const why = await eligible(s, { check: true, call })
@@ -201,8 +201,8 @@ export async function stop(me, id) {
 // ── 구독 ──────────────────────────────────────────────────────────────
 export async function subscribe(me, id, { pauseSchedule = null } = {}) {
   const { v, h } = await seen(me, id)
-  if (h.user_id === v.id) throw new JobError(409, 'own', L('내가 제공하는 작업이에요.', 'You provide this task.'))
-  if (h.state !== 'on') throw new JobError(409, 'held', L('제공자가 확인하는 중이라 지금은 구독할 수 없어요.', "The provider is checking it, so you can't subscribe right now."))
+  if (h.user_id === v.id) throw new JobError(409, 'own', L('내가 공유한 작업은 구독할 수 없어요. 다른 사람이 공유한 작업을 골라 주세요.', 'You can't subscribe to a task you share. Pick one someone else shares.'))
+  if (h.state !== 'on') throw new JobError(409, 'held', L('공유한 사람의 확인이 끝나면 구독할 수 있어요. 확인이 끝난 뒤 다시 시도해 주세요.', "You can subscribe once the person who shares it has checked it. Try again after that."))
   let mine = null
   if (pauseSchedule) { mine = await S.ownSchedule(v.id, pauseSchedule); if (!mine) throw gone() }
   await q(`insert into pro_job_subs (tenant_id, share_id, user_id) values ($1, $2, $3) on conflict (share_id, user_id) where ended_at is null do nothing`, [S.T(), h.id, v.id])
@@ -254,12 +254,12 @@ export const waitingMine = (me) => q(`select distinct on (s.id) x.share_id, s.id
 export async function ask(me, id, { cron } = {}) {
   const { v, h } = await seen(me, id)
   const [x] = await S.subsOf([h.id]).then((r) => r.filter((y) => y.user_id === v.id))
-  if (!x) throw new JobError(409, 'not_subscribed', L('구독한 뒤에 요청할 수 있어요.', 'Subscribe first, then ask.'))
+  if (!x) throw new JobError(409, 'not_subscribed', L('구독한 뒤에 실행 주기 변경을 요청할 수 있어요.', 'Subscribe first, then ask.'))
   const want = String(cron || '').trim().replace(/\s+/g, ' ')
-  if (!validCron(want)) throw new JobError(400, 'cron', L('실행 주기를 다시 골라 주세요.', 'Choose the schedule again.'))
-  if (want === h.s?.cron) throw new JobError(409, 'same', L('지금과 같은 주기예요.', "That's the current schedule."))
+  if (!validCron(want)) throw new JobError(400, 'cron', L('선택한 실행 주기를 확인하지 못했어요. 다시 골라 주세요.', 'Choose the schedule again.'))
+  if (want === h.s?.cron) throw new JobError(409, 'same', L('현재와 같은 실행 주기예요. 다른 주기를 골라 주세요.', "That's the current schedule."))
   await q(`insert into pro_job_asks (tenant_id, share_id, user_id, cron) values ($1, $2, $3, $4) on conflict (share_id, user_id) where state = 'asked' do update set cron = excluded.cron, created_at = now()`, [S.T(), h.id, v.id, want])
-  await tell(h.user_id, () => ({ type: 'job_ask', title: L(`주기 변경 요청 · ${h.title}`, `Schedule change request · ${h.title}`),
+  await tell(h.user_id, () => ({ type: 'job_ask', title: L(`실행 주기 변경 요청 · ${h.title}`, `Schedule change request · ${h.title}`),
     text: L(`${personName(v.org, v.id)}님이 실행 주기를 바꿔 달라고 요청했어요.`, `${personName(v.org, v.id)} asked to change how often it runs.`), url: shareUrl(h.id) }))
   emit(h.user_id, 'team-jobs', {})
   return detail(me, id)
@@ -271,7 +271,7 @@ export async function decide(me, askId, { accept } = {}) {
   const h = await ownShare(me, a.share_id)
   if (!h.s) throw gone()
   const [won] = await q(`update pro_job_asks set state = $2, decided_at = now() where id = $1 and state = 'asked' returning id`, [a.id, accept ? 'accepted' : 'declined'])
-  if (!won) throw new JobError(409, 'answered', L('이미 답한 요청이에요.', 'This request was already answered.'))
+  if (!won) throw new JobError(409, 'answered', L('다른 화면에서 이미 답한 요청이에요. 다시 열어 확인해 주세요.', 'This request was already answered.'))
   if (accept && !(await changeCron(me.id, h.schedule_id, a.cron, h.s.cron))) {
     await q(`update pro_job_asks set state = 'asked', decided_at = null where id = $1`, [a.id]).catch(() => {})
     throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.'))
@@ -282,7 +282,7 @@ export async function decide(me, askId, { accept } = {}) {
   for (const x of accept ? subs : subs.filter((y) => y.user_id === a.user_id)) {
     if (!canSee({ org: v.org, id: x.user_id }, h)) continue
     await tell(x.user_id, () => ({ type: 'job_news', title: h.title, text: accept ? L('실행 주기가 바뀌었어요. 이제 새 주기로 결과를 받아요.', 'The schedule changed. You now get results on the new schedule.')
-      : L('제공자가 주기 변경 요청을 받아들이지 않았어요. 지금 주기 그대로 받아요.', 'The provider kept the current schedule.'), url: shareUrl(h.id) }))
+      : L('공유한 사람이 실행 주기 변경 요청을 거절했어요. 현재 주기대로 결과를 받아요.', 'The person who shares it declined the new schedule. You get results on the current one.'), url: shareUrl(h.id) }))
   }
   return detail(me, h.id)
 }
@@ -290,12 +290,12 @@ export async function decide(me, askId, { accept } = {}) {
 // ── 바뀐 것을 맞추기 ───────────────────────────────────────────────────
 const tell = (userId, make) => asUser(userId, () => notifyUser(userId, make())).catch((e) => console.warn('[team-jobs] notify', e.message))
 const changed = (org) => { for (const p of org.people.keys()) emit(p, 'team-jobs', {}) }
-const mineAgain = (x) => (x.paused_schedule ? L(' 멈춰 둔 내 작업은 팀 화면에서 다시 켤 수 있어요.', ' You can turn your paused task back on in Team.') : '')
+const mineAgain = (x) => (x.paused_schedule ? L(' 일시정지해 둔 내 작업은 팀 화면에서 다시 시작할 수 있어요.', ' You can turn your paused task back on in Team.') : '')
 const NEWS = {
   ended: (h, x) => L(`「${h.title}」 공유가 끝났어요. 받은 결과는 남아 있어요.`, `Sharing of "${h.title}" ended. Results you received stay.`) + mineAgain(x),
-  held: (h, x) => L(`「${h.title}」의 내용이 바뀌어 제공자가 확인하고 있어요. 확인할 때까지 새 결과가 오지 않아요.`, `"${h.title}" changed and its provider is checking it. No new results until then.`) + mineAgain(x),
-  paused: (h, x) => L(`제공자가 「${h.title}」을(를) 일시정지했어요. 다시 켤 때까지 새 결과가 오지 않아요.`, `The provider paused "${h.title}". No new results until it is back on.`) + mineAgain(x),
-  back: (h) => L(`「${h.title}」이(가) 다시 실행돼요.`, `"${h.title}" is running again.`),
+  held: (h, x) => L(`「${h.title}」의 내용이 바뀌어 공유한 사람의 확인이 필요해요. 확인할 때까지 새 결과가 오지 않아요.`, `"${h.title}" changed, so the person who shares it needs to check it. No new results until then.`) + mineAgain(x),
+  paused: (h, x) => L(`공유한 사람이 「${h.title}」 작업을 일시정지했어요. 다시 시작할 때까지 새 결과가 오지 않아요.`, `"${h.title}" was paused by the person who shares it. No new results until it starts again.`) + mineAgain(x),
+  back: (h) => L(`「${h.title}」 작업이 다시 시작됐어요.`, `"${h.title}" is running again.`),
 }
 async function news(h, subs, kind) {
   for (const x of subs) { emit(x.user_id, 'team-jobs', {}); await tell(x.user_id, () => ({ type: 'job_news', title: h.title, text: NEWS[kind](h, x), url: TEAM_URL })) }
@@ -312,9 +312,9 @@ async function end(h, reason) {
 export async function hold(h, reason) {
   if (!(await S.setState(h.id, ['on'], 'held', reason))) return false
   emit(h.user_id, 'team-jobs', {})
-  await tell(h.user_id, () => ({ type: 'job_news', title: L(`공유를 멈췄어요 · ${h.title}`, `Sharing paused · ${h.title}`), text: reason === 'changed'
-    ? L('작업 내용이 바뀌었어요. 팀 화면에서 확인하면 다시 공유해요.', 'The task changed. Check it in Team to share it again.')
-    : L('이번 실행이 개인 계정의 자료를 읽어 결과를 보내지 않았어요. 팀 화면에서 확인해 주세요.', 'This run read data from your personal account, so its result was not sent. Check it in Team.'), url: shareUrl(h.id) }))
+  await tell(h.user_id, () => ({ type: 'job_news', title: L(`공유를 일시정지했어요 · ${h.title}`, `Sharing paused · ${h.title}`), text: reason === 'changed'
+    ? L('작업 내용이 바뀌었어요. 팀 화면에서 확인하면 공유를 다시 시작해요.', 'The task changed. Check it in Team to share it again.')
+    : L('이번 실행에서 내 개인 계정의 자료를 읽어 구독자에게 결과를 보내지 않았어요. 팀 화면에서 확인해 주세요.', 'This run read data from your personal account, so its result was not sent. Check it in Team.'), url: shareUrl(h.id) }))
   await news(h, await S.subsOf([h.id]), 'held')
   return true
 }

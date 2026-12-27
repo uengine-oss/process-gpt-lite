@@ -64,11 +64,11 @@ const canEdit = computed(() => !!draft.title.trim() && (draft.title.trim() !== d
 const subscribe = () => act('subscribe', () => post(url('/subscription'), pause.value ? { pauseSchedule: pause.value } : {}), '구독했어요. 다음 결과부터 홈과 채팅에 와요.')
 const unsubscribe = () => {
   const back = kept.value && resumeMine.value
-  return act('unsubscribe', () => post(url('/subscription'), { resumeMine: back }, 'DELETE'), back ? '구독을 끊고 내 작업을 다시 켰어요.' : '구독을 끊었어요. 받은 결과는 남아 있어요.')
+  return act('unsubscribe', () => post(url('/subscription'), { resumeMine: back }, 'DELETE'), back ? '구독을 끊고 내 작업을 다시 시작했어요.' : '구독을 끊었어요. 받은 결과는 남아 있어요.')
 }
-const ask = () => act('ask', () => post(url('/asks'), { cron: wishCron.value }), '제공자에게 요청했어요. 답이 오면 알려 드려요.')
-const decide = (a, accept) => act(`ask:${a.id}`, () => post(`/team-jobs/asks/${encodeURIComponent(a.id)}`, { accept }), accept ? '주기를 바꿨어요. 구독자에게도 알렸어요.' : '요청을 거절했어요.')
-const resume = () => act('resume', () => post(url('/resume'), {}), '다시 공유해요.')
+const ask = () => act('ask', () => post(url('/asks'), { cron: wishCron.value }), '공유한 사람에게 실행 주기 변경을 요청했어요.')
+const decide = (a, accept) => act(`ask:${a.id}`, () => post(`/team-jobs/asks/${encodeURIComponent(a.id)}`, { accept }), accept ? '요청을 수락해 실행 주기를 바꿨어요.' : '요청을 거절했어요.')
+const resume = () => act('resume', () => post(url('/resume'), {}), '공유를 다시 시작했어요.')
 const save = () => act('edit', () => post(url(), { title: draft.title.trim(), about: draft.about.trim(), reach: draft.reach }, 'PATCH'), '저장했어요.')
 const end = async () => { if (await act('end', () => post(url(), {}, 'DELETE'))) emit('close') }
 
@@ -106,7 +106,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
             <PersonAvatar :id="d.provider.id" :name="d.provider.name" />
             <div>
               <b data-no-i18n>{{ d.provider.name }}<template v-if="d.provider.team"> · {{ d.provider.team }}</template></b>
-              <small>{{ d.mine ? '내가 제공해요' : '제공자' }}</small>
+              <small>{{ d.mine ? '내가 공유 중' : '공유한 사람' }}</small>
             </div>
           </div>
           <p v-if="d.about" class="t" data-no-i18n>{{ d.about }}</p>
@@ -125,16 +125,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
           <!-- 제공자 -->
           <template v-if="d.mine">
             <section v-if="d.state === 'held'" class="box warn" data-testid="held">
-              <h3>공유를 멈춰 두었어요</h3>
-              <p class="t">{{ d.reason === 'personal' ? '최근 실행이 개인 계정의 자료를 읽어 결과를 보내지 않았어요. 작업을 확인해 주세요.' : '공유한 뒤에 작업 내용이 바뀌었어요. 지금 내용으로 공유해도 되는지 확인해 주세요.' }}</p>
-              <p v-if="busy === 'resume'" class="dim" role="status"><span class="shimmer-text">개인 자료를 읽는 작업인지 확인하고 있어요. 몇 초 걸릴 수 있어요.</span></p>
+              <h3>확인이 필요해 공유를 일시정지했어요</h3>
+              <p class="t">{{ d.reason === 'personal' ? '최근 실행에서 내 메일·일정 같은 개인 계정의 자료를 읽어 구독자에게 결과를 보내지 않았어요. 작업을 확인해 주세요.' : '공유한 뒤에 작업 내용이 바뀌었어요. 지금 내용으로 공유해도 되는지 확인해 주세요.' }}</p>
+              <p v-if="busy === 'resume'" class="dim" role="status"><span class="shimmer-text">내 메일·일정 같은 개인 자료를 읽는 작업인지 확인하고 있어요.</span></p>
               <div class="acts"><button class="b main press" :disabled="!!busy" data-testid="resume-share" @click="resume">{{ busy === 'resume' ? '확인하는 중…' : '확인하고 다시 공유' }}</button></div>
             </section>
             <section v-for="a in d.asks" :key="a.id" class="box" data-testid="ask-row">
-              <p class="t">{{ `${a.name}님이 주기를 바꿔 달라고 했어요.` }}</p>
+              <p class="t">{{ `${a.name}님이 실행 주기를 바꿔 달라고 요청했어요.` }}</p>
               <p class="t"><b>{{ cronText(a.cron) }}</b></p>
-              <p v-if="d.cron" class="dim">{{ `지금 주기: ${cronText(d.cron)}` }}</p>
-              <p class="dim">수락하면 내 작업의 주기가 바뀌고, 구독자 모두 새 주기로 받아요.</p>
+              <p v-if="d.cron" class="dim">{{ `현재 실행 주기: ${cronText(d.cron)}` }}</p>
+              <p class="dim">수락하면 내 작업의 실행 주기가 바뀌고, 구독자 모두 새 주기로 결과를 받아요.</p>
               <div class="acts">
                 <button class="b main press" :disabled="!!busy" data-testid="ask-accept" @click="decide(a, true)">수락</button>
                 <button class="b press" :disabled="!!busy" data-testid="ask-decline" @click="decide(a, false)">거절</button>
@@ -150,7 +150,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
             <div class="acts">
               <button class="b press" :aria-expanded="panel === 'edit'" data-testid="edit-share" @click="toggle('edit')">공유 정보 고치기</button>
               <button class="b press" data-testid="open-schedule" @click="go({ path: '/settings/schedules', query: { open: d.schedule_id } })">내 작업 보기</button>
-              <button class="b bad press" :aria-expanded="panel === 'end'" data-testid="end-share" @click="toggle('end')">공유 끝내기</button>
+              <button class="b bad press" :aria-expanded="panel === 'end'" data-testid="end-share" @click="toggle('end')">공유 그만두기</button>
             </div>
             <form v-if="panel === 'edit'" class="box" data-testid="edit-form" @submit.prevent="save">
               <div class="seg" role="radiogroup" aria-label="공유 범위">
@@ -158,14 +158,14 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
               </div>
               <label class="fd"><span>작업 이름</span><input v-model="draft.title" maxlength="80" autocomplete="off" data-no-i18n data-testid="edit-title" /></label>
               <label class="fd"><span>한 줄 설명(선택)</span><input v-model="draft.about" maxlength="160" autocomplete="off" data-no-i18n data-testid="edit-about" /></label>
-              <p class="dim">범위를 좁히면 범위 밖에 있는 사람의 구독은 끝나요.</p>
+              <p class="dim">공개 범위를 좁히면 범위 밖에 있는 사람의 구독은 끝나요.</p>
               <div class="acts end">
                 <button type="button" class="b press" @click="toggle('edit')">취소</button>
                 <button type="submit" class="b main press" :disabled="!canEdit || !!busy" data-testid="edit-save">{{ busy === 'edit' ? '저장 중…' : '저장' }}</button>
               </div>
             </form>
-            <section v-if="panel === 'end'" class="box" role="alertdialog" aria-label="공유 끝내기" data-testid="end-confirm">
-              <p class="t"><b>공유를 끝낼까요?</b></p>
+            <section v-if="panel === 'end'" class="box" role="alertdialog" aria-label="공유 그만두기" data-testid="end-confirm">
+              <p class="t"><b>공유를 그만둘까요? 되돌릴 수 없고, 다시 공유해도 구독은 새로 받아야 해요.</b></p>
               <p class="dim">{{ d.give.subscribers ? `구독자 ${n(d.give.subscribers)}명에게 더는 결과가 가지 않아요. 이미 받은 결과는 남고, 내 작업은 그대로 실행돼요.` : '팀 화면에서 사라져요. 내 작업은 그대로 실행돼요.' }}</p>
               <div class="acts end">
                 <button class="b press" @click="toggle('end')">취소</button>
@@ -177,16 +177,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
           <!-- 구독한 사람 -->
           <template v-else-if="d.subscribed">
             <p class="t" data-testid="job-subscribed"><b>구독 중</b> <span class="dim">{{ `${stamp(d.subscribed.since)}부터` }}</span></p>
-            <p v-if="d.state === 'held'" class="dim">작업 내용이 바뀌어 제공자가 확인하고 있어요. 확인할 때까지 새 결과가 오지 않아요.</p>
-            <p v-else-if="d.paused" class="dim">제공자가 작업을 일시정지했어요. 다시 켤 때까지 새 결과가 오지 않아요.</p>
-            <p v-if="myAsk" class="dim" data-testid="my-ask">{{ `요청한 주기: ${cronText(myAsk.cron)}` }} · <span>제공자의 답을 기다리고 있어요</span></p>
+            <p v-if="d.state === 'held'" class="dim">작업 내용이 바뀌어 공유한 사람의 확인이 필요해요. 확인할 때까지 새 결과가 오지 않아요.</p>
+            <p v-else-if="d.paused" class="dim">공유한 사람이 작업을 일시정지했어요. 다시 시작할 때까지 새 결과가 오지 않아요.</p>
+            <p v-if="myAsk" class="dim" data-testid="my-ask">{{ `요청한 실행 주기: ${cronText(myAsk.cron)}` }} · <span>공유한 사람의 답을 기다리고 있어요</span></p>
             <div class="acts">
               <button class="b main press" data-testid="open-results" @click="go(d.subscribed.url)">받은 결과 보기</button>
-              <button class="b press" :aria-expanded="panel === 'ask'" data-testid="ask-interval" @click="toggle('ask')">주기 변경 요청</button>
+              <button class="b press" :aria-expanded="panel === 'ask'" data-testid="ask-interval" @click="toggle('ask')">실행 주기 변경 요청</button>
               <button class="b press" :aria-expanded="panel === 'leave'" data-testid="unsubscribe" @click="toggle('leave')">구독 끊기</button>
             </div>
             <form v-if="panel === 'ask'" class="box" data-testid="ask-form" @submit.prevent="ask">
-              <label class="fd"><span>원하는 주기</span>
+              <label class="fd"><span>원하는 실행 주기</span>
                 <select v-model="wish.id" data-testid="ask-preset"><option v-for="p in presets" :key="p.id" :value="p.id">{{ p.label }}</option></select>
               </label>
               <label v-if="preset.day" class="fd"><span>요일</span>
@@ -194,8 +194,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
               </label>
               <label v-if="preset.at" class="fd"><span>시각(한국 시간)</span><input v-model="wish.time" type="time" required data-testid="ask-time" /></label>
               <p v-if="wishCron" class="t" data-testid="ask-preview"><b>{{ cronText(wishCron) }}</b></p>
-              <p v-if="wishCron && wishCron === d.cron" class="dim">지금과 같은 주기예요.</p>
-              <p class="dim">제공자가 수락하면 구독자 모두 새 주기로 받아요.</p>
+              <p v-if="wishCron && wishCron === d.cron" class="dim">현재와 같은 실행 주기예요. 다른 주기를 골라 주세요.</p>
+              <p class="dim">공유한 사람이 수락하면 구독자 모두 새 주기로 결과를 받아요.</p>
               <div class="acts end">
                 <button type="button" class="b press" @click="toggle('ask')">취소</button>
                 <button type="submit" class="b main press" :disabled="!wishCron || wishCron === d.cron || !!busy" data-testid="ask-send">{{ busy === 'ask' ? '요청 중…' : '요청하기' }}</button>
@@ -204,7 +204,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
             <section v-if="panel === 'leave'" class="box" role="alertdialog" aria-label="구독 끊기" data-testid="leave-confirm">
               <p class="t"><b>구독을 끊을까요?</b></p>
               <p class="dim">새 결과가 더는 오지 않아요. 받은 결과는 남아 있어요.</p>
-              <label v-if="kept" class="ck"><input v-model="resumeMine" type="checkbox" data-testid="resume-mine" /><span>멈춰 둔 내 작업 다시 켜기</span></label>
+              <label v-if="kept" class="ck"><input v-model="resumeMine" type="checkbox" data-testid="resume-mine" /><span>일시정지한 내 작업 다시 시작</span></label>
               <div class="acts end">
                 <button class="b press" @click="toggle('leave')">취소</button>
                 <button class="b bad press" :disabled="!!busy" data-testid="unsubscribe-yes" @click="unsubscribe">끊기</button>
@@ -214,19 +214,19 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
 
           <!-- 아직 구독하지 않은 사람 -->
           <section v-else class="box" data-testid="subscribe-box">
-            <p v-if="d.state === 'held'" class="t">제공자가 바뀐 내용을 확인하고 있어 지금은 구독할 수 없어요.</p>
+            <p v-if="d.state === 'held'" class="t">공유한 사람이 바뀐 내용을 확인해야 해요. 확인이 끝나면 구독할 수 있어요.</p>
             <template v-else>
               <p class="t">구독하면 다음 결과부터 내 홈과 채팅에도 와요.</p>
-              <p v-if="d.paused" class="dim">지금은 제공자가 일시정지해 두었어요. 다시 켜면 결과가 와요.</p>
-              <label v-if="d.my_tasks?.length" class="fd"><span>멈출 내 작업</span>
+              <p v-if="d.paused" class="dim">지금은 공유한 사람이 작업을 일시정지해 두었어요. 구독은 할 수 있지만, 작업을 다시 시작해야 결과가 와요.</p>
+              <label v-if="d.my_tasks?.length" class="fd"><span>일시정지할 내 작업(선택)</span>
                 <select v-model="pause" data-testid="pause-mine">
-                  <option value="">그대로 둠</option>
+                  <option value="">일시정지하지 않기</option>
                   <optgroup v-if="likes.length" label="비슷한 내 작업"><option v-for="t in likes" :key="t.id" :value="t.id" data-no-i18n>{{ t.name }} · {{ cronText(t.cron) }}</option></optgroup>
                   <optgroup v-if="rest.length" label="다른 내 작업"><option v-for="t in rest" :key="t.id" :value="t.id" data-no-i18n>{{ t.name }} · {{ cronText(t.cron) }}</option></optgroup>
                 </select>
               </label>
-              <p v-if="d.my_tasks?.length" class="dim">같은 일을 하는 내 작업이 있으면 함께 멈출 수 있어요. 구독을 끊을 때 다시 켤 수 있어요.</p>
-              <div class="acts end"><button class="b main press" :disabled="!!busy" data-testid="subscribe" @click="subscribe">{{ busy === 'subscribe' ? '구독하는 중…' : pause ? '구독하고 내 작업 멈추기' : '구독' }}</button></div>
+              <p v-if="d.my_tasks?.length" class="dim">같은 일을 하는 내 작업이 있으면 함께 일시정지할 수 있어요. 구독을 끊을 때 다시 시작할 수 있어요.</p>
+              <div class="acts end"><button class="b main press" :disabled="!!busy" data-testid="subscribe" @click="subscribe">{{ busy === 'subscribe' ? '구독하는 중…' : pause ? '구독하고 내 작업 일시정지' : '구독' }}</button></div>
             </template>
           </section>
 
@@ -236,7 +236,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); if (from?.
               <summary>{{ stamp(r.at) }}</summary>
               <div class="md" data-no-i18n v-html="md(r.text)" />
             </details>
-            <p v-if="!d.results?.length" class="dim">공유한 뒤로 아직 나온 결과가 없어요.</p>
+            <p v-if="!d.results?.length" class="dim">공유한 뒤로 아직 나온 결과가 없어요. 공유하기 전 결과는 여기에 보이지 않아요.</p>
           </section>
         </template>
         <p v-else-if="err" class="err" role="alert" data-testid="job-gone">{{ err }}</p>

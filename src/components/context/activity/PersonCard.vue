@@ -20,7 +20,7 @@ const open = (x) => { if (props.interactive && x.conversationId) emit('open', { 
       <PersonAvatar :id="card.user" :name="card.name" />
       <div class="who">
         <b>{{ card.name }}</b>
-        <small>{{ card.team || '조직도 밖' }} · <span class="rel" :class="{ me: card.relation === '본인' }">{{ card.relation }}</span><i v-if="gives" class="gv" data-testid="person-gives">{{ `제공 ${gives}개` }}</i></small>
+        <small>{{ card.team || '조직도 밖' }} · <span class="rel" :class="{ me: card.relation === '본인' }">{{ card.relation }}</span><i v-if="gives" class="gv" data-testid="person-gives">{{ `공유 중 ${gives}개` }}</i></small>
       </div>
       <span class="sp" />
       <div class="amt">

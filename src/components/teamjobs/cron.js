@@ -89,7 +89,7 @@ export const presets = [
   { id: 'hourly', label: '매시간', at: false, day: false },
   { id: 'twice', label: '하루 두 번', at: true, day: false },
   { id: 'daily', label: '매일', at: true, day: false },
-  { id: 'weekdays', label: '평일 매일', at: true, day: false },
+  { id: 'weekdays', label: '평일 하루 한 번', at: true, day: false },
   { id: 'weekly', label: '매주', at: true, day: true },
 ]
 export const weekdays = [1, 2, 3, 4, 5, 6, 0].map((v) => ({ value: v, label: `${DAY_KO[v]}요일` }))

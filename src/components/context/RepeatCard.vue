@@ -61,15 +61,15 @@ async function fresh() {
 
 <template>
   <div class="rp glass" data-testid="repeat-card">
-    <div v-if="isJob(hits[0])" class="hd"><span class="badge">함께 쓰는 작업</span><b>{{ `${hits[0].owner_name}님이 정기적으로 제공하고 있어요` }}</b></div>
+    <div v-if="isJob(hits[0])" class="hd"><span class="badge">함께 쓰는 작업</span><b>{{ `${hits[0].owner_name}님이 정기적으로 결과를 공유하고 있어요` }}</b></div>
     <div v-else class="hd"><span class="badge">이미 한 요청</span><b>{{ hits[0]?.mine ? '같은 요청을 전에 했어요' : `${hits[0]?.owner_name}님이 같은 요청을 했어요` }}</b></div>
-    <small v-if="isJob(hits[0])" class="sub">구독하면 새로 만들지 않고 그 결과를 받아 볼 수 있어요. 에이전트는 아직 부르지 않았어요.</small>
+    <small v-if="isJob(hits[0])" class="sub">구독하면 팀원이 공유한 결과를 받아 볼 수 있어요. 새로 작업을 시킬 수도 있어요. 아직 실행하지 않아 크레딧은 쓰지 않았어요.</small>
     <small v-else class="sub">새로 만들기 전에 그 답을 볼 수 있어요. 에이전트는 아직 부르지 않았어요.</small>
     <div v-for="(h, i) in hits" :key="`${h.conv}-${i}`" class="hit" :data-repeat="h.title">
       <div v-if="isJob(h)" class="row" data-testid="repeat-job">
         <div class="main">
           <b>「{{ h.title }}」</b>
-          <small>{{ `${h.owner_name}님이 제공` }}</small>
+          <small>{{ `${h.owner_name}님이 공유` }}</small>
         </div>
         <button class="pill press" data-testid="repeat-subscribe" @click="toJob(h)">구독하기</button>
       </div>

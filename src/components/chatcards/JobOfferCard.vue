@@ -17,7 +17,7 @@ const o = ref(null), err = ref(''), busy = ref(false), sharing = ref(false)
 const url = computed(() => `/team-jobs/offers/${encodeURIComponent(props.msg.content?.offer || '')}`)
 // (상대를 읽지 못했으면 열린 제안으로 그리지 않는다)
 const state = computed(() => (!o.value ? '' : o.value.state === 'shown' && !o.value.other ? 'gone' : o.value.state))
-const over = computed(() => ({ done: '이미 답한 제안이에요.', dismissed: '이 제안은 다시 묻지 않아요.' }[state.value] || '지금은 볼 수 없는 제안이에요.'))
+const over = computed(() => ({ done: '이미 공유하거나 구독한 제안이에요.', dismissed: '이 제안은 다시 묻지 않을게요.' }[state.value] || '더는 볼 수 없는 제안이에요.'))
 
 let seq = 0
 async function load() {
@@ -49,8 +49,8 @@ const toJob = () => router.push({ path: '/team-activity', query: { job: o.value.
     <span class="badge">비슷한 작업</span>
     <p v-if="!o && !err" class="dim">불러오는 중…</p>
     <template v-else-if="state === 'shown'">
-      <p v-if="o.kind === 'subscribe'" class="txt">{{ `같은 일을 ${o.other.name}님이 제공하고 있어요.` }}</p>
-      <p v-else class="txt">이 작업과 비슷한 작업을 하는 팀원이 있어요. 내 것을 공유할까요?</p>
+      <p v-if="o.kind === 'subscribe'" class="txt">{{ `${o.other.name}님이 같은 일을 하는 정기 작업을 공유하고 있어요. 구독하면 결과를 받아 볼 수 있어요.` }}</p>
+      <p v-else class="txt">내 작업과 같은 일을 하는 팀원이 있어요. 팀원도 결과를 받아 볼 수 있게 내 작업을 공유할까요?</p>
       <div class="box">
         <small v-if="o.schedule">내 작업: <span data-no-i18n>{{ o.schedule.name }}</span></small>
         <b data-no-i18n>{{ o.kind === 'subscribe' ? o.other.title : `${o.other.name}: ${o.other.title}` }}</b>

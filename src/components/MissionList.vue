@@ -223,7 +223,7 @@ async function remove() {
     </div>
     <!-- 팀과 공유: 나누고 있으면 범위 · 구독자 · 상태, 아니면 공유하기 또는 공유할 수 없는 까닭 -->
     <div v-if="job || jobErr" class="list glass share" data-testid="mission-share" :data-state="job?.share ? job.share.state : job?.can ? 'can' : job ? 'cannot' : 'error'">
-      <h3>팀과 공유</h3>
+      <h3>함께 쓰는 작업</h3>
       <template v-if="job?.share">
         <div class="row"><span>공유 범위</span><b data-testid="mission-share-reach">{{ REACH[job.share.reach] || job.share.reach }}</b></div>
         <div class="row"><span>구독자</span><b data-testid="mission-share-subs">{{ `${job.share.give?.subscribers || 0}명` }}</b></div>
@@ -232,7 +232,7 @@ async function remove() {
         <div class="lacts"><button class="pill-btn" data-testid="mission-share-open" @click="toTeam">팀 화면에서 보기</button></div>
       </template>
       <template v-else-if="job?.can">
-        <p class="lnote">결과를 팀원이 구독해 받아 볼 수 있어요. 작업은 지금처럼 내 에이전트가 실행해요.</p>
+        <p class="lnote">공유하면 팀원이 구독해 결과를 받아 볼 수 있어요. 작업은 지금처럼 내 에이전트가 실행해요.</p>
         <div class="lacts"><button class="pill-btn" data-testid="mission-share-start" @click="sharing = true">공유하기</button></div>
       </template>
       <p v-else-if="job" class="lnote last" data-testid="mission-share-why">{{ job.why }}</p>
@@ -244,8 +244,8 @@ async function remove() {
     <ShareJobSheet v-if="sharing" :schedule-id="String(open.id)" @close="sharing = false" @shared="loadJob" />
     <!-- 일시정지 · 삭제 전에: 구독자에게 알림이 간다 -->
     <div v-if="asking" ref="askEl" class="list glass share ask" role="alertdialog" tabindex="-1" @keydown.esc.stop="asking = null" aria-labelledby="mission-ask-says" data-testid="mission-ask" :data-what="asking.what">
-      <p id="mission-ask-says" class="lnote says">{{ asking.n === null ? '구독자를 확인하지 못했어요. 구독자가 있으면 알림이 가요.' : `구독자 ${asking.n}명에게 알림이 가요.` }}</p>
-      <p class="lnote">{{ asking.what === 'pause' ? '다시 켤 때까지 구독자에게 새 결과가 가지 않아요.' : '삭제하면 공유도 끝나요. 구독자가 받은 결과는 남아 있어요.' }}</p>
+      <p id="mission-ask-says" class="lnote says">{{ asking.n === null ? '구독자 수를 확인하지 못했어요. 구독자가 있으면 알림이 가요.' : `구독자 ${asking.n}명에게 알림이 가요.` }}</p>
+      <p class="lnote">{{ asking.what === 'pause' ? '다시 시작할 때까지 구독자에게 새 결과가 가지 않아요.' : '삭제하면 공유도 끝나요. 구독자가 받은 결과는 남아 있어요.' }}</p>
       <div class="lacts">
         <button class="pill-btn" data-testid="mission-ask-no" @click="asking = null">취소</button>
         <button class="pill-btn" :class="{ danger: asking.what === 'remove' }" data-testid="mission-ask-yes" @click="answerAsk">{{ asking.what === 'pause' ? '일시정지' : '삭제' }}</button>

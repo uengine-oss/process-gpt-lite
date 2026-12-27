@@ -46,9 +46,9 @@ const open = (s) => emit('open', { user: s.owner, conversationId: s.conversation
           <button class="t press" @click="open(s)"><b>{{ s.title }}</b><i class="dp" :class="s.depth">{{ DEPTH[s.depth] }}</i></button>
           <small>{{ s.mine ? '나' : s.owner_name }}<template v-if="s.line"> · {{ s.line }}</template><template v-else-if="s.purpose"> · {{ s.purpose }}</template></small>
           <span v-if="s.mine && wasPrivate.has(s.conversationId)" class="mine" data-testid="overlap-mine">
-            <small v-if="hidden(s)">비공개라 상대는 볼 수 없어요</small>
+            <small v-if="hidden(s)">비공개라 팀원은 못 봐요</small>
             <span class="mr">
-              <button v-if="hidden(s)" class="rq press" data-testid="overlap-share" @click="pick(`${i}:${s.conversationId}`)">내 것 공유</button>
+              <button v-if="hidden(s)" class="rq press" data-testid="overlap-share" @click="pick(`${i}:${s.conversationId}`)">내 작업 공유하기</button>
               <GradePicker :ref="(el) => { pickers[`${i}:${s.conversationId}`] = el }" :conv="s.conversationId" :value="grades[s.conversationId]" :title="s.title" compact @changed="took" />
             </span>
           </span>
