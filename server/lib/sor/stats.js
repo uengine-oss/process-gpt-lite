@@ -178,11 +178,11 @@ async function ofTables(x, conn, plan, given) {
   const owns = await AC.owners(conn), full = given.full || (given.cat ? null : await reaching(conn, read(conn)))
   // (a table this person can't see is told as one that isn't there: neither its label nor its columns are in what is said)
   const cat = AC.visible(x.w, given.cat || full, owns), p = Q.check(cat, plan, given), sees = new Map(cat.tables.map((t) => [t.id, AC.over(x.w, t, owns.get(t.id))]))
-  if (conn.kind === 'outside') return { conn, cat, p, sees, src: null, told: {}, source: 'outside', from: L(`「${conn.name}」에 지금 있는 자료로 셌어요.`, `Counted from the data in "${conn.name}" now.`) }
+  if (conn.kind === 'outside') return { conn, cat, p, sees, src: null, told: {}, source: 'outside', from: L(`「${conn.name}」에 지금 있는 행으로 셌어요.`, `Counted from the rows in "${conn.name}" now.`) }
   // which columns of which table: the one counted first, then the ones its rows point to
   const need = new Map([[p.table.id, new Map()]]), put = (t, c) => { if (!need.has(t)) need.set(t, new Map()); if (c && !c.system) need.get(t).set(c.id, c) }
   for (const l of Q.leavesOf(p)) { l.steps.forEach((c, i) => put(i ? l.steps[i - 1].ref.table : p.table.id, c)); put(l.table.id, l.column) }
-  const from = L(`「${p.table.label}」 테이블의 자료로 셌어요.`, `Counted from the data in the "${p.table.label}" table.`), ids = [...need.keys()].map((t) => owns.get(t)).filter(Boolean).map((o) => O.procId(o.kind, o.key))
+  const from = L(`「${p.table.label}」 테이블의 행으로 셌어요.`, `Counted from the rows of the "${p.table.label}" table.`), ids = [...need.keys()].map((t) => owns.get(t)).filter(Boolean).map((o) => O.procId(o.kind, o.key))
   // (tables no process fills: their rows are all there is)
   if (!ids.length) return { conn, cat, p, sees, src: null, told: {}, source: 'table', from }
   const m = await O.catalog(x.user, { w: x.w, need: ids, home: { conn, cat: full || await reaching(conn, read(conn)) } })

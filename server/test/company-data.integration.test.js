@@ -505,7 +505,7 @@ t('다른 시스템의 DB 를 읽기만으로 연결해 가리키고 통계를 �
     await db.query('alter table dept add column floor int'); assert.ok((await S.rows.list(P.boss, id, 'dept')).columns.some((c) => c.name === 'floor'))
     await assert.rejects(S.outside.look(P.boss, { address: address.replace(name, 'nope') }), (e) => e.status === 422 && !e.message.includes('127'))
     // DG-19: what is counted there says whose rows they are, and the model is told of it by its name. When it doesn't answer: its name, and no number
-    assert.equal(s.source, 'outside'); assert.equal(s.from, '「생산 시스템」에 지금 있는 자료로 셌어요.'); assert.equal(s.first, null)
+    assert.equal(s.source, 'outside'); assert.equal(s.from, '「생산 시스템」에 지금 있는 행으로 셌어요.'); assert.equal(s.first, null)
     const told = [], ask = (who, plan) => S.ask(who, { text: '부서마다 값이 얼마야' }, { chatFn: async (_, body) => { const x = JSON.parse(body).systems.find((y) => y.name === '생산 시스템'); told.push(x); return plan(x) } }), sum = (x) => ({ system: x.id, plan: { table: x.tables.find((y) => y.label === '품목' || y.id === 'item').id, measures: [{ op: 'sum', column: 'price' }] } })
     const got = await ask(P.other, sum); assert.equal(got.kind, 'answer'); assert.equal(got.result.rows[0].values[0], '150'); assert.match(got.result.from, /생산 시스템/)
     // (a plan that doesn't fit twice: the person is told so in plain words. What was wrong is only for the model)
