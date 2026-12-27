@@ -430,6 +430,10 @@ services:
       # the run journal — what browser tasks and agent turns did, for a post-mortem (README 「운영 설정」; 0 days: kept, RUN_JOURNAL=0: none)
       PRO_RUN_JOURNAL: ${RUN_JOURNAL:-1}
       PRO_RUN_JOURNAL_DAYS: ${RUN_JOURNAL_DAYS:-14}
+      # the record of model calls — which calls a piece of work made and why one failed (docs/model-call-trace; MODEL_TRACE=off: none)
+      PRO_MODEL_TRACE: ${MODEL_TRACE:-on}
+      PRO_MODEL_TRACE_DAYS: ${MODEL_TRACE_DAYS:-14}
+      PRO_MODEL_TRACE_DAY_MAX: ${MODEL_TRACE_DAY_MAX:-200000}
       # a ZIP opened as a folder — limits and its temporary cache (README 「ZIP 을 폴더처럼 열기 — 한도와 임시 캐시」)
       PRO_ZIP_MAX_ARCHIVE_MB: ${ZIP_MAX_ARCHIVE_MB:-200}
       PRO_ZIP_MAX_ENTRIES: ${ZIP_MAX_ENTRIES:-10000}

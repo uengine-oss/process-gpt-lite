@@ -39,6 +39,7 @@ import * as MM from './mailMention.js'
 import { hiddenLists } from './agentMeta.js'
 import { ASK_TOOL } from './hitlResume.js'
 import { followKeyOf, FOLLOW_CONV_SQL, filingNow, whileFiling } from './followConv.js'
+import { fromSkill } from './modelTrace.js'
 
 export { followKeyOf }
 
@@ -224,7 +225,7 @@ export async function decideFollow(card, mail, { skill, judges = {} } = {}) {
   if (!cands.length) return { picks: [], by: 'none', model: null, skill: sk.version }
   const options = [...cands.map((x) => ({ key: x.key, label: x.hint ? `${x.label} — ${x.hint}` : x.label })), { key: 'none', label: L('그 밖 — 위 어느 것도 아님', 'Something else — none of these') }]
   const r = await chooseSome(followState(card, mail, F), sk.prompts['suggest-follow'], options,
-    { ...judges, answerJson: sk.prompts['answer-many-json'], timeoutMs: sk.rules.timeoutMs, max: F.max, min: F.minP })
+    { ...judges, prompt: fromSkill(sk, 'suggest-follow'), answerJson: sk.prompts['answer-many-json'], timeoutMs: sk.rules.timeoutMs, max: F.max, min: F.minP })
   if (!r) return null
   return { picks: r.picks.filter((x) => x.key !== 'none').map((x) => ({ key: x.key, p: round(x.p) })), by: r.strategy, model: r.model || null, skill: sk.version }
 }

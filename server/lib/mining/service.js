@@ -42,6 +42,7 @@ import { branchCases, deriveSplit, materialsBefore, writeOpposite } from './bran
 import { josa } from '../improve/focus.js'
 import { isProjectCase } from '../projectMining.js'
 import { ontologyEnabled } from '../ontology/store.js'
+import { named } from '../modelTrace.js'
 
 const T = () => config.tenantId
 // unset: the local miner; set but empty (an install without the mining profile): no scans, no new
@@ -106,7 +107,7 @@ async function nameOf(p, cases) {
   return withLang(patternLang(p), async () => {
     const name = nameFor(p)
     try {
-      const r = await chatJson(L(NAME, NAME_EN), JSON.stringify({ category: p.category || '', examples: cases.map((c) => c.subject).filter(Boolean).slice(0, 5) }))
+      const r = await chatJson(L(NAME, NAME_EN), JSON.stringify({ category: p.category || '', examples: cases.map((c) => c.subject).filter(Boolean).slice(0, 5) }), { prompt: named('mining/name', L(NAME, NAME_EN)) })
       return { name, summary: String(r?.summary || ''), keywords: (r?.keywords || []).map(String).slice(0, 6) }
     } catch (e) { console.warn('[mining] name', e.message) }
     return { name, summary: '', keywords: [] }

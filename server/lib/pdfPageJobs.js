@@ -29,6 +29,7 @@ import { carriedRun, carryRun, jobOf } from './usage.js'
 import * as P from './privateStore.js'
 import { slots } from './slots.js'
 import { readPdfPages, pickPages, PDF_PAGES } from './pdfPages.js'
+import { step } from './modelTrace.js'
 
 const num = (name, d) => { const raw = process.env[name]; const v = Number(raw); return raw !== undefined && raw !== '' && Number.isFinite(v) && v >= 0 ? v : d }
 // (read each time: a test sets them)
@@ -177,7 +178,7 @@ export async function runJob(job, { read = readPdfPages } = {}) {
     // (in the job's company — a person of several companies behind the gateway has no one company of their own — as the person: their
     // company's model, keys and usage, the language the job was asked in)
     const { withTenant } = await import('./tenant.js')
-    const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => read(buf, { total: job.total, pages: job.pages, why: job.why })), { ...jobOf('pdf_pages'), run: carriedRun(job.trace) }))
+    const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => step('pdf/read', () => read(buf, { total: job.total, pages: job.pages, why: job.why }))), { ...jobOf('pdf_pages'), run: carriedRun(job.trace) }))
     // (no page read — the model answered none: a failure, never a result kept for the next call to get again)
     if (!result?.read_pages?.length) throw Object.assign(new Error('no page was read'), { code: 'unread' })
     await q(`update pro_pdf_page_jobs set status='done', result=$3, finished_at=now(), lease_until=null where id=$1 and worker=$2`, [job.id, WORKER_ID, result])

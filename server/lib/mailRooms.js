@@ -26,6 +26,7 @@ import { chooseSome } from './decide.js'
 import { cardSkill } from './mailCard.js'
 import { followRules } from './mailFollow.js'
 import * as MM from './mailMention.js'
+import { fromSkill } from './modelTrace.js'
 
 const T = () => config.tenantId
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -206,7 +207,7 @@ async function judged(user, card, mail, rooms, { sk, R, judges = {} }) {
       const options = [...cand.map((r) => ({ key: r.id, label: roomLabel(r, user) })), { key: 'none', label: L('어느 방도 이 메일과 닿지 않는다', 'None of these rooms is about this mail') }]
       const F = followRules(sk)
       const r = await chooseSome(mailState(card, mail, F.judgeChars), sk.prompts['suggest-room'], options,
-        { ...judges, answerJson: sk.prompts['answer-many-json'], timeoutMs: sk.rules.timeoutMs, max: R.max, min: R.minP }).catch((e) => { console.warn('[mail rooms] judge', e.message); return null })
+        { ...judges, prompt: fromSkill(sk, 'suggest-room'), answerJson: sk.prompts['answer-many-json'], timeoutMs: sk.rules.timeoutMs, max: R.max, min: R.minP }).catch((e) => { console.warn('[mail rooms] judge', e.message); return null })
       if (!r) return { picks: [], read: { by: 'fallback' } }
       const picks = r.picks.filter((x) => x.key !== 'none').map((x) => ({ key: x.key, p: round(x.p) }))
       const read = { by: r.strategy, model: r.model || null, skill: sk.version || null, at: new Date().toISOString() }

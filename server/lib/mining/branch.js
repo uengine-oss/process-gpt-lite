@@ -11,6 +11,7 @@
 import { chatJson } from '../llm.js'
 import { L } from '../lang.js'
 import { splitsOf } from './shape.js'
+import { named } from '../modelTrace.js'
 
 const outsOf = (def, id) => (def.sequences || []).filter((s) => s.source === id)
 function reach(def, from) {
@@ -154,7 +155,7 @@ export function sameFacts(cond, opposite) {
   return numbers(o).every((n) => have.has(n))
 }
 /** the opposite of a condition in plain words, or null (then the wrapped form stays) */
-export async function writeOpposite(cond, ask = (input) => chatJson(L(OPP, OPP_EN), JSON.stringify(input))) {
+export async function writeOpposite(cond, ask = (input) => chatJson(L(OPP, OPP_EN), JSON.stringify(input), { prompt: named('mining/opposite', L(OPP, OPP_EN)) })) {
   const c = String(cond || '').trim()
   if (!c) return null
   const r = await ask({ condition: c }).catch(() => null)
@@ -163,7 +164,7 @@ export async function writeOpposite(cond, ask = (input) => chatJson(L(OPP, OPP_E
 }
 
 async function askModel(kind, input) {
-  return chatJson(kind === 'find' ? L(FIND, FIND_EN) : L(CHECK, CHECK_EN), JSON.stringify(input))
+  return chatJson(kind === 'find' ? L(FIND, FIND_EN) : L(CHECK, CHECK_EN), JSON.stringify(input), { prompt: named(kind === 'find' ? 'mining/find-branch' : 'mining/check-branch', kind === 'find' ? L(FIND, FIND_EN) : L(CHECK, CHECK_EN)) })
 }
 
 export { idOf }

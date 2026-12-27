@@ -19,6 +19,7 @@ import { clientFor, clientById } from './googleClient.js'
 import { sameAccount } from './googleAccount.js'
 import { withTenant } from './tenant.js'
 import { briefConversation, mailConversationId, aside, pinOf, listOwn } from './ownConversations.js'
+import { named } from './modelTrace.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -424,7 +425,7 @@ export async function pollUser(userId, { announce, deps = {} } = {}) {
   }
   let r
   try {
-    r = await chatJson(isEn() ? TRIAGE_EN : TRIAGE, JSON.stringify(asked.map(({ id, from, subject, date, text, attachments }) => ({ id, from, subject, date, text: (text || '').slice(0, 2000), files: (attachments || []).map((f) => f.name), ...(answered.has(id) ? { answered: true } : {}) }))))
+    r = await chatJson(isEn() ? TRIAGE_EN : TRIAGE, JSON.stringify(asked.map(({ id, from, subject, date, text, attachments }) => ({ id, from, subject, date, text: (text || '').slice(0, 2000), files: (attachments || []).map((f) => f.name), ...(answered.has(id) ? { answered: true } : {}) }))), { prompt: named('mail/triage', isEn() ? TRIAGE_EN : TRIAGE) })
   } catch (e) { readPlans(); await toRooms([]); throw e }
   const actions = (r.actions || []).filter((a) => !(answered.has(a.mail_id) && S.repliesTo(a)))
   const cards = []
