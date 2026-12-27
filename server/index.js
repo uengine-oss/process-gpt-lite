@@ -1329,7 +1329,7 @@ app.use(raiseRoutes(auth, {
 }))
 repeatEvery(30_000, () => sweepRaises(), { first: 5000 })
 // (learned ways whose day passed without a raise: done — and after three, 「회사에 공유할까요?」 once, in the company of each)
-repeatEvery(5 * 60_000, () => forEachTenant(() => learnedWays.sweep()), { first: 20_000 })
+repeatEvery(5 * 60_000, () => forEachTenant(async () => { await learnedWays.sweep(); learnedWays.tieNext().catch((e) => console.warn('[learned] tie', e.message)) }), { first: 20_000 })
 
 // ---------- missions (scheduled skills) ----------
 const ownSchedule = async (req) => (await q('select * from pro_schedules where id=$1 and user_id=$2', [req.params.id, req.user.id]))[0]

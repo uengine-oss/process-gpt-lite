@@ -3480,8 +3480,11 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
         if (!TP.bookkeeping(tool)) guard?.result(raw, tool)
         if (j.type === 'tool_end') {
           const e = turn.ran.find((x) => !x.done && x.tool === tool); if (e) e.done = true
-          const way = !turn.way && !scheduled && LW.wayRead(wayNote?.ways, tool, inputs.get(tool), raw)
-          if (way) { turn.way = { skill: way.skill, run: turn.wayRun, by: String(user.id) }; await LW.begin({ way, run: turn.wayRun, user, threadId }).catch((x) => console.warn('[learned] run', x.message)) }
+          const way = !scheduled && LW.wayRead(wayNote?.ways, tool, inputs.get(tool), raw)
+          if (way) {
+            if (!turn.way || (turn.wayGuide && !way.guide)) { turn.way = { skill: way.skill, run: turn.wayRun, by: String(user.id) }; turn.wayGuide = !!way.guide; await LW.begin({ way, run: turn.wayRun, user, threadId }).catch((x) => console.warn('[learned] run', x.message)) }
+            await LW.noteRead({ way, run: turn.wayRun, user }).catch((x) => console.warn('[learned] read', x.message))
+          }
         }
         if (j.type === 'tool_end' && !RO2.ownNote(tool)) {
           const i = openTools.findIndex((x) => x.tool === tool)

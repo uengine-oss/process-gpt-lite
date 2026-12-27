@@ -20,7 +20,7 @@ export async function settingsOf(q, tenant) {
   if (!r) return structuredClone(DEFAULTS)
   try {
     return checkSettings({ enabled: r.enabled, steps: r.steps, budget: r.budget, retentionDays: r.retention_days,
-      raise: { enabled: r.raise_enabled === true, dayLimit: r.raise_day_limit ?? undefined, learn: r.learn_enabled === true } })
+      raise: { enabled: r.raise_enabled === true, dayLimit: r.raise_day_limit ?? undefined, learn: r.learn_enabled === true, learnDay: r.learn_day_limit ?? undefined } })
   } catch {
     // (a row an older server wrote that no longer checks: off, never a half-read policy)
     return { ...structuredClone(DEFAULTS), retentionDays: r.retention_days || RETENTION_DAYS }
@@ -46,7 +46,7 @@ export async function saveSettings(q, tenant, input, by, { verify = null } = {})
     if (e?.code === '42703') throw Object.assign(new Error('등급 설정을 저장할 칸이 없어요 — server/sql/100_raise_model.sql 을 먼저 실행해 주세요.'), { status: 503 })
     throw e
   }
-  await q(`update pro_model_retry_settings set learn_enabled=$2 where tenant_id=$1 and learn_enabled <> $2`, [String(tenant), s.raise.learn]).catch((e) => {
+  await q(`update pro_model_retry_settings set learn_enabled=$2, learn_day_limit=$3 where tenant_id=$1 and (learn_enabled, learn_day_limit) is distinct from ($2, $3)`, [String(tenant), s.raise.learn, s.raise.learnDay]).catch((e) => {
     if (e?.code !== '42703') throw e
     if (s.raise.learn) throw Object.assign(new Error('배우기를 저장할 칸이 없어요 — server/sql/101_learned_ways.sql 을 먼저 실행해 주세요.'), { status: 503 })
   })
