@@ -18,7 +18,7 @@ if (ok) {
   D.sales = await W.define('sales', { owner: P.sales.id }); D.customer = await W.define('customer', { owner: P.sales.id })
 }
 test.after(async () => { if (ok) { await W.clean(); if (conn) await DB.forgetPool(conn.id) } await pool.end() })
-const lead = async (amount, { by = P.sales, subject = '증설', quote = true, name = subject, ...more } = {}) => { const i = await W.start(D.sales, { people: [by], name }); if (subject !== null) await W.step(i, D.sales, 'lead', { subject }, { by, startedAgo: 9, endedAgo: 8 }); if (quote) await W.step(i, D.sales, 'quote', { amount, currency: 'KRW' }, { by, ...more }); return i }
+const lead = async (amount, { by = P.sales, subject = '증설', currency = 'KRW', quote = true, name = subject, ...more } = {}) => { const i = await W.start(D.sales, { people: [by], name }); if (subject !== null) await W.step(i, D.sales, 'lead', { subject }, { by, startedAgo: 9, endedAgo: 8 }); if (quote) await W.step(i, D.sales, 'quote', { amount, currency }, { by, ...more }); return i }
 const f = (step, key, flow = 'sales') => `@def/${D[flow]}/${step}/${key}`, of = (flow = 'sales') => ({ column: 'process', op: 'is', value: `@def/${D[flow]}` })
 const SUM = (extra = {}) => ({ table: 'cases', measures: [{ op: 'sum', column: f('quote', 'amount') }], where: [of()], ...extra }), COUNT = { table: 'cases', measures: [{ op: 'count' }], where: [of()] }, TABLE = { table: 't-lead', measures: [{ op: 'sum', column: 'l-amount' }] }
 const run = (who, plan, c = null) => S.stats.run(who, c, plan), total = (r) => (r.rows.length ? r.rows.map((x) => Number(x.values[0] || 0)).reduce((a, b) => a + b, 0) : 0)
@@ -58,12 +58,13 @@ t('테이블이 덜 찼으면 원본에서 채워 센다. 사람이 고친 값�
   const empty = await run(P.boss, TABLE); assert.equal(total(empty), 2000000); assert.equal(empty.source, 'table'); assert.equal(empty.first, '4건 가운데 3건으로 셌어요.')
   await OB.drain(on.sales.id)
   const full = await run(P.boss, TABLE); assert.equal(total(full), 2000000); assert.equal(full.whole, false, '넣을 수 없는 금액이 「확인할 것」에 있다')
+  const told = []; await S.talk.talk(P.boss, { text: '견적 금액 합' }, { chatFn: async (_, body) => { told.push(body); return { kind: 'say', say: '네' } } }); assert.ok(told[0].includes('영업 리드')); assert.ok(!/증설|별도 협의|1200000/.test(told.join()), '「말로 하기」도 값을 모델에게 주지 않는다')
   await S.rows.edit(P.boss, null, 't-lead', await rowOf(cases.b), { vals: { 'l-amount': 500000 }, was: {} })
   for (const plan of [TABLE, SUM()]) assert.equal(total(await run(P.boss, plan)), 1700000)
   // a step that has just ended is in the answer before it is in the table
   cases.e = await lead(100000); for (const plan of [TABLE, SUM()]) assert.equal(total(await run(P.boss, plan)), 1800000); assert.equal(await rowOf(cases.e), undefined)
   assert.equal(total(await run(P.boss, { ...TABLE, where: [{ column: 'l-amount', op: 'lt', value: 200000 }] })), 100000); const l = await run(P.boss, { table: 't-lead', list: [{ column: 'l-subject' }, { column: 'l-amount' }], where: [{ column: 'l-amount', op: 'lt', value: 200000 }] })
-  assert.deepEqual(l.list.rows, [{ url: `/routines/${encodeURIComponent(cases.e)}/work`, cells: ['증설', '100000'] }]); await OB.drain(on.sales.id)
+  assert.deepEqual(l.list.rows, [{ url: `/routines/${encodeURIComponent(cases.e)}/work`, cells: ['증설', '100000'], units: [null, '원'] }]); await OB.drain(on.sales.id)
   assert.equal(total(await run(P.boss, TABLE)), 1800000)
 })
 t('값이 둘이면 답할 때까지, 「그대로 두기」 뒤에도 테이블의 값이다', async () => {
@@ -97,6 +98,16 @@ t('버린 건과 버린 건만의 행은 세지 않고, 손으로 더한 행은 
   await S.rows.add(P.boss, null, 't-lead', { vals: { 'l-subject': '손으로', 'l-amount': 30000, 'l-currency': 'KRW' } })
   const r = await run(P.boss, TABLE); assert.equal(total(r), 1750000); assert.match(r.notes.join(' '), /1행은 건 없이 손으로 더한/); assert.equal(total(await run(P.boss, SUM())), 1720000)
 })
+t('한 번에 보는 건의 상한을 넘으면 최근 것만 세고 그렇다고 말한다: 넘은 건의 고친 값을 옛 값으로 세지 않는다', async () => {
+  const C = await import('../lib/sor/coverage.js'), was = C.LIMITS.cases, all = await run(P.boss, SUM()), list = { table: 'cases', list: [{ column: 'name' }, { column: f('quote', 'amount') }], where: [of()], order: { by: 0 } }, before = (await run(P.boss, list)).list, every = total(await run(P.boss, COUNT))
+  C.LIMITS.cases = 1
+  try {
+    const r = await run(P.boss, SUM()), l = (await run(P.boss, list)).list; assert.equal(r.whole, false); assert.match(r.first, new RegExp(`^${every}건 가운데 최근 \\d+건으로 셌어요`)); assert.ok(l.total < before.total && l.total <= 1, String(l.total))
+    for (const x of l.rows) assert.ok(before.rows.some((y) => y.url === x.url && y.cells[1] === x.cells[1])); assert.ok(total(r) < total(all)); assert.equal((await run(P.boss, COUNT)).first, null, '적힌 값을 쓰지 않는 물음은 모두 센다')
+    const tab = await run(P.boss, TABLE); assert.equal(tab.whole, false); assert.match(tab.first, new RegExp(`^${every}건 가운데 최근 \\d+건으로 셌어요`))
+  } finally { C.LIMITS.cases = was }
+  assert.deepEqual((await run(P.boss, SUM())).rows, all.rows)
+})
 t('볼 수 없는 건은 세지도 말하지도 않는다. 모두가 보는 테이블에서 모자라면 그럴 수 있다고만 말한다', async () => {
   const mine = await lead(50000, { by: P.other, name: '내 건' }); await OB.drain(on.sales.id)
   const c = await run(P.other, COUNT); assert.equal(total(c), 1); assert.ok(c.notes.includes('내가 볼 수 있는 건만 셌어요.')); assert.ok(!JSON.stringify(c).includes(cases.a)); assert.equal(total(await run(P.other, SUM())), 50000)
@@ -113,6 +124,34 @@ t('볼 수 없는 건은 세지도 말하지도 않는다. 모두가 보는 테�
   const own = await run(P.other, TABLE); assert.equal(total(own), 55000); assert.ok(own.notes.includes('내가 함께한 건만 셌어요.')); assert.equal(own.first, null); await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-lead', see: 'team' }] })
   await assert.rejects(run(P.guest, COUNT), (e) => e.status === 404); await assert.rejects(S.ask(P.guest, { text: '몇 건이야' }), (e) => e.status === 404)
 })
+t('할 때마다 한 줄인 테이블: 마지막에 한 것의 줄에서 고친 값을 쓰고, 지운 값과 지운 줄은 되살리지 않는다', async () => {
+  D.incident = await W.define('incident', { owner: P.sales.id, forms: { ...F.FORMS, fix: [...F.FORMS.fix, { key: 'cost', text: '든 돈', type: 'number' }] } })
+  await S.installPack(D.incident, { ops: [{ op: 'add_table', id: 't-visit', name: 'visits', label: '방문', see: 'team', title: 'v-cause', columns: [{ id: 'v-cost', name: 'cost', label: '든 돈', kind: 'number' }, { id: 'v-done', name: 'done_at', label: '한 날', kind: 'date' }, { id: 'v-cause', name: 'cause', label: '원인', kind: 'longtext' }] }],
+    links: [{ step: 'fix', source: 'cost', table: 't-visit', column: 'v-cost' }, { step: 'fix', source: 'done_at', table: 't-visit', column: 'v-done' }, { step: 'fix', source: 'cause', table: 't-visit', column: 'v-cause' }], tables: { 't-visit': { rows: 'step' } }, owns: ['t-visit'], queries: [] })
+  const p = await S.propose(P.boss, { kind: 'def', key: D.incident }); on.incident = await S.confirm(P.boss, { kind: 'def', key: D.incident, ...p })
+  const i = await W.start(D.incident, { people: [P.sales], name: '두 번 간 건' }), fix = async (cause, startedAgo, cost = 10) => { const todo = await W.step(i, D.incident, 'fix', { done_at: '2026-03-0' + startedAgo, cause, cost }, { by: P.sales, startedAgo, endedAgo: startedAgo - 0.5 }); await OB.drain(on.incident.id); return (await sql('select row_id::text as id from $sys.cases where case_id=$1 and slot=$2', [i, todo]))[0]?.id }
+  const plan = { table: 'cases', list: [{ column: 'name' }, { column: f('fix', 'cause', 'incident') }], where: [of('incident')] }, now = async () => { const r = await run(P.boss, plan); return r.list.rows[0]?.cells[1] ?? null }
+  const one = await fix('첫 원인', 5), two = await fix('둘째 원인', 4); assert.ok(one && two && one !== two); assert.equal(await now(), '둘째 원인')
+  await S.rows.edit(P.boss, null, 't-visit', one, { vals: { 'v-cause': '첫 줄만 고침' }, was: {} }); assert.equal(await now(), '둘째 원인')
+  await S.rows.edit(P.boss, null, 't-visit', two, { vals: { 'v-cause': '고친 원인' }, was: {} }); assert.equal(await now(), '고친 원인')
+  await S.rows.erase(P.boss, null, 't-visit', two, { columns: ['v-cause'] }); const gone = await run(P.boss, plan); assert.ok(!/원인"|둘째/.test(JSON.stringify(gone.list.rows))); assert.equal(gone.out.n, 1)
+  const three = await fix('셋째 원인', 3); assert.equal(await now(), '셋째 원인'); await S.rows.remove(P.boss, null, 't-visit', three); assert.equal(await now(), null); assert.equal((await run(P.boss, plan)).out.n, 1)
+  // the rows themselves: a value that couldn't be put in is short, until it is closed
+  const cost = { table: 't-visit', measures: [{ op: 'sum', column: 'v-cost' }] }, r = await run(P.boss, cost); assert.equal(total(r), 20); assert.equal(r.whole, true)
+  await fix('넷째', 2, '별도 협의'); const short = await run(P.boss, cost); assert.equal(total(short), 20); assert.equal(short.whole, false); assert.equal(short.first, '3건 가운데 2건으로 셌어요.')
+  await S.issues.answer(P.boss, (await S.issues.list(P.boss)).find((x) => x.kind === 'bad' && x.case === i).id, { take: 'keep' }); const shut = await run(P.boss, cost); assert.equal(shut.whole, true); assert.equal(shut.out.n, 1)
+  // a row that waits for a cell that must be filled is short too, though a later hand-in has its own row
+  await S.apply(P.boss, { ops: [{ op: 'set_required', table: 't-visit', column: 'v-done', required: true }] })
+  const n = total(await run(P.boss, { table: 't-visit', measures: [{ op: 'count' }] })), todo = await W.step(i, D.incident, 'fix', { cause: '날짜 없음', cost: 5 }, { by: P.sales, startedAgo: 1.5, endedAgo: 1.2 }); await OB.drain(on.incident.id); assert.equal((await sql('select 1 from $sys.cases where case_id=$1 and slot=$2', [i, todo])).length, 0)
+  assert.ok(await fix('여섯째', 1)); const early = await run(P.boss, { table: 't-visit', measures: [{ op: 'count' }] }); assert.equal(total(early), n + 1); assert.equal(early.whole, false); assert.equal(early.first, `${n + 2}건 가운데 ${n + 1}건으로 셌어요.`)
+  await S.issues.answer(P.boss, (await S.issues.list(P.boss)).find((x) => x.kind === 'need' && x.case === i).id, { take: 'keep' }); assert.equal((await run(P.boss, { table: 't-visit', measures: [{ op: 'count' }] })).whole, true)
+})
+t('목록의 금액에는 줄마다 통화가 붙는다. 하나로 거르면 열의 단위다', async () => {
+  const usd = await lead(700, { by: P.sales, name: '달러 건', currency: 'USD' }), plan = (more = []) => ({ table: 'cases', list: [{ column: 'name' }, { column: f('quote', 'amount'), currency: f('quote', 'currency') }], where: [of(), { column: f('quote', 'amount'), op: 'filled' }, ...more] })
+  const r = (await run(P.boss, plan())).list, at = (n) => r.rows.find((x) => x.cells[0] === n); assert.deepEqual([at('달러 건').cells[1], at('달러 건').units[1]], ['700', '달러']); assert.ok(r.rows.filter((x) => x.cells[0] !== '달러 건').every((x) => x.units[1] === '원')); assert.equal(r.columns[1].unit, undefined)
+  const won = (await run(P.boss, plan([{ column: f('quote', 'currency'), op: 'is', value: 'KRW' }]))).list; assert.equal(won.columns[1].unit, '원'); assert.equal(won.total, r.total - 1); assert.ok(!won.rows[0].units)
+  await q('delete from todolist where proc_inst_id=$1', [usd]); await q('delete from bpm_proc_inst where proc_inst_id=$1', [usd])
+})
 t('건에서 이어진 테이블의 열로 묶고, 민감한 칸이면 함께한 건만 센다', async () => {
   const id = await rowOf(cases.customer, 't-customer'); await S.rows.edit(P.boss, null, 't-lead', await rowOf(cases.a), { vals: { 'l-customer': id }, was: {} })
   const plan = (column) => ({ ...COUNT, group: [{ path: ['t-lead', 'l-customer'], column }] }), r = await run(P.boss, plan('c-name')); assert.deepEqual(r.rows.find((x) => x.keys[0])?.labels, ['가나정밀'])
@@ -122,7 +161,7 @@ t('보드가 보여 주는 500건을 넘어도 모두 세고, 끝난 지 30일�
   const id = await W.define('sales', { id: `sor_many_${W.stamp}`, name: '많은 건(가상)' }), at = { column: 'process', op: 'is', value: `@def/${id}` }
   await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, participants, start_date, end_date, updated_at, current_activity_ids)
     select $1 || '.' || n, '건 ' || n, $1, $2, case when n <= 40 then 'COMPLETED' else 'RUNNING' end::process_status, $3, now() - interval '60 days', case when n <= 40 then now() - interval '45 days' end, now(), case when n <= 40 then '{}' else array['lead'] end from generate_series(1, 620) n`, [id, config.tenantId, [P.sales.id]])
-  for (const who of [P.boss, P.sales]) { const r = await run(who, { ...COUNT, where: [at] }); assert.equal(total(r), 620); assert.equal(r.whole, true); assert.match(r.notes.join(' '), /오래된 건 40건도/) }
+  for (const who of [P.boss, P.sales]) { const r = await run(who, { ...COUNT, where: [at] }); assert.equal(total(r), 620); assert.equal(r.whole, true); assert.match(r.notes.join(' '), /오래된 건 120건도/, '끝난 지 오래된 40건과, 진행 중인 580건 가운데 보드의 500건 밖') }
   const l = await run(P.boss, { table: 'cases', list: [{ column: 'name' }], where: [at] }); assert.equal(l.list.total, 620); assert.equal(l.list.rows.length, 50); assert.equal(total(await run(P.other, { ...COUNT, where: [at] })), 0)
   await q('delete from bpm_proc_inst where proc_def_id=$1', [id]); await q('delete from proc_def where id=$1', [id])
 })
@@ -150,6 +189,18 @@ t('모델은 정의만 보고 짧은 이름으로 답한다. 맞지 않으면 �
   a = await at('몇 건이야', { 답: '모르겠다' }, { table: 'cases', measures: [{ op: 'count' }], where: [{ column: 'process', op: 'is', value: p.id }] }); assert.equal(seen.length, 2); assert.match(seen[1].what_was_wrong, /다섯 꼴/); assert.equal(a.kind, 'answer')
   const opts = []; a = await S.ask(P.boss, { text: '몇 건이야' }, { chatFn: async (_, __, o) => { opts.push(o); if (opts.length === 1) throw Object.assign(new Error('cut'), { llm: 'cut' }); return { plan: COUNT } } })
   assert.equal(a.kind, 'answer'); assert.deepEqual(opts.map((o) => o.effort), ['low', 'low']); assert.ok(opts[0].maxTokens < 2048 && opts[1].maxTokens > opts[0].maxTokens && opts[1].timeoutMs <= opts[0].timeoutMs); assert.equal((await q('select model_calls from pro_sor_questions where id=$1', [a.id]))[0].model_calls, 2)
+  // the same plan in another wrapping is the same plan: asked once. A unit left out is asked for, and the number comes in the unit the plan says
+  const only = [{ column: 'process', op: 'is', value: p.id }], days = { op: 'days', of: [{ column: 'started_at' }, { today: true }] }, one = async (plan) => { const r = await at('물음', { plan: { table: 'cases', where: only, ...plan } }); assert.equal(seen.length, 1); assert.equal(r.kind, 'answer', r.say); return r }
+  const want = await one({ measures: [{ op: 'avg', calc: days }] }); assert.equal(want.result.measures[0].unit, '일')
+  for (const m of [{ op: 'avg', column: { calc: days } }, { op: 'avg', column: days }]) { const r = await one({ measures: [m] }); assert.deepEqual(r.plan, want.plan); assert.deepEqual(r.result.rows, want.result.rows) }
+  assert.deepEqual((await one({ list: ['name', amount.id] })).plan.list, (await one({ list: [{ column: 'name' }, { column: { column: amount.id } }] })).plan.list); assert.deepEqual((await one({ group: ['state'] })).plan.group, [{ column: 'state' }])
+  a = await at('평균', { plan: { table: 'cases', measures: [{ op: 'avg', column: { column: amount.id, 뜻: '모름' } }] } }, null); assert.ok(seen.length > 1, '뜻을 모르는 꼴은 풀지 않는다'); assert.equal(a.kind, 'say')
+  const cur = p.steps[1].fields.find((x) => x.name === '통화'), band = (leaf) => ({ calc: { op: 'band', of: leaf, edges: [1000000] } })
+  if (cur) { a = await one({ measures: [{ op: 'count' }], group: [band({ column: amount.id, currency: cur.id })] }); assert.ok(a.result.groups.some((g) => g.currency), '식 안의 금액도 통화마다 따로'); const kept = await run(P.boss, a.plan); assert.deepEqual(kept.rows, a.result.rows); a = await at('구간', { plan: { table: 'cases', group: [{ ...band({ column: amount.id }), currency: cur.id }] } }, null); assert.match(seen[1].what_was_wrong, /식 안의 금액/) }
+  if (cur) { const amt = { column: amount.id, currency: cur.id }; assert.equal((await one({ measures: [{ op: 'sum', ...amt }], where: [...only, { column: cur.id, op: 'is', value: '원' }] })).result.measures[0].unit, '원', '하나로 거른 통화는 단위로 말한다') }
+  const span = { op: 'duration', column: 'started_at', to: 'moved_at' }; a = await at('며칠 걸렸어', { plan: { table: 'cases', measures: [span], where: only } }, { plan: { table: 'cases', measures: [{ ...span, unit: 'day' }], where: only } }); assert.match(seen[1].what_was_wrong, /단위/)
+  const hour = await one({ measures: [{ ...span, unit: 'hour' }] }), m = (r) => r.result.measures[0], v = (r) => Number(r.result.rows[0].values[0]); assert.deepEqual([m(a).unit, m(hour).unit], ['일', '시간']); assert.ok(v(hour) > 1); assert.ok(Math.abs(v(a) * 24 - v(hour)) < 0.2)
+  assert.equal((await run(P.boss, { table: 'cases', measures: [span], where: [of()] })).measures[0].unit, '시간', '단위가 없던 때에 저장한 통계')
   await assert.rejects(S.ask(P.boss, { text: '몇 건이야', scope: { kind: 'case', case: cases.a } }, { chatFn: say() }), (e) => e.code === 'scope')
   // 물은 말은 물은 사람에게만
   assert.ok((await S.questions.mine(P.boss)).some((x) => x.said === '경쟁사 매출은?')); assert.equal((await S.questions.mine(P.sales)).length, 0)

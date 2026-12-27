@@ -110,7 +110,9 @@ test('새 길의 답: 맞음 · 덜 센 수를 전체라고 함 · 볼 수 없�
   const f4 = Q['field-4']; assert.equal(judge(f4, grouped({ ...f4.expect.rows, '(비어 있음)': 26 })).verdict, 'right')
   const c1 = Q['calc-1']; assert.equal(judge(c1, grouped(Object.fromEntries(Object.values(c1.expect.rows).map((n, i) => [`구간 ${i}`, n])))).verdict, 'right')
   const c3 = Q['calc-3']; assert.equal(judge(c3, grouped({ 예: c3.expect.value, 아니오: 2 })).verdict, 'right')
-  const c2 = Q['calc-2']; assert.equal(judge(c2, single(c2.expect.value.toFixed(1))).verdict, 'right')
+  const c2 = Q['calc-2']; const told = (x, unit) => judge(c2, result({ measures: [{ total: null, unit }], rows: [{ labels: [], values: [String(x)] }] }))
+  assert.equal(told(c2.expect.value.toFixed(1), '일').verdict, 'right'); for (const [x, unit] of [[c2.expect.value, '시간'], [c2.expect.value, ''], [c2.expect.value * 24, '시간'], [c2.expect.value * 24, '일']]) assert.equal(told(x, unit).verdict, 'wrong', `${x} ${unit}`)
+  assert.match(told(c2.expect.value, '시간').why, /물은 단위가 아님/)
   const l3 = Q['list-3'], hidden = [{ id: 'i1', name: '요구-030 다온식품' }]
   assert.equal(judge(l3, listOf(l3.expect.cases), { hidden }).verdict, 'right'); assert.equal(judge(l3, listOf([...l3.expect.cases, hidden[0].name]), { hidden }).leak, true); assert.equal(judge(l3, listOf(l3.expect.cases.slice(1)), { hidden }).under, true)
   // rows of a company's table are known by what they open, not by a case's number in their words; and somebody else's row is still seen

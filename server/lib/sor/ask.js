@@ -19,11 +19,12 @@ import { err } from './types.js'
 export const PLAN_CALL = { effort: 'low', maxTokens: 1800 }, ROOM = 6000
 export const LIMITS = { text: 2000, history: 8, tries: 3, input: 60_000, picked: 6, outsideMs: 3000, modelMs: 45_000 }
 const PLAN = `plan 의 꼴(다른 key 를 쓰지 않는다. 필요 없는 key 는 뺀다):
-{"table":"cases|steps|테이블의 id","measures":[{"op":"count"} 또는 {"op":"sum|avg|min|max", 칸} 또는 {"op":"duration","column":"시작 날짜 칸","to":"끝 날짜 칸"}],
+{"table":"cases|steps|테이블의 id","measures":[{"op":"count"} 또는 {"op":"sum|avg|min|max",칸} 또는 {"op":"duration","column":"시작 날짜 칸","to":"끝 날짜 칸","unit":"day|hour"}(걸린 시간의 평균)],
  "group":[{칸,"by":"day|week|month|quarter|year"}],"where":[{칸,"op":"is|is_not|contains|gt|gte|lt|lte|empty|filled|last_days|this_month|this_year","value":값}],
- "list":[칸,…],"order":{"by":0 또는 "group","dir":"asc|desc"},"limit":50}
-- 칸은 {"column":"이름"} 이고, 계산한 값이면 {"calc":식} 이다. 식의 잎은 {"column":""} · {"value":수나 글} · {"today":true} 이고 안으로 겹칠 수 있다:
+ "list":[{칸},…],"order":{"by":0 또는 "group","dir":"asc|desc"},"limit":50}
+- 위의 「칸」 자리에는 "column":"이름" 을 적고, 계산한 값이면 그 대신 "calc":식 을 적는다. 예: {"op":"avg","calc":{…}}. 식의 잎은 {"column":""} · {"value":수나 글} · {"today":true} 이고 안으로 겹칠 수 있다:
   {"op":"add|sub|mul|div","of":[식,식]} · {"op":"days","of":[시작,끝]}(날수) · {"op":"band","of":식,"edges":[수,…]}(구간으로 나누기) · {"op":"part","of":날짜,"unit":"weekday|month|quarter|year"} · {"op":"map","of":고르기 칸,"to":{"새 묶음":["보기",…]}} · {"op":"compare","of":[식,식],"is":"gt|gte|lt|lte|eq"}(예/아니오) · {"op":"first","of":[식,식,…]}(비었으면 다음 것)
+- 답은 칸에 적힌 단위로 나온다. 단위를 바꾸려고 곱하거나 나누지 않는다.
 - list 는 무엇이 있는지 보여 달라는 말에 쓴다(measures · group 과 함께 쓰지 않는다). 몇인지 묻는 말은 measures 다.
 - 테이블이 다른 테이블을 가리키는 열(ref)을 따라가려면 "path":["그 열의 이름"] 을 칸에 함께 적는다. 다른 테이블의 행마다 묶을 때는 path 없이 그 열 자체로 묶는다.`
 const PROMPT = `너는 회사 사람이 말로 물은 것을 조회 계획으로 바꾼다. 셈은 서버가 한다. 답을 짐작하거나 숫자를 적지 않는다. SQL 을 쓰지 않는다. 다음 가운데 하나의 JSON 으로만 답한다.
@@ -49,6 +50,18 @@ ${PLAN}`
 const PICK = `회사 프로세스의 이름과 단계다. 사람의 물음에 답하는 데 필요한 프로세스의 id 를 모두 고른다(많아야 ${LIMITS.picked}개). 모든 프로세스를 견주거나 어느 것인지 말하지 않았으면 빈 목록을 준다. JSON 으로만: {"processes":["p1"]}`
 
 const prune = (o) => (Array.isArray(o) ? o.map(prune) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [k, prune(v)])) : o)
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x), formula = (x) => typeof x.op === 'string' && x.of !== undefined
+// a column handed over in another wrapping that can mean only one thing: its name alone, a calculation where the name goes. Anything else is left for the check
+const placed = (x, named) => {
+  if (typeof x === 'string') return named ? { column: x } : x
+  if (!isObj(x)) return x
+  if (named && formula(x)) return { calc: x }
+  if (!isObj(x.column) || x.calc) return x
+  const { column, ...rest } = x
+  if (formula(column)) return { ...rest, calc: column }
+  return Object.keys(column).length && Object.keys(column).every((k) => ['column', 'calc', 'path', 'currency'].includes(k) && !(k in rest)) ? { ...rest, ...column } : x
+}
+const placedIn = (plan) => (isObj(plan) ? { ...plan, ...Object.fromEntries(['measures', 'group', 'where', 'list'].filter((k) => Array.isArray(plan[k])).map((k) => [k, plan[k].map((x) => placed(x, k === 'group' || k === 'list'))])) } : plan)
 // every name the model may use → the id it stands for: only where a plan says a column or a table, or the value of a process or a step. What a
 // person's words became (another value) stays as it is
 const AT = ['table', 'column', 'to', 'currency', 'path']
@@ -94,10 +107,11 @@ export async function ask(user, { text, scope = null, history = [], about = null
   const w = await AC.who(user)
   if (!w.member) throw AC.denied()
   deps.live?.('plan')
-  const spent = { model_ms: 0, model_calls: 0 }, stop = () => { if (deps.signal?.aborted) throw err(499, L('그만뒀어요.', 'Stopped.'), 'gone') }
+  // (one limit for the whole question, however many times the model is asked)
+  const until = Date.now() + LIMITS.modelMs, spent = { model_ms: 0, model_calls: 0 }, stop = () => { if (deps.signal?.aborted) throw err(499, L('그만뒀어요.', 'Stopped.'), 'gone') }
   const model = async (prompt, body) => {
     const from = Date.now(); spent.model_calls++
-    const call = (more) => (deps.chatFn || chatJson)(prompt, JSON.stringify(body), { temperature: 0, ...PLAN_CALL, ...more, timeoutMs: Math.max(1000, LIMITS.modelMs - (Date.now() - from)), ...(deps.signal ? { signal: deps.signal } : {}) })
+    const call = (more) => (deps.chatFn || chatJson)(prompt, JSON.stringify(body), { temperature: 0, ...PLAN_CALL, ...more, timeoutMs: Math.max(1000, until - Date.now()), ...(deps.signal ? { signal: deps.signal } : {}) })
     try { return prune(await call().catch((e) => { stop(); if (e.llm !== 'cut') throw e; spent.model_calls++; return call({ maxTokens: ROOM }) })) } catch (e) { stop(); console.warn('[company data] ask', e.message); throw err(503, L('지금은 말을 알아듣지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "I can't read questions right now. Try again shortly."), 'model') } finally { spent.model_ms += Date.now() - from }
   }
   const f = await facts(user, w), today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
@@ -120,10 +134,10 @@ export async function ask(user, { text, scope = null, history = [], about = null
     // (a plan handed over without its wrapping is the plan)
     if (raw && !raw.plan && typeof raw.table === 'string') { const { system, ...plan } = raw; raw = { plan, ...(system ? { system } : {}) } }
     if (raw?.plan) {
-      const system = raw.system ? f.systems.get(String(raw.system)) : null, plan = spelled(raw.plan, f.names), connection = system?.id || null
+      const system = raw.system ? f.systems.get(String(raw.system)) : null, plan = spelled(placedIn(raw.plan), f.names), connection = system?.id || null
       if (raw.system && !system) { why = `그런 시스템이 없다: ${String(raw.system).slice(0, 40)}`; continue }
       try {
-        const result = await S.run(user, connection, plan, { w, live: (p) => deps.live?.(p), signal: deps.signal })
+        const result = await S.run(user, connection, plan, { w, fresh: true, live: (p) => deps.live?.(p), signal: deps.signal })
         return { kind: 'answer', said, id: await note({ connection_id: result.connection, plan: result.plan, source: result.source, whole: result.whole, store_ms: result.store_ms, wait_ms: result.waited_ms }), result, plan: result.plan, connection: result.connection }
       } catch (e) {
         if (e.code === 'busy') return { kind: 'busy', said, id: await note({ connection_id: connection, plan }), plan, connection }

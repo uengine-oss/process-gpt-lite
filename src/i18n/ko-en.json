@@ -6174,7 +6174,9 @@
   ],
   [
    "이 가운데 {0}건을 보여 드려요.",
-   "Showing {0} of them.",
+   "Showing {0} of them."
+  ],
+  [
    "{0}MB예요. 영상 · 녹음은 300MB까지 올릴 수 있어요(휴대폰 화면 녹화로 8~13분). 나누어 녹화하거나 짧게 잘라 주세요",
    "{0} MB. Videos and recordings can be up to 300 MB (8–13 minutes of phone screen recording). Record it in pieces or trim it"
   ],

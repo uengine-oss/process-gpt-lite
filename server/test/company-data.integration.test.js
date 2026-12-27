@@ -616,10 +616,10 @@ t('이음을 확인하며 남의 테이블에 행을 만들지 못하고, 관계
   assert.equal((await S.rows.list(P.boss, null, 't-customer')).total, before)
   await S.apply(P.boss, { ops: [{ op: 'add_column', table: 't-customer', column: { id: 'c-credit', label: '신용', kind: 'number', sensitive: true } }] })
   try {
-    const c = await customer('하나뿐인 고객'); await S.rows.edit(P.boss, null, 't-customer', c.id, { vals: { 'c-credit': 77 }, was: {} })
+    const c = await customer('하나뿐인 고객'); await S.rows.edit(P.boss, null, 't-customer', c.id, { vals: { 'c-credit': 987654321 }, was: {} })
     for (let i = 0; i < 4; i++) await W.run(D.incident, 'report', { customer: c.id, title: `건 ${i}`, level: 'low' }, { by: P.ops }); await OB.drain(on.incident.id)
     const plan = { table: 't-incident', measures: [{ op: 'max', path: ['i-customer'], column: 'c-credit' }], group: [{ column: 'i-customer' }] }
-    const own = await S.stats.run(P.other, null, plan); assert.equal(own.limited, true); assert.ok(!JSON.stringify(own).includes('77')); assert.ok(JSON.stringify((await S.stats.run(P.boss, null, plan)).rows).includes('77'))
+    const own = await S.stats.run(P.other, null, plan); assert.equal(own.limited, true); assert.ok(!JSON.stringify(own).includes('987654321')); assert.ok(JSON.stringify((await S.stats.run(P.boss, null, plan)).rows).includes('987654321'))
   } finally { const x = await S.preview(P.boss, { ops: [{ op: 'drop_column', table: 't-customer', column: 'c-credit' }] }); await S.apply(P.boss, { ops: [{ op: 'drop_column', table: 't-customer', column: 'c-credit' }], token: x.token }) }
 })
 t('닫은 「확인할 것」은 저절로 다시 열리지 않고, 보는 사이 또 바뀐 값은 덮지 않는다', async () => {

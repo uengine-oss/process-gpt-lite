@@ -1,6 +1,6 @@
 // 회사 자료 — 정해진 연산 여섯(design D13 · D14, DG-21). 모델은 식만 내고 셈은 DB 가 한다. DB 를 모르는 순수 함수만 있다.
 //   {op: add|sub|mul|div, of: [식, 식]} · {op: band, of: 식, edges} · {op: days, of: [시작, 끝]} · {op: part, of: 식, unit} · {op: map, of: 식, to} · {op: compare, of: [식, 식], is} · {op: first, of: [식, …]}
-//   잎은 {path?, column} · {value} · {today: true}
+//   잎은 {path?, column, currency?} · {value} · {today: true}
 //   checkCalc(raw, find) → 마디 · calcSql(마디, colSql, add) → SQL · calcText(마디, nameOf) → [ko, en] · keepCalc(마디) → 저장하는 식
 // 마디의 currency_by 는 통화를 적는 칸이고 currency_at 은 그 칸이 있는 자리(find 의 결과)다. 금액을 선으로 나누거나 수와 견준 것(고르기 · 예/아니오)에도
 // 남는다: 통화마다 따로 세지 않으면 「100만 아래」에 원과 달러가 섞인다.
@@ -85,9 +85,9 @@ function leaf(o, find) {
     return { op: 'value', value: o.value, kind: typeof o.value === 'number' ? 'number' : 'text', leaves: [] }
   }
   // (kind: what a step's column was when the calculation was kept)
-  only(o, ['path', 'column', 'kind'])
+  only(o, ['path', 'column', 'kind', 'currency'])
   if (typeof o.column !== 'string' || !o.column || (o.kind !== undefined && !Object.hasOwn(KINDS, o.kind))) throw shape()
-  const at = find({ ...(o.path !== undefined && o.path !== null ? { path: o.path } : {}), column: o.column, ...(o.kind ? { kind: o.kind } : {}) }), c = at.column
+  const at = find({ ...(o.path !== undefined && o.path !== null ? { path: o.path } : {}), column: o.column, ...(o.kind ? { kind: o.kind } : {}), ...(o.currency ? { currency: o.currency } : {}) }), c = at.column
   if (!isNumeric(c.kind) && !TEXT.includes(c.kind) && !['date', 'datetime', 'choice', 'checkbox'].includes(c.kind)) throw bad(`「${c.label}」은(는) 계산에 쓸 수 있는 칸이 아니에요.`, `"${c.label}" can't be calculated with.`)
   return { op: 'col', at, kind: c.kind, ...(c.kind === 'money' && c.currency_by ? { currency_by: c.currency_by, currency_at: at } : c.unit ? { unit: c.unit } : {}), ...(c.kind === 'choice' ? { choices: c.choices || [] } : {}), leaves: [at] }
 }
@@ -124,6 +124,11 @@ const sum = (raw) => {
   if (of.some((n) => !isMoney(n) && !fixed(n))) throw mismatch(of) // an amount and a count
   return { of, kind: 'money', ...oneCurrency(of) }
 }
+// A number times or by a plain one: the same thing scaled, or told in another unit (days × 24)? Which, can't be seen from the calculation, so its unit is
+// no longer said. An amount stays an amount (a tenth of it, half of it) — but not one told in thousands or millions: 500 would be read as 500 won
+// (by 1,000, 10,000, … or times 0.0001: a tenth of a percent, × 0.001, is a fee)
+const inBig = (n, op) => { if (n.op !== 'value') return false; const x = Math.abs(op === 'mul' ? 1 / n.value : n.value), p = Math.round(Math.log10(x)); return p >= (op === 'mul' ? 4 : 3) && Math.abs(x / 10 ** p - 1) < 1e-9 }
+const scaled = (of, op) => { if ((op === 'div' ? of.slice(1) : of).some((n) => inBig(n, op))) throw bad('금액의 단위를 바꾸는 계산은 하지 않아요. 나누지 않고 적힌 단위 그대로 세어 주세요.', "Amounts aren't changed into another unit. Count them in the unit they are written in.") }
 const numbered = (names) => { const w = String(names.length - 1).length; return names.map((label, i) => ({ value: String(i).padStart(w, '0'), label })) }
 
 const MAKE = {
@@ -132,13 +137,14 @@ const MAKE = {
   mul(raw) {
     const of = numbers(raw)
     if (of.every(isMoney)) throw bad('금액끼리는 곱할 수 없어요.', "Two amounts can't be multiplied.")
-    if (anyMoney(of)) return { of, kind: 'money', ...oneCurrency(of) }
-    return { of, kind: 'number', ...(of.some(fixed) ? sameUnit(of) : {}) }
+    if (anyMoney(of)) { scaled(of, 'mul'); return { of, kind: 'money', ...oneCurrency(of) } }
+    return { of, kind: 'number' }
   },
   div(raw) {
     const of = numbers(raw), [a, b] = of
     if (isMoney(b)) { if (!isMoney(a)) throw bad('수를 금액으로 나눌 수 없어요.', "A number can't be divided by an amount."); oneCurrency(of); return { of, kind: 'number' } }
-    return { of, kind: a.kind, ...(isMoney(a) ? oneCurrency([a]) : fixed(b) ? sameUnit([a]) : {}) }
+    if (isMoney(a)) scaled(of, 'div')
+    return { of, kind: a.kind, ...(isMoney(a) ? oneCurrency([a]) : {}) }
   },
   band(raw, o) {
     const of = numbers(raw)
@@ -207,7 +213,7 @@ const numberOf0 = (v) => (typeof v === 'number' || typeof v === 'string' ? numbe
 export function keepCalc(n) {
   if (n.op === 'value') return { value: n.value }
   if (n.op === 'today') return { today: true }
-  if (n.op === 'col') return { ...(n.at.path?.length ? { path: n.at.path } : {}), column: n.at.column.id, ...(String(n.at.column.id).startsWith('@') ? { kind: n.at.column.kind } : {}) }
+  if (n.op === 'col') return { ...(n.at.path?.length ? { path: n.at.path } : {}), column: n.at.column.id, ...(String(n.at.column.id).startsWith('@') ? { kind: n.at.column.kind } : {}), ...(n.at.currency ? { currency: n.at.currency } : {}) }
   const of = n.of.map(keepCalc)
   return { op: n.op, of: ['band', 'part', 'map'].includes(n.op) ? of[0] : of, ...(n.op === 'band' ? { edges: n.edges } : n.op === 'part' ? { unit: n.by } : n.op === 'map' ? { to: Object.fromEntries(n.groups.map((g) => [g.name, g.from])) } : n.op === 'compare' ? { is: n.is } : {}) }
 }

@@ -15,7 +15,7 @@ const top = computed(() => { const m = new Map(); for (const x of props.r.rows) 
 const wide = (x) => { const t = top.value.get(cur.value >= 0 ? x.keys[cur.value] : '') || 1; const v = Math.abs(Number(x.values[0]) || 0); return v ? Math.max(1.5, (v / t) * 100) : 0 }
 const plain = computed(() => !props.r.groups?.some((g) => !g.currency))
 const open = (x) => { const g = props.r.groups[0]; if (g?.ref && x.keys[0]) router.push(`/data/${encodeURIComponent(g.ref)}/${x.keys[0]}`) }
-const cell = (c, v) => (v === null || v === undefined || v === '' ? '—' : c.kind === 'number' || c.kind === 'money' ? `${numText(v)}${c.unit ? ` ${c.unit}` : ''}` : String(v))
+const cell = (c, v, unit = c.unit) => (v === null || v === undefined || v === '' ? '—' : c.kind === 'number' || c.kind === 'money' ? `${numText(v)}${unit ? ` ${unit}` : ''}` : String(v))
 const time = computed(() => props.r.chart === 'line' && !!props.r.groups?.[0]?.by && props.r.groups.length === 1 && props.r.measures.length === 1 && props.r.rows.length > 1 && props.r.rows.length <= 24)
 </script>
 
@@ -27,7 +27,7 @@ const time = computed(() => props.r.chart === 'line' && !!props.r.groups?.[0]?.b
     <template v-if="r.list">
       <p v-if="!r.list.rows.length" class="nil">맞는 것이 없어요.</p>
       <div v-else class="scr" tabindex="0" role="region" aria-label="찾은 목록"><table class="ls" data-testid="data-stat-list"><thead><tr><th v-for="(c, i) in r.list.columns" :key="i" :class="{ n: c.kind === 'number' || c.kind === 'money' }" data-no-i18n>{{ c.label }}</th></tr></thead>
-        <tbody><tr v-for="(x, k) in r.list.rows" :key="k" :class="{ go: x.url }" data-testid="data-stat-item" @click="x.url && router.push(x.url)"><td v-for="(c, i) in r.list.columns" :key="i" :class="{ n: c.kind === 'number' || c.kind === 'money' }" data-no-i18n><router-link v-if="!i && x.url" :to="x.url" @click.stop>{{ cell(c, x.cells[i]) }}</router-link><template v-else>{{ cell(c, x.cells[i]) }}</template></td></tr></tbody></table></div>
+        <tbody><tr v-for="(x, k) in r.list.rows" :key="k" :class="{ go: x.url }" data-testid="data-stat-item" @click="x.url && router.push(x.url)"><td v-for="(c, i) in r.list.columns" :key="i" :class="{ n: c.kind === 'number' || c.kind === 'money' }" data-no-i18n><router-link v-if="!i && x.url" :to="x.url" @click.stop>{{ cell(c, x.cells[i], x.units?.[i] || c.unit) }}</router-link><template v-else>{{ cell(c, x.cells[i], x.units?.[i] || c.unit) }}</template></td></tr></tbody></table></div>
       <p v-if="r.list.total > r.list.rows.length" class="sum">{{ `모두 ${numText(r.list.total)}건 가운데 ${r.list.rows.length}건을 보여 드려요.` }}</p>
     </template>
     <p v-else-if="!r.rows.length && !r.hidden" class="nil">아직 셀 자료가 없어요.</p>

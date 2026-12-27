@@ -27,7 +27,7 @@ ops 에 쓸 수 있는 것(다른 key 를 쓰지 않는다. table · column 은 
 {"op":"set_table","table":"","label":"","desc":"","see":""} {"op":"set_column","table":"","column":"","label":"","desc":"","unit":"","choices":[…],"sensitive":true}
 {"op":"change_type","table":"","column":"","kind":"","unit":"","choices":[…]} {"op":"set_required","table":"","column":"","required":true}
 {"op":"rename_column","table":"","column":"","name":""} {"op":"add_index","table":"","columns":[""]} {"op":"drop_column","table":"","column":""} {"op":"drop_table","table":""}
-plan = {"table":"","measures":[{"op":"count|sum|avg|min|max","path":["참조 열 name"],"column":"열 name"} 또는 {"op":"duration","column":"시작 날짜 열","to":"끝 날짜 열"}],
+plan = {"table":"","measures":[{"op":"count|sum|avg|min|max","path":["참조 열 name"],"column":"열 name"} 또는 {"op":"duration","column":"시작 날짜 열","to":"끝 날짜 열","unit":"day|hour"}],
  "group":[{"path":["참조 열 name"],"column":"열 name","by":"day|week|month|quarter|year"}],"where":[{"path":[],"column":"","op":"is|is_not|contains|gt|gte|lt|lte|empty|filled|last_days|this_month|this_year","value":""}],
  "order":{"by":0,"dir":"desc"},"limit":50,"chart":"number|bar|line|table"}
 규칙:
@@ -46,7 +46,7 @@ export async function talk(user, { text, history = [], connection = null, focus 
   if (!w.member) throw AC.denied()
   // (a company that keeps no data yet: its home is made when something is to be made in it, not by a question)
   let conn = connection ? await DB.connection(connection) : await DB.home(), cat = conn ? AC.visible(w, await read(conn), await AC.owners(conn)) : { connection: null, schema: null, tables: [] }
-  const outside = conn?.kind === 'outside', input = { tables: conn ? await forModel(user, conn, cat, w) : [], ...(outside ? { read_only: true } : {}), ...(focus && tableOf(cat, focus) ? { looking_at: tableOf(cat, focus).name } : {}), ...(about ? { last_question: about } : {}), history: (Array.isArray(history) ? history : []).slice(-8).map((h) => ({ who: h.who === 'me' ? 'person' : 'you', text: String(h.text || '').slice(0, 500) })), text: said }
+  const outside = conn?.kind === 'outside', input = { tables: conn ? await forModel(user, conn, cat, w, { samples: false }) : [], ...(outside ? { read_only: true } : {}), ...(focus && tableOf(cat, focus) ? { looking_at: tableOf(cat, focus).name } : {}), ...(about ? { last_question: about } : {}), history: (Array.isArray(history) ? history : []).slice(-8).map((h) => ({ who: h.who === 'me' ? 'person' : 'you', text: String(h.text || '').slice(0, 500) })), text: said }
   const ask = (more) => (deps.chatFn || chatJson)(PROMPT, JSON.stringify({ ...input, ...more }), { temperature: 0.1, timeoutMs: 60_000 })
   let raw, why = null
   for (let i = 0; i < 2; i++) {
@@ -59,7 +59,7 @@ export async function talk(user, { text, history = [], connection = null, focus 
         conn ||= await ensureHome(user)
         return { kind: 'change', say, ops: raw.ops, said, ...(await view(user, conn, raw.ops, { w })) }
       }
-      if (raw?.kind === 'query' && outside) { check(cat, raw.plan); return { kind: 'query', say, said, result: await S.run(user, conn.id, raw.plan, { w, cat }) } }
+      if (raw?.kind === 'query' && outside) { check(cat, raw.plan, { fresh: true }); return { kind: 'query', say, said, result: await S.run(user, conn.id, raw.plan, { w, cat, fresh: true }) } }
       // (asked here or in the box at the top, it is answered the same way: ask.js)
       if (raw?.kind === 'query') { const a = await asks(user, { text: said, history, about }, deps); return a.kind === 'answer' ? { kind: 'query', say, said, result: a.result } : { ...a, ...(a.kind === 'say' ? { refused: true } : {}) } }
       return { kind: 'say', say: say || L('무엇을 바꾸거나 셀지 조금 더 적어 주세요.', 'Tell me a little more about what to change or count.') }

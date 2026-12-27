@@ -19,7 +19,10 @@ test('종류와 단위: 금액 · 수 · 고르기 · 예/아니오', () => {
   is(op('div', [col('quote'), col('count')]), 'money', '원')
   is(op('div', [col('quote'), col('real')]), 'number', undefined)
   is(op('mul', [op('div', [col('quote'), col('real')]), val(100)]), 'number', undefined)
-  is(op('mul', [col('hours'), val(2)]), 'number', '시간')
+  // a number with a unit, times or by a plain one: another unit, or the same one scaled? It isn't said — 210.9 hours are never told as 210.9 days
+  is(op('mul', [op('days', [col('in'), today]), val(24)]), 'number', undefined)
+  is(op('div', [col('hours'), val(8)]), 'number', undefined)
+  is(op('mul', [col('quote'), val(0.001)]), 'money', '원') // (a fee)
   is(op('mul', [col('hours'), col('count')]), 'number', undefined)
   is(op('add', [col('hours'), col('hours')]), 'number', '시간')
   is(op('days', [col('in'), today]), 'number', '일')
@@ -51,6 +54,13 @@ test('통화가 다르거나 알 수 없는 금액은 거절한다', () => {
   }
   no(op('add', [col('each'), col('each', ['r-customer'])]), /통화/) // the same column of another row
   no(op('compare', [band('each'), band('other')], { is: 'eq' }), /통화/)
+})
+
+test('금액을 천 · 만 · 백만으로 나누는 계산은 받지 않는다: 500(만 원)이 500원으로 보인다', () => {
+  for (const x of [1000, '10,000', 1e6, 1e8, -10000]) no(op('div', [col('quote'), val(x)]), /단위/)
+  no(op('mul', [col('quote'), val(0.0001)]), /단위/); no(op('add', [op('div', [col('each'), val(1e4)]), col('each')]), /단위/)
+  for (const x of [2, 10, 12, 1.1, 1500]) check(op('div', [col('quote'), val(x)]))
+  check(op('div', [col('count'), val(1000)]))
 })
 
 test('종류가 맞지 않으면 거절한다', () => {

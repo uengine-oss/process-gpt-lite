@@ -35,14 +35,14 @@ const slow = () => err(422, L('자료가 많아서 5초 안에 다 세지 못했
 const unreached = (conn) => err(503, conn?.kind === 'outside' ? L(`「${conn.name}」에 지금 닿지 않아서 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.`, `"${conn.name}" can't be reached right now, so this can't be answered. Try again shortly.`) : L('회사 자료에 지금 닿지 않아서 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "The company's data can't be reached right now, so this can't be answered. Try again shortly."), 'unreached')
 const reaching = (conn, p) => p.catch((e) => { if (e.code === '57014') throw slow(); if (away(e)) { console.warn('[company data] not reached', conn?.id, e.code || e.message); throw unreached(conn) } throw e })
 
-// given: live(phase) — 'wait' · 'count' as they come · signal: the screen is gone · w, cat: read already
+// given: fresh — a model has just written the plan · live(phase) — 'wait' · 'count' as they come · signal: the screen is gone · w, cat: read already
 export async function run(user, connId, plan, given = {}) {
   const began = Date.now(), w = given.w || await AC.who(user)
   if (!w.member) throw AC.denied()
-  let waited = 0
-  const x = { user, w, turn: async (fn) => { const r = await TURNS.count({ tenant: T(), user: w.id, signal: given.signal, onWait: () => given.live?.('wait') }, (c) => { given.live?.('count'); return fn(c) }).catch((e) => { throw e.code === '57014' ? slow() : e }); waited += r.waited; return r.out } }
+  let waited = 0, stood = 0 // (stood: in line for a turn. One question waits so long in all, however many times it reads)
+  const x = { user, w, turn: async (fn) => { const r = await TURNS.count({ tenant: T(), user: w.id, signal: given.signal, onWait: () => given.live?.('wait') }, (c) => { given.live?.('count'); return fn(c) }, { maxMs: Math.max(0, TURNS.WAIT.maxMs - stood) }).catch((e) => { throw e.code === '57014' ? slow() : e }); waited += r.waited; stood += r.waited; return r.out } }
   const conn = connId ? await DB.connection(connId) : O.isVirtual(plan?.table) ? null : await DB.home()
-  let at = O.isVirtual(plan?.table) && conn?.kind !== 'outside' ? await ofCases(x, plan) : await ofTables(x, conn, plan, given)
+  let at = O.isVirtual(plan?.table) && conn?.kind !== 'outside' ? await ofCases(x, plan, given) : await ofTables(x, conn, plan, given)
   // what a step said a moment ago and can't be read from the step itself (somebody else's case): its turn is brought forward, and waited for (design D2)
   if (at.told.late) {
     const from = Date.now()
@@ -57,7 +57,7 @@ export async function run(user, connId, plan, given = {}) {
   if (given.signal?.aborted) throw err(499, L('그만뒀어요.', 'Stopped.'), 'gone')
   const rows = got.rows, sum = got.total, narrowed = [...s.sees.values()].some((m) => m.narrowed)
   if (!p.list && rows.length > Q.LIMITS.rows) throw err(422, L('묶음이 너무 많아요. 다른 칸으로 묶거나 조건을 좁혀 주세요.', 'There are too many groups. Group by something else or narrow it.'), 'many')
-  for (const r of rows) p.measures.forEach((m, i) => { if (['avg', 'duration'].includes(m.op)) r[`v${i}`] = r[`n${i}`] ? divide(r[`v${i}`], r[`n${i}`], m.op === 'avg' ? 2 : 1) : null })
+  for (const r of rows) p.measures.forEach((m, i) => { if (['avg', 'duration'].includes(m.op)) r[`v${i}`] = r[`n${i}`] ? divide(r[`v${i}`], r[`n${i}`], m.unit === 'hour' ? 1 : 2) : null })
   const groups = [...p.group, ...(p.currency ? [p.currency] : [])]
   const timing = () => ({ waited_ms: waited, store_ms: Math.max(0, Date.now() - began - waited) })
   const base = { title: plan.name || Q.titleFor(cat, p), explain: Q.explain(cat, p), plan: Q.keep(p), connection: at.conn?.id || null, table: { id: p.table.id, label: p.table.label }, chart: p.list ? 'table' : p.chart || (!p.group.length ? 'number' : p.group[0].by ? 'line' : 'bar'), limited: s.sees.get(p.table.id).sees === 'case',
@@ -69,7 +69,7 @@ export async function run(user, connId, plan, given = {}) {
   // how much of it was counted: said before the number (design D2)
   const n = p.list ? sum.n : rows.reduce((a, r) => a + r.n, 0), short = (sum.bad || 0) + (told.short || 0), notes = []
   if (short) { const all = (src?.cases ? sum.cases : sum.n) + short; Object.assign(base, { whole: false, first: L(`${all}건 가운데 ${all - short}건으로 셌어요.`, `Counted from ${all - short} of ${all}.`) }) }
-  if (told.all) Object.assign(base, { whole: false, first: L(`${told.all.of}건 가운데 최근 ${told.all.n}건으로 셌어요.`, `Counted from the latest ${told.all.n} of ${told.all.of}.`) })
+  if (told.all) { const { of } = told.all, m = Math.max(0, told.all.n - short); Object.assign(base, { whole: false, first: L(`${of}건 가운데 최근 ${m}건으로 셌어요.`, `Counted from the latest ${m} of ${of}.`) }) }
   if (told.unsure && base.whole) Object.assign(base, { whole: null, first: L('아직 들어오지 않은 것이 있을 수 있어요.', 'Some may not have come in yet.') })
   if (sum.out) base.out = { n: sum.out, cases: got.outs.map((c) => ({ id: c.id || c.inst, name: c.name || L('(이름 없음)', '(no name)'), url: O.caseUrl(c.inst) })) }
   if (sum.bad) notes.push(L(`넣을 수 없거나 읽을 수 없는 값이 적힌 ${sum.bad}건은 셈에 들지 않았어요.`, `${sum.bad} with a value that can't be read are not counted.`))
@@ -86,8 +86,9 @@ export async function run(user, connId, plan, given = {}) {
     const cells = (r, i) => { const v = r[`c${i}`] ?? null; return p.list[i].column.many && v !== null ? JSON.parse(v) : v }
     const names = await nameAll(p.list, (i) => rows.flatMap((r) => cells(r, i)))
     const cellOf = (r, i) => { const v = cells(r, i), k = p.list[i].column.kind; if (v === null) return null; if (Array.isArray(v)) return v.map((y) => names[i].get(y) ?? y).join(', '); if (k === 'datetime') return new Date(new Date(v).getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' '); if (k === 'file') { try { const f = JSON.parse(v); return f?.name || f?.url || String(f) } catch { return v } } return names[i].get(v) ?? v }
+    const inCur = (r) => p.list.map((x, i) => { const v = x.cur ? r[`u${i}`] : null; return v === null || v === undefined ? null : x.cur.column.choices?.find((y) => y.value === v)?.label || v })
     const url = (r) => (r.inst ? O.caseUrl(r.inst) : r.id && at.conn && at.conn.kind !== 'outside' ? `/data/${encodeURIComponent(p.table.id)}/${r.id}` : null)
-    return { ...base, measures: [], groups: [], rows: [], list: { columns: p.list.map((c) => ({ label: c.column.label, kind: c.column.kind, ...(c.column.unit ? { unit: c.column.unit } : {}) })), rows: rows.map((r) => ({ url: url(r), cells: p.list.map((_, i) => cellOf(r, i)) })), total: sum.n }, n: sum.n, notes, ...timing() }
+    return { ...base, measures: [], groups: [], rows: [], list: { columns: p.list.map((c) => ({ label: c.column.label, kind: c.column.kind, ...(c.column.unit || c.in ? { unit: c.column.unit || c.in } : {}) })), rows: rows.map((r) => ({ url: url(r), cells: p.list.map((_, i) => cellOf(r, i)), ...(p.list.some((x) => x.cur) ? { units: inCur(r) } : {}) })), total: sum.n }, n: sum.n, notes, ...timing() }
   }
   // ids → names a person reads
   const names = await nameAll(groups, (i) => rows.map((r) => r[`k${i}`])), blank = L('(비어 있음)', '(blank)')
@@ -104,7 +105,7 @@ export async function run(user, connId, plan, given = {}) {
   })
   const measures = p.measures.map((m, i) => {
     const counted = m.op === 'count' ? n : rows.reduce((a, r) => a + r[`n${i}`], 0)
-    const unit = m.op === 'count' ? L('건', '') : m.op === 'duration' ? L('시간', 'h') : m.column.unit || ''
+    const unit = m.op === 'count' ? L('건', '') : m.op === 'duration' ? (m.unit === 'day' ? L('일', 'days') : L('시간', 'h')) : m.column.unit || (m.column.kind === 'money' && m.column.currency_by && p.in) || ''
     return { op: m.op, label: m.label || Q.titleFor(cat, { ...p, measures: [m], group: [] }), unit, kind: m.op === 'count' ? 'number' : m.op === 'duration' ? 'duration' : m.column.kind, counted, of: n,
       total: ['count', 'sum'].includes(m.op) && !p.currency ? addUp(rows.map((r) => r[`v${i}`]).filter((y) => y !== null)) : null }
   })
@@ -145,10 +146,10 @@ async function namesFor(user, g, keys, { w, at }) {
 }
 
 // ---------- the cases and steps ----------
-async function ofCases(x, plan) {
+async function ofCases(x, plan, given) {
   const cat = await O.catalog(x.user, { w: x.w, need: JSON.stringify(plan) }), home = cat.home
   let p
-  try { p = Q.check(cat, plan) } catch (e) { throw home.down ? unreached(home.conn) : e }
+  try { p = Q.check(cat, plan, given) } catch (e) { throw home.down ? unreached(home.conn) : e }
   const leaves = Q.leavesOf(p), fields = leaves.filter((l) => l.column.field), far = leaves.filter((l) => l.path.length)
   // (what a person corrected or took out can't be known: what the steps say is not told in its place)
   if (home.down && (fields.length || far.length)) throw unreached(home.conn)
@@ -160,9 +161,9 @@ async function ofCases(x, plan) {
   for (const set of named) procs = procs.filter((y) => set.has(y.id))
   const uses = [], keyOf = (l) => `${l.path.join(' ')} ${l.column.id} ${l.currency || ''}`, byKey = new Map()
   for (const l of leaves) if (!byKey.has(keyOf(l))) { const u = { key: `f${uses.length}`, column: l.column, ...(l.path.length ? { far: true, path: l.path } : {}) }; byKey.set(keyOf(l), u); uses.push(u) }
-  const told = home.conn && !home.down && (fields.length || far.length) ? await reaching(home.conn, C.ofCases(x, uses)) : {}
+  const told = home.conn && !home.down && (fields.length || far.length) ? await reaching(home.conn, C.ofCases(x, uses, procs)) : {}
   const st = p.table.id === O.STEPS ? p.where.find((f) => f.column.id === 'state' && f.op === 'is' && f.value.length === 1)?.value[0] || 'both' : null
-  const src = { virtual: true, cases: !!st, rel: (t, alias, { params }) => { const s = O.start(x.user); params.push(...s.params); return O.relation({ params, add: (v) => { params.push(v); return `$${params.length}` } }, { procs, uses, rows: st, only: told.only || null }) },
+  const src = { virtual: true, cases: !!st, rel: (t, alias, { params }) => { const s = O.start(x.user); params.push(...s.params); return O.relation({ params, add: (v) => { params.push(v); return `$${params.length}` } }, { procs, uses, rows: st, cuts: told.cuts || [] }) },
     col: (l) => `s.${byKey.get(keyOf(l)).key}`, st: (l) => { const u = byKey.get(keyOf(l)); return u.far || u.column.field ? `s.${u.key}_st` : null } }
   const sees = new Map(cat.tables.map((t) => [t.id, t.virtual ? { sees: 'all', open: true } : AC.over(x.w, t, home.owns.get(t.id))]))
   const step = fields.length > 0 || far.length > 0
@@ -174,7 +175,7 @@ async function ofTables(x, conn, plan, given) {
   if (!conn) throw AC.denied()
   const owns = await AC.owners(conn), full = given.full || (given.cat ? null : await reaching(conn, read(conn)))
   // (a table this person can't see is told as one that isn't there: neither its label nor its columns are in what is said)
-  const cat = AC.visible(x.w, given.cat || full, owns), p = Q.check(cat, plan), sees = new Map(cat.tables.map((t) => [t.id, AC.over(x.w, t, owns.get(t.id))]))
+  const cat = AC.visible(x.w, given.cat || full, owns), p = Q.check(cat, plan, given), sees = new Map(cat.tables.map((t) => [t.id, AC.over(x.w, t, owns.get(t.id))]))
   if (conn.kind === 'outside') return { conn, cat, p, sees, src: null, told: {}, source: 'outside', from: L(`「${conn.name}」에 지금 있는 행으로 셌어요.`, `Counted from the rows in "${conn.name}" now.`) }
   // which columns of which table: the one counted first, then the ones its rows point to
   const need = new Map([[p.table.id, new Map()]]), put = (t, c) => { if (!need.has(t)) need.set(t, new Map()); if (c && !c.system) need.get(t).set(c.id, c) }

@@ -25,6 +25,17 @@ async function value(raw, row = {}, as) {
 const num = async (raw, row, as) => { const v = await value(raw, row, as); return v === null ? null : Number(v) }
 const label = async (raw, row) => { const v = await value(raw, row); return v === null ? null : node(raw).choices.find((c) => c.value === v)?.label ?? v }
 
+t('적힌 값을 읽는 규칙은 테이블에 넣을 때(types.js)와 원본에서 셀 때(SQL 101)가 같다', async () => {
+  const { valueOf } = await import('../lib/sor/types.js'), FN = { number: 'number', date: 'date', datetime: 'time', checkbox: 'bool' }
+  const SAID = { number: ['1,200', '1 200원', '₩3,000', '-₩50', '+7', '１２３', '0.50', '.5', '5.', '1e3', '--1', '12개', '약 100', '1,2,3', '-0', '원', '1.2.3'],
+    date: ['2026-03-01', '2026.3.1', '2026. 3. 1.', '2026/12/31', '2026-02-29', '2028-02-29', '2026-13-01', '0000-01-01', '2026-03-01T10:00:00Z', '3월 1일', '20260301', ' 2026-03-01 ', '2026-3-1.'],
+    datetime: ['2026-03-01', '2026-03-01 09:30', '2026-03-01T09:30', '2026-03-01T09:30:15Z', '2026-03-01T09:30:15+09:00', '2026-03-01T24:00', '2026-02-30T10:00', '오늘', '2026.3.1'],
+    checkbox: ['true', 'False', '1', '0', '예', '아니오', '아니요', 'Y', 'o', 'X', '참', '거짓', '네', 'maybe'] }
+  for (const [kind, list] of Object.entries(SAID)) for (const s of list) {
+    const js = valueOf({ kind }, s), [r] = await q(`select public.pro_sor_as_${FN[kind]}($1)${kind === 'datetime' ? '' : '::text'} as v`, [s]), one = (v) => (v === null || v === undefined ? null : kind === 'number' ? Number(v) + 0 : kind === 'datetime' ? new Date(v).getTime() : String(v))
+    assert.equal(one(r.v), js.ok ? one(js.value) : null, `${kind}: ${s}`)
+  }
+})
 t('사칙: 값 · 빈 값 · 0으로 나누기', async () => {
   const r = { quote: '1500', real: '1000.5', count: '4' }
   assert.equal(await value(op('add', [col('quote'), col('real')]), r), '2500.5')

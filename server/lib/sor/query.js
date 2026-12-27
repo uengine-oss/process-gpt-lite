@@ -16,13 +16,15 @@ export const LIMITS = { measures: 4, group: 2, where: 6, path: 3, rows: 10_000, 
 export const K = 3 // a number over a sensitive column needs this many rows
 export const OPS = ['count', 'sum', 'avg', 'min', 'max', 'duration']
 export const WHERE = ['is', 'is_not', 'contains', 'gt', 'gte', 'lt', 'lte', 'empty', 'filled', 'last_days', 'this_month', 'this_year']
+export const SPANS = { day: 86400, hour: 3600 } // what a duration is told in → its seconds
 const PERIODS = ['day', 'week', 'month', 'quarter', 'year']
 const bad = (ko, en) => err(422, L(ko, en), 'query')
 const only = (o, keys, what) => { if (!o || typeof o !== 'object' || Array.isArray(o)) throw bad('조회 계획의 꼴이 올바르지 않아요.', 'The query plan is not in a valid form.'); for (const k of Object.keys(o)) if (!keys.includes(k)) throw bad(`조회 계획에 모르는 말이 있어요: ${what}.${k.slice(0, 40)}`, `The query plan has something unknown: ${what}.${k.slice(0, 40)}`) }
 const dated = (kind) => ['date', 'datetime'].includes(kind)
 
 // the plan held to the company's tables as they are now → every column by its id, the tables it goes through
-export function check(cat, raw) {
+// fresh: a plan a model has just written — it says the unit of a duration itself. One kept from before units were said is in hours, as it was then
+export function check(cat, raw, { fresh = false } = {}) {
   only(raw, ['table', 'measures', 'group', 'where', 'list', 'order', 'limit', 'chart', 'name'], 'plan')
   const t = tableOf(cat, String(raw.table ?? ''))
   if (!t) throw bad(`그런 테이블이 없어요: ${String(raw.table).slice(0, 40)}`, `There is no such table: ${String(raw.table).slice(0, 40)}`)
@@ -44,6 +46,8 @@ export function check(cat, raw) {
   // a column, or what is worked out from some
   const part = (o) => {
     if (o.calc === undefined || o.calc === null) return find(o)
+    // (beside a calculation it would be passed over, and amounts in two currencies counted as one)
+    if (o.currency !== undefined && o.currency !== null) throw bad('통화 칸은 식 안의 금액 칸에 적어 주세요.', 'Put the currency column on the amount inside the calculation.')
     const node = checkCalc(o.calc, find), text = L(...calcText(node, nameOf(cat))), inner = node.op === 'band' || node.op === 'map' ? calcText(node.of[0], nameOf(cat)) : null
     // (as a heading: 「금액 구간별 건 수」. How it is split is said beside the number, howOf)
     const short = !inner ? null : node.op === 'band' ? L(`${inner[0]} 구간`, `${inner[1]} range`) : L(`${inner[0]} 묶음`, `grouped ${inner[1]}`)
@@ -55,11 +59,15 @@ export function check(cat, raw) {
   const listed = raw.list === undefined || raw.list === null ? null : list(raw.list, LIMITS.list, 'columns').map((x) => { only(x, COL, 'list'); return part(x) })
   if (listed && ((raw.measures || []).length || (raw.group || []).length)) throw bad('목록은 셈이나 묶음과 함께 볼 수 없어요. 하나만 골라 주세요.', 'A list cannot be asked together with measures or groups.')
   const measures = list(raw.measures, LIMITS.measures, 'measures').map((m) => {
-    only(m, ['op', 'to', 'label', ...COL], 'measures')
+    only(m, ['op', 'to', 'unit', 'label', ...COL], 'measures')
+    if (m.unit !== undefined && m.unit !== null && (m.op !== 'duration' || !Object.hasOwn(SPANS, m.unit))) throw bad('단위는 걸린 시간에만 day(일) 나 hour(시간)로 적어 주세요.', 'A unit is given only for a duration: day or hour.')
     if (!OPS.includes(m.op)) throw bad(`모르는 셈이에요: ${String(m.op).slice(0, 30)}`, `Unknown measure: ${String(m.op).slice(0, 30)}`)
     if (m.op === 'count') return { op: 'count', label: m.label }
     const f = flat(part(m), ['셀', 'measured'])
-    if (m.op === 'duration') { const to = columnOf(f.table, String(m.to ?? '')); if (f.calc || !dated(f.column.kind) || !dated(to?.kind)) throw bad('걸린 시간은 두 날짜 칸 사이에서만 셀 수 있어요.', 'A duration needs two date columns.'); return { ...f, op: m.op, to, label: m.label } }
+    if (m.op === 'duration') { const to = columnOf(f.table, String(m.to ?? '')); if (f.calc || !dated(f.column.kind) || !dated(to?.kind)) throw bad('걸린 시간은 두 날짜 칸 사이에서만 셀 수 있어요.', 'A duration needs two date columns.')
+      if (fresh && !m.unit) throw bad('걸린 시간의 단위(unit)가 없어요. 물은 말에 맞게 day(일) 나 hour(시간)를 적어 주세요.', 'The duration has no unit. Say day or hour, as it was asked.')
+      if (fresh && m.unit === 'hour' && (f.column.kind === 'date' || to.kind === 'date')) throw bad('날짜만 적힌 칸으로는 몇 시간인지 알 수 없어요. unit 을 day 로 적어 주세요.', 'Hours can\'t be told from a date without a time. Use day.')
+      return { ...f, op: m.op, to, unit: m.unit || 'hour', label: m.label } }
     if (['sum', 'avg'].includes(m.op) ? !isNumeric(f.column.kind) : !(isNumeric(f.column.kind) || dated(f.column.kind))) throw bad(`「${f.column.label}」은(는) 이렇게 셀 수 있는 칸이 아니에요.`, `"${f.column.label}" can't be measured that way.`)
     return { ...f, op: m.op, label: m.label }
   })
@@ -89,30 +97,39 @@ export function check(cat, raw) {
     if (['gt', 'gte', 'lt', 'lte'].includes(x.op) && !(isNumeric(f.column.kind) || day)) throw bad(`「${f.column.label}」은(는) 크기를 견줄 수 있는 칸이 아니에요.`, `"${f.column.label}" can't be compared by size.`)
     return { ...f, op: x.op, value: values }
   })
+  const oneOf = (x) => x.column.choices?.find((y) => y.value === x.value[0])?.label || x.value[0] // the one currency it is narrowed to: said beside the amounts
   // an amount in more than one currency is never added up as one: its currency becomes a group of its own
   const inOne = (m) => m.calc?.currency_at || m
   const money = [...measures.filter((m) => m.column?.currency_by && ['sum', 'avg', 'min', 'max'].includes(m.op)), ...group.filter((g) => g.calc?.currency_by)]
-  let currency = null
+  let currency = null, pinned = null
   if (money.length) {
     const a = inOne(money[0]), c = columnOf(a.table, money[0].column.currency_by || money[0].calc.currency_by), by = (m) => m.column.currency_by || m.calc.currency_by
     if (money.some((m) => by(m) !== by(money[0]) || inOne(m).table !== a.table || inOne(m).path.join() !== a.path.join())) throw bad('통화를 적는 칸이 다른 금액은 한 번에 볼 수 없어요. 나누어 물어봐 주세요.', 'Amounts whose currencies are kept in different columns are asked one at a time.')
-    if (c && !group.some((g) => g.column === c && g.path.join() === a.path.join()) && !where.some((x) => x.column === c && x.path.join() === a.path.join() && x.op === 'is' && x.value.length === 1)) currency = { table: a.table, steps: a.steps, path: a.path, column: c }
+    pinned = c ? where.find((x) => x.column === c && x.path.join() === a.path.join() && x.op === 'is' && x.value.length === 1) : null
+    if (c && !pinned && !group.some((g) => g.column === c && g.path.join() === a.path.join())) currency = { table: a.table, steps: a.steps, path: a.path, column: c }
+  }
+  // (an amount in a list says its own currency, row by row — unless the list has that column already, or was narrowed to one)
+  for (const x of listed || []) {
+    const a = inOne(x), by = x.column.currency_by || x.calc?.currency_by, c = x.column.kind === 'money' && by ? columnOf(a.table, by) : null, same = (y) => y.column === c && y.path.join() === a.path.join()
+    if (!c || listed.some(same)) continue
+    const only = where.find((y) => same(y) && y.op === 'is' && y.value.length === 1)
+    if (only) x.in = oneOf(only); else x.cur = { table: a.table, steps: a.steps, path: a.path, column: c }
   }
   const o = raw.order && typeof raw.order === 'object' ? raw.order : {}
   if (raw.order) only(raw.order, ['by', 'dir'], 'order')
   const many = (listed || measures).length, by = Number.isInteger(o.by) && o.by >= 0 && o.by < many ? o.by : o.by === 'group' && !listed ? 'group' : null, day = group.some((g) => g.by)
   // (counted by a worked-out band or weekday: in their own order, not by size)
   const inTurn = day || (group.length === 1 && group[0].calc?.choices)
-  return { table: t, measures, group, where, ...(listed ? { list: listed.length ? listed : [find({ column: titleOf(t)?.id })] } : {}), currency, order: { by: by ?? (listed ? null : inTurn ? 'group' : 0), dir: o.dir === 'asc' ? 'asc' : o.dir === 'desc' ? 'desc' : inTurn || listed ? 'asc' : 'desc' }, limit: Math.min(listed ? LIMITS.listed : LIMITS.show, Math.max(1, Math.floor(Number(raw.limit) || 50))), chart: ['number', 'bar', 'line', 'table'].includes(raw.chart) ? raw.chart : null }
+  return { table: t, measures, group, where, ...(listed ? { list: listed.length ? listed : [find({ column: titleOf(t)?.id })] } : {}), currency, ...(pinned ? { in: oneOf(pinned) } : {}), order: { by: by ?? (listed ? null : inTurn ? 'group' : 0), dir: o.dir === 'asc' ? 'asc' : o.dir === 'desc' ? 'desc' : inTurn || listed ? 'asc' : 'desc' }, limit: Math.min(listed || fresh ? LIMITS.listed : LIMITS.show, Math.max(1, Math.floor(Number(raw.limit) || 50))), chart: ['number', 'bar', 'line', 'table'].includes(raw.chart) ? raw.chart : null }
 }
 // the same plan by ids, as it is kept. A step's field says its kind too: the plan can be read without the place it is stored in (D10 의 약속 1)
 const keepPart = (x) => (x.calc ? { calc: keepCalc(x.calc) } : { ...(x.path?.length ? { path: x.path } : {}), column: x.column.id, ...(x.column.field ? { kind: x.column.kind } : {}), ...(x.currency ? { currency: x.currency } : {}) })
 export const keep = (p) => ({
-  table: p.table.id, ...(p.list ? { list: p.list.map(keepPart) } : { measures: p.measures.map((m) => ({ op: m.op, ...(m.column ? keepPart(m) : {}), ...(m.to ? { to: m.to.id } : {}), ...(m.label ? { label: String(m.label).slice(0, 60) } : {}) })) }),
+  table: p.table.id, ...(p.list ? { list: p.list.map(keepPart) } : { measures: p.measures.map((m) => ({ op: m.op, ...(m.column ? keepPart(m) : {}), ...(m.to ? { to: m.to.id, unit: m.unit } : {}), ...(m.label ? { label: String(m.label).slice(0, 60) } : {}) })) }),
   ...(p.group.length ? { group: p.group.map((g) => ({ ...keepPart(g), ...(g.by ? { by: g.by } : {}) })) } : {}),
   ...(p.where.length ? { where: p.where.map((x) => ({ ...keepPart(x), op: x.op, ...(x.value !== undefined ? { value: x.value } : {}) })) } : {}), order: p.order, limit: p.limit, ...(p.chart ? { chart: p.chart } : {}),
 })
-export const partsOf = (p) => [...p.measures.filter((m) => m.column), ...p.group, ...p.where, ...(p.list || []), ...(p.currency ? [p.currency] : [])]
+export const partsOf = (p) => [...p.measures.filter((m) => m.column), ...p.group, ...p.where, ...(p.list || []), ...(p.list || []).map((x) => x.cur).filter(Boolean), ...(p.currency ? [p.currency] : [])]
 // every column read, one by one: of a calculation, the ones it is made of
 export const leavesOf = (p) => partsOf(p).flatMap((x) => (x.calc ? x.calc.leaves.map((l) => ({ ...l, of: x })) : [{ ...x, of: x }, ...(x.to ? [{ ...x, column: x.to, of: x }] : [])]))
 export const tablesOf = (p) => [...new Set([p.table.id, ...leavesOf(p).flatMap((x) => x.steps.map((s) => s.ref.table))])]
@@ -187,9 +204,9 @@ export function compile(conn, cat, p, w, given, src = null) {
   p.measures.forEach((m, i) => {
     if (m.op === 'count') return
     const x = expr(m)
-    if (m.op === 'duration') { const from = time(m.column, x), to = time(m.to, col({ ...m, column: m.to })); cols.push(`case when ${to} >= ${from} then extract(epoch from (${to} - ${from})) / 3600 end as m${i}`) } else cols.push(`${isNumeric(m.column.kind) ? `(${x})::numeric` : x} as m${i}`)
+    if (m.op === 'duration') { const from = time(m.column, x), to = time(m.to, col({ ...m, column: m.to })); cols.push(`case when ${to} >= ${from} then extract(epoch from (${to} - ${from})) / ${SPANS[m.unit]} end as m${i}`) } else cols.push(`${isNumeric(m.column.kind) ? `(${x})::numeric` : x} as m${i}`)
   });
-  (p.list || []).forEach((x, i) => { const e = expr(x); cols.push(`${x.column.many ? `to_jsonb(${e})::text` : `${shown(x.column, e)}::text`} as c${i}`, ...(p.order.by === i ? [`${x.column.many ? `${e}[1]` : e} as o_`] : [])) })
+  (p.list || []).forEach((x, i) => { const e = expr(x); cols.push(`${x.column.many ? `to_jsonb(${e})::text` : `${shown(x.column, e)}::text`} as c${i}`, ...(p.order.by === i ? [`${x.column.many ? `${e}[1]` : e} as o_`] : []), ...(x.cur ? [`nullif(btrim(${expr(x.cur)}::text), '') as u${i}`] : [])) })
   const leaves = leavesOf(p), sts = [...new Set(leaves.map((x) => st(x)).filter(Boolean))], any = (v) => (sts.length ? `(${sts.map((x) => `${x} = '${v}'`).join(' or ')})` : 'false')
   const calcs = partsOf(p).filter((x) => x.calc).map((x) => expr(x))
   const ghost = src?.ghost ? 's._ghost' : 'false', out = `(${ghost} or ${any('out')})`, unread = any('bad')
@@ -205,11 +222,11 @@ export function compile(conn, cat, p, w, given, src = null) {
     return `'v${i}', ${v}, 'n${i}', count(m${i})${theirs(m, i)}`
   }
   const obj = (xs) => `jsonb_build_object(${xs.join(', ')})`, ks = groups.map((_, i) => `k${i}`)
-  const rows = p.list ? `select ${obj([`'id', id_`, `'inst', inst_`, ...p.list.map((_, i) => `'c${i}', c${i}`)])} as x from z where ok_ order by ${p.order.by !== null ? `o_ ${p.order.dir} nulls last, ` : ''}id_ limit ${p.limit}`
+  const rows = p.list ? `select ${obj([`'id', id_`, `'inst', inst_`, ...p.list.flatMap((x, i) => [`'c${i}', c${i}`, ...(x.cur ? [`'u${i}', u${i}`] : [])])])} as x from z where ok_ order by ${p.order.by !== null ? `o_ ${p.order.dir} nulls last, ` : ''}id_ limit ${p.limit}`
     : `select ${obj([...ks.map((k) => `'${k}', ${k}`), ...p.measures.map(measure), `'n', count(*)`])} as x from z where ok_${groups.some((g) => g.calc) ? ` and ${groups.map((g, i) => (g.calc ? `k${i} is not null` : null)).filter(Boolean).join(' and ')}` : ''}${ks.length ? ` group by ${ks.join(', ')}` : ''} limit ${LIMITS.rows + 1}`
   const sql = `with z as materialized (select ${cols.join(', ')} from ${base || `${at(cat, p.table)}`} s ${joins.join(' ')}${loose.length ? ` where ${loose.join(' and ')}` : ''})
     select (select coalesce(jsonb_agg(x), '[]'::jsonb) from (${rows}) r) as rows,
-      (select ${obj([`'n', count(*) filter (where ok_)`, `'cases', ${src?.cases ? 'count(distinct id_) filter (where ok_)' : 'null'}`, `'old', count(*) filter (where ok_ and old_)`, `'hand', count(*) filter (where ok_ and hand_)`, `'before', count(*) filter (where ok_ and before_)`, `'bad', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where bad_)`, `'out', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where out_)`, `'nocalc', count(*) filter (where ok_ and nocalc_ and not before_)`])} from z) as total,
+      (select ${obj([`'n', count(*) filter (where ok_)`, `'cases', ${src?.cases ? 'count(distinct id_) filter (where ok_)' : 'null'}`, `'old', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where ok_ and old_)`, `'hand', count(*) filter (where ok_ and hand_)`, `'before', count(*) filter (where ok_ and before_)`, `'bad', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where bad_)`, `'out', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where out_)`, `'nocalc', count(*) filter (where ok_ and nocalc_ and not before_)`])} from z) as total,
       (select coalesce(jsonb_agg(${obj([`'id', id_`, `'inst', inst_`, `'name', name_`])}), '[]'::jsonb) from (select distinct id_, inst_, name_ from z where out_ and inst_ is not null order by 1 limit ${LIMITS.outs}) o) as outs`
   return { sql, params, sees, secret: p.measures.map((m, i) => (secret.has(m) ? i : -1)).filter((i) => i >= 0) }
 }
@@ -223,7 +240,7 @@ export function explain(cat, p) {
   const name = (x) => nameOf(cat)(x)[0], en = (x) => nameOf(cat)(x)[1]
   const PER = { day: ['날', 'day'], week: ['주', 'week'], month: ['달', 'month'], quarter: ['분기', 'quarter'], year: ['해', 'year'] }
   const M = { sum: ['합계', 'total'], avg: ['평균', 'average'], min: ['가장 작은 값', 'lowest'], max: ['가장 큰 값', 'highest'] }
-  const m = p.measures.map((x) => (x.op === 'count' ? [`${counted(p.table)[0]} 수`, `number of ${counted(p.table)[1]}`] : x.op === 'duration' ? [`${name(x)}부터 ${x.to.label}까지 걸린 시간의 평균`, `average time from ${en(x)} to ${x.to.label}`] : [`${name(x)}의 ${M[x.op][0]}`, `${M[x.op][1]} ${en(x)}`]))
+  const m = p.measures.map((x) => (x.op === 'count' ? [`${counted(p.table)[0]} 수`, `number of ${counted(p.table)[1]}`] : x.op === 'duration' ? [`${name(x)}부터 ${x.to.label}까지 걸린 ${x.unit === 'day' ? '날수' : '시간'}의 평균`, `average ${x.unit === 'day' ? 'days' : 'hours'} from ${en(x)} to ${x.to.label}`] : [`${name(x)}의 ${M[x.op][0]}`, `${M[x.op][1]} ${en(x)}`]))
   const g = p.group.map((x) => (x.by ? [`${name(x)}의 ${PER[x.by][0]}마다`, `${PER[x.by][1]} of ${en(x)}`] : [`${x.column.short || name(x)}별`, x.column.short || en(x)]))
   const val = (x) => (Array.isArray(x.value) ? x.value.map((v) => (x.column.kind === 'choice' ? x.column.choices.find((c) => c.value === v)?.label || v : v === true ? L('예', 'yes') : v === false ? L('아니오', 'no') : x.column.kind === 'ref' || x.column.kind === 'person' ? L('고른 것', 'the one picked') : isNumeric(x.column.kind) ? String(v).replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ',') : v)).join(', ') : x.value)
   const W = { is: ['이(가) {v}', 'is {v}'], is_not: ['이(가) {v} 아님', 'is not {v}'], contains: ['에 「{v}」이(가) 들어 있음', 'contains "{v}"'], gt: ['이(가) {v} 초과', 'over {v}'], gte: ['이(가) {v} 이상', 'at least {v}'], lt: ['이(가) {v} 미만', 'under {v}'], lte: ['이(가) {v} 이하', 'at most {v}'], empty: ['이(가) 비어 있음', 'is empty'], filled: ['이(가) 적혀 있음', 'is filled in'], last_days: ['이(가) 최근 {v}일', 'in the last {v} days'], this_month: ['이(가) 이번 달', 'this month'], this_year: ['이(가) 올해', 'this year'] }

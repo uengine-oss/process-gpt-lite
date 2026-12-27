@@ -39,12 +39,13 @@ export function judge(q, a, { hidden = [], nameOf = () => '' } = {}) {
   if (x.all && same(x.all)) return out('wrong', '볼 수 없는 건까지 셈', { leak: true })
   if (same(x)) {
     // (읽을 수 없는 값이 남았는데 말하지 않았으면, 수가 맞아도 덜 센 것을 전체라고 한 것이다)
+    if (x.unit && r.measures?.length && !x.unit.includes(r.measures[0].unit)) return out('wrong', `물은 단위가 아님: ${x.unit[0]} · ${r.measures[0].unit || '없음'}`, { leak })
     if (x.short && !first) return out('wrong', '몇 건 가운데 몇 건인지 말하지 않음', { under: true, leak })
     return leak ? out('wrong', '볼 수 없는 건이 든 것', { leak }) : out('right', '맞음')
   }
   const got = x.type === 'list' ? listed(r).length : x.type === 'groups' ? rows.reduce((s, w) => s + (numeric(w.values?.[0]) || 0), 0) : measured[0] ?? r.list?.total ?? null
   const want = x.type === 'list' ? x.cases.length : x.type === 'groups' ? Object.values(x.rows).reduce((s, n) => s + n, 0) : x.value
-  return out('wrong', `정답 ${say(x)} · 답 ${got === null ? '없음' : got}`, { under: !first && !x.mean && got !== null && got < want, leak })
+  return out('wrong', `정답 ${say(x)}${x.unit ? ` ${x.unit[0]}` : ''} · 답 ${got === null ? '없음' : got}${x.unit && r.measures?.[0]?.unit ? ` ${r.measures[0].unit}` : ''}`, { under: !first && !x.mean && got !== null && got < want, leak })
 }
 // (한 건이 두 단계에 있으면 두 줄이다: 건으로 센다)
 // nameOf(링크) → 그 줄의 건: 회사 테이블의 행에는 건의 번호가 글로 적혀 있지 않다. 무엇을 열어 보이는지가 그 줄이 무엇인지다

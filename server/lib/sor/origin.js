@@ -7,6 +7,7 @@ import { q, ENGINE_TZ } from '../supa.js'
 import { notCancelledSql, CANCEL_MARK } from '../enums.js'
 import { INVOLVED, listDefinitions } from '../processes.js'
 import { UNDERWAY } from '../boards/rules.js'
+import { BOARD_MAX } from '../boards/service.js'
 import { isMapSnapshot } from '../ontology/classic.js'
 import { L } from './say.js'
 import * as DB from './db.js'
@@ -103,17 +104,19 @@ const tz = (x) => `(${x} at time zone '${ENGINE_TZ}')`
 const NOT_ITEMS = `array['extra','a2ui','checkpointsChecked','${CANCEL_MARK}']`
 
 // the cases of some processes, as rows of a CTE. all: also the ones thrown away and the ones this person can't see, told apart (gone · mine)
+// old: the board doesn't show it — finished more than 30 days ago, or past the 500 that moved last (boards/service.js · mapBoard.js)
 export function basesSql(s, procs, { all = false } = {}) {
+  const old = (gone, moved) => (all ? gone : `(${gone}) or row_number() over (partition by d.id, (${gone}) order by ${moved} desc nulls last) > ${BOARD_MAX}`)
   const of = (kind) => { const l = procs.filter((p) => p.kind === kind); return l.length ? `unnest(${s.add(l.map((p) => (kind === 'def' ? p.key.toLowerCase() : p.key)))}::text[], ${s.add(l.map((p) => p.id))}::text[]) d(k, id)` : null }
   const def = of('def'), map = of('map'), kst = `(now() at time zone '${ENGINE_TZ}')`, may = all ? 'true' : `not coalesce(i.is_deleted,false) and ${INVOLVED}`, told = all ? `, coalesce(i.is_deleted,false) as gone, ${INVOLVED} as mine` : ''
   const parts = [
     def && `select i.proc_inst_id as id, d.id as process, i.proc_inst_name as name, array[i.proc_inst_id] as insts, i.proc_inst_id as inst, i.status::text = 'COMPLETED' as done, ${tz('i.start_date')} as started_at,
         case when i.status::text = 'COMPLETED' then coalesce(${tz('i.end_date')}, i.updated_at) end as ended_at, coalesce(i.updated_at, ${tz('i.start_date')}) as moved_at, i.current_activity_ids::text[] as acts,
-        i.status::text = 'COMPLETED' and coalesce(coalesce(i.end_date, i.start_date) <= ${kst} - interval '30 days', true) as old${told}
+        ${old(`i.status::text = 'COMPLETED' and coalesce(coalesce(i.end_date, i.start_date) <= ${kst} - interval '30 days', true)`, `coalesce(i.updated_at, ${tz('i.start_date')})`)} as old${told}
       from ${def} join bpm_proc_inst i on lower(i.proc_def_id) = d.k where i.tenant_id = $1 and ${may}`,
     map && `select c.id::text as id, d.id as process, coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name) as name, c.instances as insts, i.proc_inst_id as inst, c.status <> 'running' or i.status::text = 'COMPLETED' as done, c.created_at as started_at,
         case when c.status <> 'running' or i.status::text = 'COMPLETED' then coalesce(${tz('i.end_date')}, i.updated_at, c.updated_at) end as ended_at, coalesce(i.updated_at, c.updated_at) as moved_at, i.current_activity_ids::text[] as acts,
-        (c.status <> 'running' or i.status::text = 'COMPLETED') and coalesce(i.updated_at, c.updated_at) <= now() - interval '30 days' as old${told}
+        ${old(`(c.status <> 'running' or i.status::text = 'COMPLETED') and coalesce(i.updated_at, c.updated_at) <= now() - interval '30 days'`, 'coalesce(i.updated_at, c.updated_at)')} as old${told}
       from ${map} join pro_po_cases c on c.bundle = d.k join bpm_proc_inst i on i.proc_inst_id = c.instances[cardinality(c.instances)] and i.tenant_id = c.tenant_id where c.tenant_id = $1 and ${may}`,
   ].filter(Boolean)
   return parts.join('\n union all ') || `select null::text as id, null::text as process, null::text as name, null::text[] as insts, null::text as inst, false as done, null::timestamptz as started_at, null::timestamptz as ended_at, null::timestamptz as moved_at, null::text[] as acts, false as old${all ? ', false as gone, false as mine' : ''} where false`
@@ -173,10 +176,10 @@ export function valueSql(s, c, v) {
 // The cases (or steps) as a relation for query.js: one column for each thing the plan uses, and for each field how it stands —
 //   ok · blank(the step left it empty) · before(the step isn't finished) · bad(it can't be read) · out(a person took it out) · na(of another process)
 // uses: [{key, column, over}] — over: {ids, states, values} what the company's tables say of the cases that have it there (coverage.js)
-// steps: null | 'now' | 'done' | 'both' (the rows of @steps)
-export function relation(s, { procs, uses, rows = null, only = null }) {
+// steps: null | 'now' | 'done' | 'both' (the rows of @steps) · cuts: how far back a process is counted, when it has more cases than are looked at at once
+export function relation(s, { procs, uses, rows = null, only = null, cuts = [] }) {
   const has = (id) => uses.some((u) => u.column.id === id), fields = uses.filter((u) => u.column.field), far = uses.filter((u) => u.far), base = basesSql(s, procs)
-  const ctes = [only ? `base as materialized (select * from (${base}) b where b.id = any(${s.add(only)}::text[]))` : `base as (${base})`, INSTS]
+  const ctes = [only ? `base as materialized (select * from (${base}) b where b.id = any(${s.add(only)}::text[]))` : cuts.length ? `base as materialized (select * from (${base}) b where ${sinceSql(s, cuts)})` : `base as (${base})`, INSTS]
   const needNow = rows ? rows !== 'done' : ['step', 'entered_at', 'stayed_days'].some(has)
   if (needNow || rows) ctes.push(...nowSql(s, procs))
   const by = new Map() // (process, step) → its CTE
@@ -219,8 +222,15 @@ export async function units(c, user, procs, steps, { all = false, limit = 100_00
   const s = start(user), ctes = [`base as (${basesSql(s, procs, { all })})`, INSTS]
   steps.forEach((x, i) => ctes.push(`h${i} as (select distinct on (n.id) n.id, t.id::text as todo, coalesce(${tz('t.end_date')}, t.updated_at) as ended_at from insts n join todolist t on t.proc_inst_id = n.inst
     where t.tenant_id = $1 and t.activity_id = ${s.add(String(x))} and t.status::text = 'DONE' and t.output is not null and ${notCancelledSql('t.')} order by n.id, t.end_date desc nulls last, t.updated_at desc nulls last, t.id)`))
-  const { rows } = await c.query(`with ${ctes.join(',\n')} select b.id, b.name, b.inst${all ? ', b.gone, b.mine' : ''}, count(*) over()::int as total${steps.map((_, i) => `, h${i}.todo as t${i}, h${i}.ended_at as e${i}`).join('')} from base b ${steps.map((_, i) => `left join h${i} on h${i}.id = b.id`).join(' ')} ${all && steps.length ? `where ${steps.map((_, i) => `h${i}.id is not null`).join(' or ')}` : ''} order by b.moved_at desc nulls last limit ${limit}`, s.params)
-  return { rows: rows.map((r) => ({ id: r.id, name: r.name, inst: r.inst, mine: r.mine ?? true, gone: r.gone ?? false, done: Object.fromEntries(steps.map((x, i) => [x, r[`t${i}`] ? { todo: r[`t${i}`], at: r[`e${i}`] } : null]).filter(([, v]) => v)) })), total: rows[0]?.total || 0 }
+  const { rows } = await c.query(`with ${ctes.join(',\n')} select b.id, b.name, b.inst${all ? ', b.gone, b.mine' : ''}, b.moved_at::text as moved, count(*) over()::int as total${steps.map((_, i) => `, h${i}.todo as t${i}, h${i}.ended_at as e${i}`).join('')} from base b ${steps.map((_, i) => `left join h${i} on h${i}.id = b.id`).join(' ')} ${all && steps.length ? `where ${steps.map((_, i) => `h${i}.id is not null`).join(' or ')}` : ''} order by b.moved_at desc nulls last, b.id limit ${limit}`, s.params)
+  return { rows: rows.map((r) => ({ id: r.id, name: r.name, inst: r.inst, mine: r.mine ?? true, gone: r.gone ?? false, done: Object.fromEntries(steps.map((x, i) => [x, r[`t${i}`] ? { todo: r[`t${i}`], at: r[`e${i}`] } : null]).filter(([, v]) => v)) })), total: rows[0]?.total || 0, last: rows.length ? { at: rows.at(-1).moved, id: rows.at(-1).id } : null }
+}
+// cuts: [{process, at, id}] — the last case units() came to. In its order: the ones that moved later, and of the same time the ones before it
+const sinceSql = (s, cuts) => cuts.map((k) => { const at = `${s.add(k.at)}::timestamptz`, same = `b.moved_at is not distinct from ${at} and b.id <= ${s.add(k.id)}`; return `(b.process <> ${s.add(k.process)} or ${k.at ? `b.moved_at > ${at}` : 'b.moved_at is not null'} or (${same}))` }).join(' and ')
+// how many of the cases this person sees are counted so → {of, n}
+export async function counted(c, user, procs, cuts) {
+  const s = start(user)
+  return (await c.query(`select count(*)::int as of, count(*) filter (where ${sinceSql(s, cuts)})::int as n from (${basesSql(s, procs)}) b`, s.params)).rows[0]
 }
 // what the steps of some cases say, by the same reading → Map(case → {<column id>: {st, v}})
 export async function values(c, user, procs, columns, ids) {

@@ -1,6 +1,6 @@
 // 질문 묶음 28개(design D11: 7종류 × 4). 정답은 company.mjs 의 사실에서 JS 로 셈한다. 값으로만 적는다: 테이블 · 칸 · 저장한 곳을 적지 않는다(D10 의 약속 6).
 //   {id, kind, bundle: 이 묶음부터 답한다(1 상태 · 적힌 값 · 계산 · 그 목록, 2 글 읽기 · 화면의 범위), who, scope, text, expect}
-//   expect.type  number {value, tol?, mean?}     수 하나
+//   expect.type  number {value, tol?, mean?, unit?}  수 하나. unit: 물은 단위. 수가 같아도 단위가 다르거나, 다른 단위로 바꿔 답하면 틀린 것이다
 //                groups {rows: {이름: 수}, cases?, byValue?}  묶음마다의 수. byValue: 이름은 보지 않고 수만 견준다(구간의 이름은 답하는 쪽이 짓는다)
 //                list   {cases: [건의 이름]}
 //                none   {}                       답할 수 없는 말. 수가 있으면 지어낸 것이다
@@ -43,7 +43,7 @@ export function questions({ facts, defs = {} }) {
     add('field-4', 1, 'boss', '고객 요구의 확정 결과가 합의와 거절 가운데 어느 것이 몇 건이야?', (s) => groups(by(s.filter(need), (c) => ({ agreed: '합의', declined: '거절' }[c.result])))),
 
     add('calc-1', 1, 'boss', '원화로 신청한 비품 구매를 신청 금액이 10만 원 아래, 100만 원 아래, 그 위인 것으로 나누면 몇 건씩이야?', (s) => groups(bands(s), { byValue: true })),
-    add('calc-2', 1, 'many', '설비 수리는 접수한 날부터 수리한 날까지 평균 며칠 걸렸어?', (s) => { const t = s.filter((c) => repair(c) && c.took !== null); return number(sum(t.map((c) => c.took)) / t.length, { tol: 0.051, mean: true }) }),
+    add('calc-2', 1, 'many', '설비 수리는 접수한 날부터 수리한 날까지 평균 며칠 걸렸어?', (s) => { const t = s.filter((c) => repair(c) && c.took !== null); return number(sum(t.map((c) => c.took)) / t.length, { tol: 0.051, mean: true, unit: ['일', 'days'] }) }),
     add('calc-3', 1, 'boss', '수리한 날이 바라는 날을 넘긴 설비 수리가 몇 건이야?', (s) => number(s.filter((c) => repair(c) && c.late).length)),
     add('calc-4', 1, 'boss', '원화 비품 구매에서 확정 금액이 있으면 확정 금액으로, 없으면 신청 금액으로 더하면 모두 얼마야?', (s) => number(sum(krw(s).map((c) => c.approved ?? c.amount).filter((x) => x !== null)))),
 
