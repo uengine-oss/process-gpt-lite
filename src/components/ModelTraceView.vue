@@ -15,7 +15,7 @@ const HOURS = { 1: '지난 1시간', 24: '지난 24시간', 168: '지난 7일', 
 const RESULTS = { '': '모든 결과', failed: '오류·끊김 있음', cut: '답이 끊김', error: '오류' }
 const STATUS = { ok: '정상', cut: '답이 끊김', error: '오류' }
 const ERRORS = { refused: '모델 회사가 요청을 거절했어요', cut: '답 길이 한도에 닿아 답이 중간에 끊겼어요', unread: '답이 비었거나 형식에 맞지 않아 읽지 못했어요', timeout: '정한 시간 안에 답이 오지 않았어요', aborted: '사람이나 서버가 모델의 작업을 멈췄어요', network: '모델 서버에 연결하지 못했어요', error: '오류가 났어요' }
-const BODY = { off: '당시에는 주고받은 글을 남기는 설정이 꺼져 있었어요.', excluded: '이 작업에서 주고받은 글은 설정을 켜도 남기지 않아요.', private: '다른 사람의 실행에서 주고받은 글은 관리자도 볼 수 없어요.', expired: '보관 기한이 지나 주고받은 글을 지웠어요.', erased: '대화를 지웠거나 주고받은 글을 남기는 설정을 꺼서, 남겨 둔 글을 지웠어요.' }
+const BODY = { off: '당시에는 주고받은 글을 남기는 설정이 꺼져 있었어요.', excluded: '이 작업에서 주고받은 글은 설정을 켜도 남기지 않아요.', private: '다른 사람의 실행에서 주고받은 글은 관리자도 볼 수 없어요.', lost: '데이터베이스에 연결되지 않아 주고받은 글을 저장하지 못했어요.', expired: '보관 기한이 지나 주고받은 글을 지웠어요.', erased: '대화를 지웠거나 주고받은 글을 남기는 설정을 꺼서, 남겨 둔 글을 지웠어요.' }
 const FIELDS = { version: '지시문 버전', model: '모델', limit: '답 길이 한도', effort: '생각 깊이', temperature: '온도', status: '결과' }
 const ROLES = { system: '모델에 보낸 지시문', developer: '모델에 보낸 지시문', user: '모델에 보낸 내용', assistant: '모델', tool: '도구' }
 

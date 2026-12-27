@@ -1923,12 +1923,18 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
   const short = !!reply && !attachments
   const replyHint = short ? L('\n단, 아무 일도 시키지 않는 대화(인사, 고맙다는 말, 잡담, 상식으로 답하는 질문, 이 대화에 이미 보이는 사실을 묻는 말)는 DELEGATE 대신 reply 로 짧게 답해. 무엇을 해 달라는 말(요약 · 번역 · 정리 · 표로 · 다듬기 · 보내기 · 찾기 …)은 아무리 짧아도, 이 대화에 보이는 글을 두고 하는 말이어도 일이니 DELEGATE. 확실하지 않으면 DELEGATE.',
     '\nBut a message that is only conversation and asks for nothing to be done (a greeting, thanks, small talk, a question common knowledge answers, a question about a fact already shown in this conversation): answer it with reply instead of DELEGATE. A message that asks for something to be done (summarise, translate, tidy, put into a table, rewrite, send, look up …) is work however short it is, even about text shown in this conversation: DELEGATE. Anything you are unsure of: DELEGATE.') : ''
+  // the instructions, and the same with a mark where the company's and the person's own words go (the record of calls keeps that one: lib/modelTrace.js)
+  const written = (at, data) => (isEn() ? PERSONA_EN : PERSONA).replace('{now}', () => at) + data.join('') + planHint + waysHint
+    + L('\n특정 도구가 필요할 때만 도구를 호출하고, 그 외 질문·문서작성·분석·업무 처리는 도구 없이 "DELEGATE" 한 단어만 답해.', '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.') + replyHint
+  const own = { skills: skillHint, browser_skills: browserHint, processes: processHint, team: teamHint, apps: appHint, schedules: schedHint, pc: pcHint, tasks: taskHint }
+  const system = written(now, Object.values(own).map((v) => v || ''))
+  const template = written('{{now}}', Object.keys(own).filter((k) => own[k]).map((k) => `\n{{${k}}}`))
   const hintMs = Date.now() - t0
   const model = config.llm.fastModel
   routerStats.calls++
   const fallback = (why) => { routerStats.fallbacks++; console.warn(`[router] model=${model} ${why} after ${Date.now() - t0} ms (hints ${hintMs} ms) → delegate · ${routerCounts()}`); return null }
   const ask = (ms, tokens = ROUTER_TOKENS, retryOf) => call({
-      model, prompt: named('router/turn', isEn() ? PERSONA_EN : PERSONA), retryOf,
+      model, prompt: named('router/turn', template), retryOf,
       temperature: 0,
       // (a cap: a routing answer is a tool call or one word — send_mail's body is the longest argument; ROUTER_RETRY_TOKENS on the second ask)
       maxTokens: tokens, timeoutMs: ms, signal,
@@ -1936,9 +1942,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
       tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, inCase, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
       messages: [
-        { role: 'system', content: isEn()
-          ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + waysHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.' + replyHint
-          : PERSONA.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + waysHint + '\n특정 도구가 필요할 때만 도구를 호출하고, 그 외 질문·문서작성·분석·업무 처리는 도구 없이 "DELEGATE" 한 단어만 답해.' + replyHint },
+        { role: 'system', content: system },
         // (the plan and the person's ways as data, just before the message now — never in this system message: review PR #105 #8)
         ...(plan || waysData ? [...hist.slice(-8, -1), ...[plan, waysData].filter(Boolean).map((content) => ({ role: 'user', content })), ...hist.slice(-1)] : hist.slice(-8)),
       ],

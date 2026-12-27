@@ -244,6 +244,34 @@ test('MT-U-13 브라우저 판정을 다시 물으면 앞 호출을 가리킨다
   assert.deepEqual(trace.spans[1].links, [{ span_id: trace.spans[0].span_id, rel: 'retry_of' }])
 })
 
+test('MT-U-14 앞단 계획과 라우터: 틀은 실제로 보낸 지시이고, 사람 · 회사의 말은 없으며, 다시 부르면 앞 호출을 가리킨다', async () => {
+  const { frontPlan } = await import('../lib/turnPlan.js')
+  const plan = JSON.stringify({ understood: '정리', steps: [{ text: '읽기' }], tier: 'light', certainty: 'sure', talk: false })
+  const front = async (a) => {
+    let n = 0
+    answers(() => ({ content: n++ ? plan : '읽을 수 없는 답' }))
+    const { trace } = await MT.capture('앞단', () => frontPlan({ text: '가나정밀 견적 정리해 줘', front: 'front-m', fast: 'fast-m', ...a }))
+    const calls = trace.spans.filter((s) => s.kind === 'call')
+    assert.deepEqual(calls[1].links, [{ span_id: calls[0].span_id, rel: 'retry_of' }])
+    return Object.values(trace.prompts)[0]
+  }
+  const [chatRoom, project, ways] = [await front({}), await front({ project: true, note: '[계획] 가나정밀' }), await front({ project: true, ways: '윤가람의 방식' })]
+  assert.equal(new Set([chatRoom, project, ways].map((p) => p.version)).size, 3)
+  const { routeTurn } = await import('../lib/agent.js')
+  const route = async (a) => {
+    const seen = []
+    await routeTurn({ user: { id: '00000000-0000-4000-8000-000000000000' }, session: { access_token: '' }, hist: [{ role: 'user', content: '안녕' }], now: '2026-12-28 09:00', call: async (o) => { seen.push(o); return { content: 'DELEGATE' } }, ...a })
+    const { prompt, messages } = seen[0]
+    return { t: prompt.template, sent: messages[0].content }
+  }
+  const [r, p, short, t] = [await route({}), await route({ plan: '가나정밀 계획', inProject: true }), await route({ reply: true }), await route({ tasks: ['가나정밀 견적'] })]
+  assert.equal(new Set([r.t, p.t, short.t, t.t]).size, 4)
+  // (the same words as were sent, but for the marks)
+  assert.equal(r.t.split(/\n?\{\{\w+\}\}/).every((part) => r.sent.includes(part)), true)
+  assert.match(t.t, /\{\{tasks\}\}/); assert.match(t.sent, /가나정밀 견적/)
+  for (const x of [chatRoom.template, project.template, ways.template, r.t, p.t, t.t]) assert.doesNotMatch(x, /가나정밀|윤가람|2026-12-28/)
+})
+
 test('MT-U-07 켜지 않은 프로세스는 남기지 않는다', async () => {
   answers(() => ({}))
   MT._test.reset()

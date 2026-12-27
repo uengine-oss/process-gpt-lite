@@ -177,8 +177,9 @@ function askFront({ text, files = [], hist = [], tasks = [], project = false, no
       for (const ac of runs) ac.abort()
       resolve(v)
     }
-    // (the prompt as it is with nothing filled in, for the record of calls; asked again after an error: which call this one follows)
-    const prompt = named('turn/plan', frontMessages({ text: '' })[0].content)
+    // (the instructions hold fixed words only, chosen by where the message was said — what the person said is the other message; asked again
+    // after an error: which call this one follows)
+    const prompt = named('turn/plan', messages[0].content)
     const launch = (model, retryOf) => {
       const ac = new AbortController()
       runs.push(ac)

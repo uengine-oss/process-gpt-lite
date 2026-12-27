@@ -69,7 +69,7 @@
 | `pgpt.http.attempts` | 호출 하나를 이루려고 보낸 요청 수. 1 이면 적지 않음 |
 | `pgpt.input.chars` · `pgpt.output.chars` | 넣은 글 · 받은 글의 글자 수 |
 | `pgpt.input.media` | 그림 · 소리 · 파일. `[{ "type", "bytes" }]`, 내용은 없음 |
-| `pgpt.body` | 본문이 있거나 없는 까닭: `kept` · `off` · `excluded` 남기지 않는 기능 · `private` 볼 수 없는 사람 · `expired` · `erased` |
+| `pgpt.body` | 본문이 있거나 없는 까닭: `kept` · `off` · `excluded` 남기지 않는 기능 · `private` 볼 수 없는 사람 · `lost` DB 가 답하지 않아 저장하지 못함 · `expired` · `erased` |
 
 ### `body`
 

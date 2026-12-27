@@ -280,7 +280,7 @@ async function write(batch) {
     if (!set.enabled) continue
     const day = `${s.tenant}|${dayOf(s.at)}`
     if (perDay && (full.get(day) || 0) >= (s.status === 'ok' ? perDay : perDay * 2)) { dropped.set(day, (dropped.get(day) || 0) + 1); continue }
-    if (s.kept?.why === 'off' && !s.lost) s.kept = bodyFor(s, set.people.get(s.user))
+    if (s.kept?.why === 'off') { s.kept = bodyFor(s.lost ? { ...s, body: { sent: [] } } : s, set.people.get(s.user)); if (s.lost && s.kept.until) s.kept = { why: 'lost' } }
     rows.push(s)
   }
   for (const [key, n] of dropped) {
@@ -329,10 +329,11 @@ async function writeWords(rows) {
     for (const k of prompts.keys()) seenPrompts.set(k, today)
   }
   const bodies = rows.filter((s) => s.kept?.until && s.body).map((s) => ({ t: s.tenant, r: s.run, s: s.id, u: s.user, h: String(s.thread), at: new Date(s.at).toISOString(), e: new Date(s.kept.until).toISOString(), b: JSON.stringify(bodyDoc(s.body)) }))
-  // (only where the person still has it on and the room is still there: neither may have changed since the call)
+  // (only where the person still has it on, the room is still there and nothing was deleted in it since the call began)
   if (bodies.length) await qQuick(`insert into pro_model_bodies (tenant_id, run_id, span_id, user_id, thread_id, at, expires_at, body)
     select x.t, x.r, x.s, x.u, x.h, x.at, x.e, x.b from jsonb_to_recordset($1::jsonb) as x(t text, r text, s text, u text, h text, at timestamptz, e timestamptz, b text)
-    join pro_model_trace_people p on p.tenant_id = x.t and p.user_id = x.u where exists (select 1 from pro_threads h where h.id::text = x.h) on conflict do nothing`, [JSON.stringify(bodies)])
+    join pro_model_trace_people p on p.tenant_id = x.t and p.user_id = x.u where exists (select 1 from pro_threads h where h.id::text = x.h)
+      and not exists (select 1 from pro_model_trace_sweeps w where w.kind = 'room:' || x.h and w.at >= x.at) on conflict do nothing`, [JSON.stringify(bodies)])
 }
 
 // this process keeps its calls from now on (server/index.js · workers/pdfPages.js)
@@ -463,6 +464,7 @@ export async function sweep() {
   try {
     let gone = null
     if (await mine('bodies', 55)) gone = await cut('pro_model_bodies', 'tenant_id, run_id, span_id', 'expires_at < now()', [])
+    if (gone !== null) await q(`delete from pro_model_trace_sweeps where kind like 'room:%' and at < now() - interval '1 day'`)
     if (await mine('values', 23 * 60)) for (const [t, [col, key]] of Object.entries(OLD)) gone = (gone || 0) + await cut(t, key, `${col} < now() - make_interval(days => $1)`, [LIMITS().days])
     return gone
   } catch (e) {

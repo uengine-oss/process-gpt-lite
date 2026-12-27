@@ -8,7 +8,7 @@
 --   pro_model_trace_settings  회사마다 한 행: 값 기록 켜기(행이 없으면 켬)
 --   pro_model_trace_people    본문을 남기기로 한 관리자와 보관할 날 수
 --   pro_model_trace_days      회사 · 날마다 남긴 호출 수와, 상한을 넘어 남기지 않은 수
---   pro_model_trace_sweeps    오래된 것을 마지막으로 지운 때(여러 서버 가운데 하나만 지운다)
+--   pro_model_trace_sweeps    오래된 것을 마지막으로 지운 때(여러 서버 가운데 하나만 지운다) · 방에서 말을 지운 때(room:<방>, 하루 뒤 지운다)
 -- 서버(BFF · 작업 파드)만 읽고 쓴다. RLS 는 켜고 정책은 두지 않는다. 여러 번 돌려도 된다.
 
 create table if not exists pro_model_runs (
@@ -104,11 +104,16 @@ create table if not exists pro_model_trace_sweeps (
 
 -- 사람의 메시지를 지우거나 다른 방(휴지통)으로 옮기면 그 방에서 가져온 본문을 비운다. 방이나 대화를 지워 함께 없어져도 같다. 어느 방의 일인지 모르는
 -- 호출은 본문을 처음부터 남기지 않는다(지울 때 찾을 수 없다). 이 일이 실패해도 메시지는 지워진다(본문은 보관 기간이 끝나면 없어진다).
+-- 지운 때도 적어 둔다: 그때 아직 끝나지 않았거나 적지 않은 호출의 본문이 뒤늦게 들어오지 않게. 본문을 켠 사람이 없으면 적지 않는다.
 create or replace function pro_model_bodies_forget() returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   begin
     update pro_model_bodies b set body = null
       where b.body is not null and b.thread_id in (select distinct g.thread_id::text from gone g where g.role = 'user');
+    if exists (select 1 from pro_model_trace_people) then
+      insert into pro_model_trace_sweeps (kind, at) select distinct 'room:' || g.thread_id, clock_timestamp() from gone g where g.role = 'user' and g.thread_id is not null order by 1
+        on conflict (kind) do update set at = excluded.at;
+    end if;
   exception when others then
     raise warning 'pro_model_bodies_forget: %', sqlerrm;
   end;
@@ -121,6 +126,9 @@ create or replace function pro_model_bodies_left() returns trigger language plpg
 begin
   begin
     update pro_model_bodies set body = null where body is not null and thread_id = old.thread_id::text;
+    if exists (select 1 from pro_model_trace_people) then
+      insert into pro_model_trace_sweeps (kind, at) values ('room:' || old.thread_id, clock_timestamp()) on conflict (kind) do update set at = excluded.at;
+    end if;
   exception when others then
     raise warning 'pro_model_bodies_left: %', sqlerrm;
   end;

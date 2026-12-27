@@ -146,6 +146,11 @@ test('MT-I-04 지운 메시지 · 옮긴 방 · 지난 기간 · 관리자가 �
   await work(boss, t2, () => say('말', own)); await MT.flush()
   await q('update pro_messages set thread_id=$2 where id=$1', [m2, trash])
   assert.equal(await kept(t2), 0)
+  // (deleted while the call was still waiting to be written: the words never arrive)
+  const t5 = await room(boss), m5 = await line(t5, '말')
+  await work(boss, t5, () => say('말', own))
+  await q('delete from pro_messages where id=$1', [m5]); await MT.flush()
+  assert.equal(await kept(t5), 0)
   const t3 = await room(boss)
   await work(boss, t3, () => say('말', own))
   let doc = await lastRun()
@@ -181,11 +186,13 @@ test('MT-I-05 회사가 끄면 남지 않고, 하루 상한 뒤에는 실패만 
 })
 
 test('MT-I-06 적기가 실패해도 일은 되고 값은 나중에 들어간다', T, async () => {
+  await MT.saveSettings(boss, { body: { on: true, days: 7 } })
+  const t = await room(boss)
   const was = quickPool.query
   MT._test.reset(); MT.start()
   quickPool.query = async () => { throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }) }
   try {
-    await work(boss, null, async () => assert.equal((await say('밀린 말', own)).content, '답'))
+    await work(boss, t, async () => assert.equal((await say('밀린 말', own)).content, '답'))
     assert.equal(await MT.flush(), 0)
     assert.equal(MT._test.pending().length, 1)
     assert.equal(MT._test.pending()[0].body, null)
@@ -193,7 +200,8 @@ test('MT-I-06 적기가 실패해도 일은 되고 값은 나중에 들어간다
   const kept = MT._test.pending()[0]
   MT._test.retry()
   assert.equal(await MT.flush(), 1)
-  assert.equal((await q('select count(*)::int as n from pro_model_spans where span_id=$1', [kept.id]))[0].n, 1)
+  assert.deepEqual(await q(`select attrs->>'pgpt.body' as body from pro_model_spans where span_id=$1`, [kept.id]), [{ body: 'lost' }])
+  await MT.saveSettings(boss, { body: { on: false } })
   MT._test.reset(); MT.start()
 })
 
