@@ -36,14 +36,14 @@ defineExpose({ load })
 <template>
   <div data-testid="data-stats"><p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p>
     <p v-if="process" class="say fl" data-testid="data-stats-only"><span v-if="title">「<span data-no-i18n>{{ title }}</span>」의 통계만 보여요.</span><span v-else>이 프로세스의 통계만 보여요.</span> <button class="lk" data-testid="data-stats-all" @click="emit('all')">모두 보기</button></p>
-    <div v-if="list && !shown.length" class="empty"><b>{{ process ? '이 프로세스로 저장한 통계가 없어요' : '저장한 통계가 없어요' }}</b>「고객별 인시던트 수」처럼 말로 물어보고 저장하면 여기에 모여요.<br /><button class="b press" style="margin-top:12px" @click="emit('ask')">물어보기</button></div>
+    <div v-if="list && !shown.length" class="empty"><b>{{ process ? '이 프로세스에 관해 저장한 통계가 없어요' : '저장한 통계가 없어요' }}</b>「고객별 인시던트 수」처럼 말로 물어보고 저장하면 여기에 모여요.<br /><button class="b press" style="margin-top:12px" @click="emit('ask')">물어보기</button></div>
     <div class="g"><article v-for="s in shown" :key="s.id" class="card" :data-testid="s.gone ? 'data-saved-gone' : 'data-saved'" :data-name="s.name">
-      <div v-if="s.gone" class="gn" role="status"><b data-no-i18n>{{ s.name }}</b><span>치웠어요. 30일 뒤에 지워져요.</span><button class="b sm press" data-testid="data-saved-back" @click="back(s)">되살리기</button></div>
+      <div v-if="s.gone" class="gn" role="status"><b data-no-i18n>{{ s.name }}</b><span>회사 사람 모두의 목록에서 치웠어요. 30일 뒤에 완전히 지워져요.</span><button class="b sm press" data-testid="data-saved-back" @click="back(s)">되살리기</button></div>
       <template v-else><DataAnswer v-if="runs[s.id]" :s="runs[s.id]" :name="s.name" /><template v-else><b data-no-i18n>{{ s.name }}</b><p class="note" data-no-i18n>{{ s.problem || '…' }}</p></template><button v-if="s.mine" class="lk pt" :aria-label="`「${s.name}」 치우기`" data-testid="data-saved-put" @click="put(s)">치우기</button></template>
       <p v-if="s.err" class="note bad" role="alert" data-no-i18n>{{ s.err }}</p></article></div>
     <section v-if="away.length" class="aw"><button class="lk" :aria-expanded="more" data-testid="data-away" @click="more = !more">{{ `치운 통계 (${away.length})` }}</button>
-      <div v-if="more" class="card"><p class="note">치운 지 30일이 지나면 지워져요. 그 전에는 되살릴 수 있어요.</p>
-        <ul><li v-for="s in away" :key="s.id" data-testid="data-away-row"><span class="n" data-no-i18n>{{ s.name }}</span><small>{{ `${left(s)}일 뒤에 지워져요` }}</small><button v-if="s.mine !== false" class="b sm press" :aria-label="`「${s.name}」 되살리기`" data-testid="data-away-back" @click="back(s)">되살리기</button><p v-if="s.err" class="note bad" role="alert" data-no-i18n>{{ s.err }}</p></li></ul></div></section></div>
+      <div v-if="more" class="card"><p class="note">치운 통계는 30일 동안 되살릴 수 있어요. 그 뒤에는 완전히 지워져 되살릴 수 없어요.</p>
+        <ul><li v-for="s in away" :key="s.id" data-testid="data-away-row"><span class="n" data-no-i18n>{{ s.name }}</span><small>{{ `${left(s)}일 뒤 완전히 삭제` }}</small><button v-if="s.mine !== false" class="b sm press" :aria-label="`「${s.name}」 되살리기`" data-testid="data-away-back" @click="back(s)">되살리기</button><p v-if="s.err" class="note bad" role="alert" data-no-i18n>{{ s.err }}</p></li></ul></div></section></div>
 </template>
 
 <style scoped>

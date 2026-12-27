@@ -243,7 +243,7 @@ export async function namesToMatch(user, { table, column, into }) {
   const a = await R.open(user, null, table), b = await R.open(user, null, into, { w: a.w, cat: a.cat })
   if (!a.may.manage || !b.may.manage) throw err(403, L('테이블을 합치는 것은 두 테이블을 모두 관리하는 사람만 할 수 있어요.', 'Only someone who manages both tables can merge them.'), 'forbidden')
   const c = columnOf(a.t, column), title = titleOf(b.t)
-  if (!c || !isText(c.kind) || !title || a.t.id === b.t.id) throw err(422, L('글로 적은 이름이 든 칸을 골라 주세요.', 'Choose a column of names written as text.'), 'column')
+  if (!c || !isText(c.kind) || !title || a.t.id === b.t.id) throw err(422, L('글로 적은 이름이 든 열을 골라 주세요.', 'Choose a column of names written as text.'), 'column')
   return DB.tx(a.conn, { readOnly: true }, async (x) => {
     const names = (await x.query(`select btrim(${quoted(c.name)}) as text, count(*)::int as n from ${at(a.cat, a.t)} where nullif(btrim(${quoted(c.name)}), '') is not null group by 1 order by 2 desc, 1 limit 1001`)).rows
     const rows = (await x.query(`select id::text as id, ${quoted(title.name)}::text as name from ${at(a.cat, b.t)} where ${quoted(title.name)} is not null order by 2 limit 5000`)).rows

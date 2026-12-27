@@ -66,7 +66,9 @@ t('DG-02 30일이 지난 것은 보이지도 되살아나지도 않고, 차례�
 })
 t('DG-02 되살리는 사이 칸이 없어졌으면 돌아오고 그렇게 말한다', async () => {
   const id = await old('사라진 칸', { ...COUNT, group: [{ column: 'i-none' }] }, { kind: null, at: ago(1) }), r = await SV.bring(P.boss, id)
-  assert.match(r.problem, /칸이 바뀌거나 없어졌어요/); assert.match((await SV.list(P.boss)).list.find((x) => x.id === id).problem, /없어졌어요/); assert.ok(!(await SV.list(P.other)).list.some((x) => x.id === id))
+  assert.match(r.problem, /열이 바뀌거나 없어져 다시 계산할 수 없어요/); assert.match((await SV.list(P.boss)).list.find((x) => x.id === id).problem, /없어져 다시 계산할 수 없어요/); assert.ok(!(await SV.list(P.other)).list.some((x) => x.id === id))
+  // 다시 셀 때도 같은 말이다. 계획의 어디가 맞지 않는지는 모델에게 하는 말이라 화면에 내지 않는다
+  await assert.rejects(S.stats.again(P.boss, { plan: { ...COUNT, group: [{ column: 'i-none' }] }, saved: id }), (e) => e.status === 422 && /열이 바뀌거나 없어져 다시 계산할 수 없어요/.test(e.message) && !/칸|i-none/.test(e.message))
 })
 t('DG-02 저절로 만든 뻔한 통계만 한 번 치우고, 되살린 것은 다시 치우지 않는다', async () => {
   const x = { count: await old('모두 몇 건', COUNT), name: await old('이름별 수', BY_NAME), level: await old('심각도별', BY_LEVEL), some: await old('높은 것만', { ...COUNT, where: [{ column: 'i-level', op: 'is', value: 'high' }] }), hand: await old('사람이 저장한 모두 몇 건', COUNT, { kind: null }), broken: await old('알 수 없는 것', { table: 't-none' }) }
@@ -118,7 +120,7 @@ test('연결이 없는 정의(건)도 저장되고 목록과 그 사람의 보�
   const x = (await SV.list(P.boss)).list.find((s) => s.id === id); assert.ok(!x.problem, x.problem); assert.equal(x.connection, null); assert.equal(x.table, '@cases'); assert.ok(x.explain)
   await SV.putAway(P.boss, id); assert.ok((await SV.list(P.boss)).away.some((s) => s.id === id)); await SV.bring(P.boss, id)
   await q(`insert into pro_sor_queries (tenant_id, connection_id, name, plan, created_by) values ($1,null,'볼 수 없는 정의',$2,$3)`, [T, JSON.stringify({ table: '@cases', where: [{ column: '@def/none/x/y', op: 'filled' }] }), P.boss.id])
-  assert.match((await SV.list(P.boss)).list.find((s) => s.name === '볼 수 없는 정의').problem, /없어졌어요/); assert.ok(!names((await SV.list(P.other)).list).includes('볼 수 없는 정의'))
+  assert.match((await SV.list(P.boss)).list.find((s) => s.name === '볼 수 없는 정의').problem, /없어져 다시 계산할 수 없어요/); assert.ok(!names((await SV.list(P.other)).list).includes('볼 수 없는 정의'))
 })
 t('2.5초를 넘긴 때를 최근 열 번까지 적는다', async () => {
   const { id } = await SV.save(P.boss, { name: '느린 것', plan: BY_LEVEL })

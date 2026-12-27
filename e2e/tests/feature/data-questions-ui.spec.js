@@ -1,7 +1,7 @@
 // 데이터 화면에서 묻기 · 답 · 저장한 통계 치우기 (change openspec/changes/data-grows-from-questions, 묶음 1 — DG-01 · DG-02 · DG-03 · DG-08 · DG-18 의 화면)
-//   F-DGU-01 (PC) 묻고 답을 읽는다: 찾는 중 → 첫 줄 · 수 · 어디서 · 무엇을 · 사람이 뺀 것 → 통계로 저장, 이어 묻기
+//   F-DGU-01 (PC) 묻고 답을 읽는다: 찾는 중 → 첫 줄 · 수 · 어디서 · 무엇을 · 사람이 뺀 것 → 통계에 저장, 이어 묻기
 //   F-DGU-02 (PC) 자리가 없을 때: 기다림 · 그만두기 · 다시 물으면 앞의 것을 그만둔다 · 붐빔 → 다시 세기(모델 없이) · 떠나면 그만둔다
-//   F-DGU-03 (PC) 목록 · 되묻는 말 · 물어볼 만한 것 · 내가 물은 것(다시 묻기 · 하나 · 모두 지우기)
+//   F-DGU-03 (PC) 목록 · 되묻는 말 · 물어볼 만한 것 · 내가 물은 것(다시 물어보기 · 하나 · 모두 지우기)
 //   F-DGU-04 (PC) 저장한 통계: 카드마다 기다림과 다시 세기 · 치우기와 되살리기 · 프로세스의 통계만 · 설정이 저절로 뜨지 않음
 //   F-DGU-05 (PC) 말로 하기의 수도 같은 답 카드
 //   F-DGU-06 (휴대폰 390 · 접이식 720 · 어둡게 · 영어) 넘치지 않고, 누를 곳이 40px 이상이고, 영어에 한국어가 남지 않는다
@@ -25,9 +25,9 @@ const FOLD = { viewport: { width: 720, height: 812 }, isMobile: true, hasTouch: 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 
 // ---------- the stand-in for the way of asking ----------
-const one = (title, value, more = {}) => ({ title, explain: `${title} · 버린 건은 빼고 셌어요`, plan: { table: '@cases', name: title }, connection: null, chart: 'number', measures: [{ op: 'count', label: title, unit: '건', kind: 'number', counted: value, of: value, total: String(value) }], groups: [], rows: [{ keys: [], labels: [], values: [String(value)], counted: [value], n: value }], n: value, notes: [], limited: false, first: null, whole: true, source: 'state', from: '프로세스의 지금 상태에서 셌어요', how: null, cases: null, out: null, list: null, ...more })
+const one = (title, value, more = {}) => ({ title, explain: `${title} · 버린 건은 빼고 셌어요`, plan: { table: '@cases', name: title }, connection: null, chart: 'number', measures: [{ op: 'count', label: title, unit: '건', kind: 'number', counted: value, of: value, total: String(value) }], groups: [], rows: [{ keys: [], labels: [], values: [String(value)], counted: [value], n: value }], n: value, notes: [], limited: false, first: null, whole: true, source: 'state', from: '지금 확인한 건의 정보로 셌어요', how: null, cases: null, out: null, list: null, ...more })
 const bars = (title, pairs, more = {}) => one(title, 0, { chart: 'bar', plan: { table: '@steps', name: title }, groups: [{ label: '단계', table: '단계', column: 'step', ref: null, by: null, currency: false }], measures: [{ op: 'count', label: title, unit: '건', kind: 'number', counted: 9, of: 9, total: String(pairs.reduce((a, x) => a + x[1], 0)) }], rows: pairs.map(([k, v]) => ({ keys: [k], labels: [k], values: [String(v)], counted: [v], n: v })), ...more })
-const SUM = one('요청 금액의 합', 0, { plan: { table: '@steps', name: '요청 금액의 합' }, measures: [{ op: 'sum', label: '요청 금액의 합', unit: '원', kind: 'money', counted: 8, of: 10, total: '8400000' }], rows: [{ keys: [], labels: [], values: ['8400000'], counted: [8], n: 8 }], first: '10건 가운데 8건으로 셌어요', whole: false, source: 'step', from: '단계에 적힌 값에서 셌어요', how: '단가에 수량을 곱했어요', notes: ['내가 함께한 건만 셌어요.'], out: { n: 2, cases: [{ id: 'a', name: '모니터 요청(가상)', url: '/boards?case=a' }, { id: 'b', name: '의자 요청(가상)', url: '/boards?case=b' }] } })
+const SUM = one('요청 금액의 합', 0, { plan: { table: '@steps', name: '요청 금액의 합' }, measures: [{ op: 'sum', label: '요청 금액의 합', unit: '원', kind: 'money', counted: 8, of: 10, total: '8400000' }], rows: [{ keys: [], labels: [], values: ['8400000'], counted: [8], n: 8 }], first: '10건 가운데 8건만으로 셌어요', whole: false, source: 'step', from: '단계에 적힌 값으로 셌어요', how: '단가에 수량을 곱했어요', notes: ['내가 함께한 건만 셌어요. 다른 사람이 물으면 숫자가 다를 수 있어요.'], out: { n: 2, cases: [{ id: 'a', name: '모니터 요청(가상)', url: '/boards?case=a' }, { id: 'b', name: '의자 요청(가상)', url: '/boards?case=b' }] } })
 const STEPS = bars('단계별 건 수', [['접수', 5], ['검토', 3], ['승인', 1]], { cases: 7 })
 const LIST = one('아직 승인되지 않은 요청', 0, { measures: [], rows: [], list: { columns: [{ label: '건', kind: 'text' }, { label: '지금 단계', kind: 'text' }, { label: '요청 금액', kind: 'money', unit: '원' }], rows: [{ url: '/boards?case=c1', cells: ['회의실 화면 교체 요청(가상)', '검토', '1250000'] }, { url: '/boards?case=c2', cells: ['복합기 임대 연장(가상)', '접수', null] }], total: 64 } })
 const M = { calls: [], open: 0, most: 0, gone: 0, hold: null, stats: [], away: [], mine: [], fail: null }
@@ -62,7 +62,7 @@ const fake = http.createServer((req, res) => {
     if (asked) { say({ phase: 'plan' }); await sleep(250) }
     const how = M.hold?.(call)
     if (how) { say({ phase: 'wait' }); const r = await how; if (r === 'busy') return finish({ answer: { kind: 'busy', said: body.text || null, id: 'q7', plan, connection: null } }) }
-    if (M.fail?.(call)) return finish({ error: '지금은 회사 자료에 닿지 않아 답하지 못해요.', code: 'reach' })
+    if (M.fail?.(call)) return finish({ error: '지금은 회사 자료에 연결되지 않아 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.', code: 'reach' })
     say({ phase: 'count' }); await sleep(150)
     const r = asked ? ASKS[body.text] : [SUM, STEPS, LIST, ...M.stats.map((s) => ({ ...s.r, title: s.r.title, was: s.plan.name }))].find((x) => (x.was || x.title) === plan?.name)
     finish({ answer: r ? { kind: 'answer', said: body.text || null, id: 'q7', result: r } : { kind: 'say', said: body.text, id: 'q8', say: '어느 기간의 요청을 셀까요? 이번 달이나 지난달처럼 적어 주세요.' } })
@@ -105,18 +105,18 @@ const card = (p, name) => p.locator(`[data-testid="data-saved"][data-name="${nam
 
 test('F-DGU-01 묻고 답을 읽고 저장한다', async ({ browser }) => {
   const p = await open(browser, WIDE, '/data')
-  for (const t of ['map', 'stats', 'issues', 'changes']) { await p.getByTestId(`data-tab-${t}`).click(); await expect(p.getByRole('textbox', { name: '무엇이 궁금하세요?' })).toBeVisible() }
+  for (const t of ['map', 'stats', 'issues', 'changes']) { await p.getByTestId(`data-tab-${t}`).click(); await expect(p.getByRole('textbox', { name: '회사 일과 자료에 대해 물어보세요' })).toBeVisible() }
   await expect(p.getByTestId('data-hint')).toHaveCount(4); await expect(p.getByTestId('data-question-go')).toBeDisabled()
   await p.getByTestId('data-tab-map').click(); await shot(p, '01-map-1280')
   await ask(p, '요청 금액을 모두 더하면 얼마야?')
   await expect(p.getByTestId('data-answer-phase')).toHaveText('찾는 중…'); await expect(answer(p)).not.toContainText(/\d/)
   await expect(answer(p).getByTestId('data-stat-number')).toHaveText('8,400,000 원'); await expect(p.getByTestId('data-said')).toHaveText('요청 금액을 모두 더하면 얼마야?')
   // the first line comes before the number
-  expect((await answer(p).innerText()).trim().startsWith('10건 가운데 8건으로 셌어요')).toBe(true)
-  for (const t of ['단계에 적힌 값에서 셌어요', '버린 건은 빼고 셌어요', '단가에 수량을 곱했어요', '내가 함께한 건만 셌어요.']) await expect(answer(p)).toContainText(t)
+  expect((await answer(p).innerText()).trim().startsWith('10건 가운데 8건만으로 셌어요')).toBe(true)
+  for (const t of ['단계에 적힌 값으로 셌어요', '버린 건은 빼고 셌어요', '단가에 수량을 곱했어요', '내가 함께한 건만 셌어요. 다른 사람이 물으면 숫자가 다를 수 있어요.']) await expect(answer(p)).toContainText(t)
   await expect(p.getByTestId('data-stat-out-case')).toHaveCount(0); await answer(p).getByRole('button', { name: '사람이 뺀 것 2건' }).click(); await expect(p.getByTestId('data-stat-out-case')).toHaveCount(2); await expect(p.getByTestId('data-stat-out-case').first()).toHaveAttribute('href', '/boards?case=a'); await shot(p, '02-answer-1280')
   // the next one leans on it: what was said and its plan go along
-  await ask(p, '단계별로 몇 건이야?'); await expect(answer(p).getByTestId('data-stat-row')).toHaveCount(3); await expect(answer(p)).toContainText('건으로는 모두 7건이에요.'); await expect(answer(p)).not.toContainText('8,400,000')
+  await ask(p, '단계별로 몇 건이야?'); await expect(answer(p).getByTestId('data-stat-row')).toHaveCount(3); await expect(answer(p)).toContainText('여러 단계에 있는 건을 한 번씩만 세면 모두 7건이에요.'); await expect(answer(p)).not.toContainText('8,400,000')
   expect(asked('ask')[1].body).toMatchObject({ text: '단계별로 몇 건이야?', about: SUM.plan }); expect(asked('ask')[1].body.history).toHaveLength(2)
   await p.getByTestId('data-stat-name').fill('단계별 요청 수'); await p.getByTestId('data-stat-keep').click(); await expect(p.getByTestId('data-stat-kept')).toBeVisible()
   expect(asked('stats').find((c) => c.how === 'POST').body).toEqual({ name: '단계별 요청 수', plan: STEPS.plan, connection: null })
@@ -135,18 +135,18 @@ test('F-DGU-02 자리가 없을 때', async ({ browser }) => {
   await ask(p, '단계별로 몇 건이야?'); await expect.poll(() => was.gone).toBe(true); await expect(answer(p).getByTestId('data-stat-row')).toHaveCount(3)
   // no room for ten seconds: no number, and counting again goes by the plan
   M.hold = (c) => (c.p === 'ask' ? Promise.resolve('busy') : null)
-  await ask(p, '요청 금액을 모두 더하면 얼마야?'); await expect(answer(p)).toContainText('지금은 함께 묻는 것이 많아 아직 세지 못했어요'); await expect(answer(p)).not.toContainText(/\d/); await shot(p, '04-busy-1280')
+  await ask(p, '요청 금액을 모두 더하면 얼마야?'); await expect(answer(p)).toContainText('묻는 사람이 많아 아직 세지 못했어요. 옆의 단추로 다시 세어 보세요'); await expect(answer(p)).not.toContainText(/\d/); await shot(p, '04-busy-1280')
   const n = asked('ask').length; await answer(p).getByRole('button', { name: '다시 세기' }).click(); await expect(answer(p).getByTestId('data-stat-number')).toHaveText('8,400,000 원')
   expect(asked('ask')).toHaveLength(n); expect(asked('stats/run').at(-1)).toMatchObject({ accept: 'application/x-ndjson', body: { plan: SUM.plan, connection: null, question: 'q7' } })
   // it can't be reached: said so, no number
-  M.hold = null; M.fail = () => true; await ask(p, '단계별로 몇 건이야?'); await expect(p.getByTestId('data-answer-error')).toHaveText('지금은 회사 자료에 닿지 않아 답하지 못해요.'); await expect(answer(p)).not.toContainText(/\d/); M.fail = null
+  M.hold = null; M.fail = () => true; await ask(p, '단계별로 몇 건이야?'); await expect(p.getByTestId('data-answer-error')).toHaveText('지금은 회사 자료에 연결되지 않아 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.'); await expect(answer(p)).not.toContainText(/\d/); M.fail = null
   // leaving the screen gives it up
   M.hold = () => new Promise(() => {}); await ask(p, '단계별로 몇 건이야?'); await expect(p.getByTestId('data-answer-phase')).toHaveText('차례를 기다리고 있어요'); await p.getByRole('link', { name: '프로세스 보드로' }).click(); await expect.poll(() => asked('ask').at(-1).gone).toBe(true)
   expect(p.errors).toEqual([]); await p.context().close()
 })
 test('F-DGU-03 목록 · 되묻기 · 내가 물은 것', async ({ browser }) => {
   const p = await open(browser, WIDE, '/data')
-  await p.getByTestId('data-hint').filter({ hasText: '아직 승인되지 않은' }).click(); await expect(p.getByTestId('data-stat-item')).toHaveCount(2); await expect(p.getByTestId('data-stat-item').first()).toContainText('1,250,000 원'); await expect(p.getByTestId('data-stat-item').nth(1)).toContainText('—'); await expect(answer(p)).toContainText('모두 64건 가운데 2건을 보여 드려요.'); await shot(p, '05-list-1280')
+  await p.getByTestId('data-hint').filter({ hasText: '아직 승인되지 않은' }).click(); await expect(p.getByTestId('data-stat-item')).toHaveCount(2); await expect(p.getByTestId('data-stat-item').first()).toContainText('1,250,000 원'); await expect(p.getByTestId('data-stat-item').nth(1)).toContainText('—'); await expect(answer(p)).toContainText('모두 64건 가운데 앞의 2건만 보여 드려요.'); await shot(p, '05-list-1280')
   await p.getByTestId('data-stat-item').first().locator('td').nth(1).click(); await expect(p).toHaveURL(/\/boards\?case=c1/); await expect(p.getByTestId('data-question')).toHaveCount(0); await p.goBack()
   await ask(p, '요청이 몇 건이야?'); await expect(p.getByTestId('data-answer-say')).toContainText('어느 기간의 요청을 셀까요?'); await expect(p.getByTestId('data-stat-keep')).toHaveCount(0)
   await expect(p.getByTestId('data-mine-row')).toHaveCount(0); await p.getByTestId('data-mine').click(); await expect(p.getByTestId('data-mine')).toHaveAttribute('aria-expanded', 'true'); await expect(p.getByTestId('data-mine-row')).toHaveCount(2); await shot(p, '06-mine-1280')
@@ -162,16 +162,16 @@ test('F-DGU-04 저장한 통계', async ({ browser }) => {
   // one is given up while it waits in line; the rest are filled as turns come
   await card(p, '지난주에 시작한 건').getByTestId('data-answer-stop').click(); await expect(card(p, '지난주에 시작한 건')).toContainText('그만뒀어요.')
   M.hold = (c) => (c.body.plan.name === '승인까지 걸린 날' && asked('stats/run').filter((x) => x.body.plan.name === c.body.plan.name).length === 1 ? Promise.resolve('busy') : null); free()
-  await expect(card(p, '요청 금액의 합')).toContainText('8,400,000 원'); await expect(card(p, '요청 금액의 합').getByTestId('data-stat-first')).toHaveText('10건 가운데 8건으로 셌어요'); expect(M.most).toBeLessThanOrEqual(3)
+  await expect(card(p, '요청 금액의 합')).toContainText('8,400,000 원'); await expect(card(p, '요청 금액의 합').getByTestId('data-stat-first')).toHaveText('10건 가운데 8건만으로 셌어요'); expect(M.most).toBeLessThanOrEqual(3)
   await expect(card(p, '승인까지 걸린 날')).toContainText('아직 세지 못했어요'); await expect(card(p, '승인까지 걸린 날')).not.toContainText(/\d/); await shot(p, '08-stats-1280')
   await card(p, '승인까지 걸린 날').getByTestId('data-answer-again').click(); await expect(card(p, '승인까지 걸린 날').getByTestId('data-stat-number')).toHaveText('3 건')
   await card(p, '지난주에 시작한 건').getByTestId('data-answer-again').click(); await expect(card(p, '지난주에 시작한 건').getByTestId('data-stat-number')).toHaveText('5 건')
   // put away, and back: from its own place, and later from 「치운 통계」
   await expect(card(p, '진행 중인 건').getByTestId('data-saved-put')).toHaveCount(0); await expect(p.getByTestId('data-away')).toHaveText('치운 통계 (1)')
-  await card(p, '단계별 건 수').getByTestId('data-saved-put').click(); const gone = p.getByTestId('data-saved-gone'); await expect(gone).toContainText('치웠어요. 30일 뒤에 지워져요.'); await expect(p.getByTestId('data-away')).toHaveText('치운 통계 (2)'); await shot(p, '09-put-away-1280')
+  await card(p, '단계별 건 수').getByTestId('data-saved-put').click(); const gone = p.getByTestId('data-saved-gone'); await expect(gone).toContainText('회사 사람 모두의 목록에서 치웠어요. 30일 뒤에 완전히 지워져요.'); await expect(p.getByTestId('data-away')).toHaveText('치운 통계 (2)'); await shot(p, '09-put-away-1280')
   const runs = asked('stats/run').length; await gone.getByTestId('data-saved-back').click(); await expect(card(p, '단계별 건 수').getByTestId('data-stat-row')).toHaveCount(3); expect(asked('stats/run')).toHaveLength(runs + 1)
   await card(p, '단계별 건 수').getByTestId('data-saved-put').click(); await expect(gone).toHaveCount(1); await p.getByTestId('data-tab-map').click(); await p.getByTestId('data-tab-stats').click(); await expect(p.getByTestId('data-saved')).toHaveCount(5)
-  await p.getByTestId('data-away').click(); await expect(p.getByTestId('data-away-row').filter({ hasText: '거래처별' })).toContainText('20일 뒤에 지워져요'); await shot(p, '10-away-1280'); await p.getByRole('button', { name: '「단계별 건 수」 되살리기' }).click(); await expect(p.getByTestId('data-saved')).toHaveCount(6); await expect(p.getByTestId('data-away')).toHaveText('치운 통계 (1)')
+  await p.getByTestId('data-away').click(); await expect(p.getByTestId('data-away-row').filter({ hasText: '거래처별' })).toContainText('20일 뒤 완전히 삭제'); await shot(p, '10-away-1280'); await p.getByRole('button', { name: '「단계별 건 수」 되살리기' }).click(); await expect(p.getByTestId('data-saved')).toHaveCount(6); await expect(p.getByTestId('data-away')).toHaveText('치운 통계 (1)')
   // the statistics of one process: from the board, a package, an old address. No sheet comes up by itself
   for (const u of [`/data?tab=stats&process=${PROCS[1].id}`, `/data?process=${PROCS[1].id}`]) { await p.goto(u); await expect(p.getByTestId('data-saved')).toHaveCount(3); await expect(p.getByTestId('data-stats-only')).toContainText(PROCS[1].name); await expect(p.getByTestId('data-tab-stats')).toHaveAttribute('aria-selected', 'true'); await expect(p.getByTestId('data-hint')).toHaveCount(2); await expect(p.getByTestId('data-setup')).toHaveCount(0) }
   expect(asked('hints').at(-1).q).toBe(`?process=${PROCS[1].id}`); await shot(p, '11-process-1280')
@@ -182,7 +182,7 @@ test('F-DGU-04 저장한 통계', async ({ browser }) => {
 })
 test('F-DGU-05 말로 하기의 수도 같은 답 카드', async ({ browser }) => {
   const p = await open(browser, WIDE, '/data'), t = p.getByTestId('data-talk')
-  await p.getByTestId('data-talk-input').fill('단계별로 몇 건이야'); await p.getByTestId('data-talk-send').click(); await expect(t.getByTestId('data-stat-row')).toHaveCount(3); await expect(t.getByTestId('data-stat-from')).toHaveText('프로세스의 지금 상태에서 셌어요'); await shot(p, '12-talk-1280')
+  await p.getByTestId('data-talk-input').fill('단계별로 몇 건이야'); await p.getByTestId('data-talk-send').click(); await expect(t.getByTestId('data-stat-row')).toHaveCount(3); await expect(t.getByTestId('data-stat-from')).toHaveText('지금 확인한 건의 정보로 셌어요'); await shot(p, '12-talk-1280')
   await t.getByTestId('data-stat-keep').click(); await expect(t.getByText('통계에 저장했어요')).toBeVisible(); await done(p)
 })
 test('F-DGU-06 휴대폰 · 접이식 · 어둡게 · 영어', async ({ browser }) => {

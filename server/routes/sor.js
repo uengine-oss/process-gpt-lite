@@ -23,7 +23,7 @@ export function sorRoutes(auth) {
       if (gone.signal.aborted) return
       if (!res.headersSent) return fail(req, res, e)
       if (!e.status) console.warn('[company data]', req.method, req.path, e.code || '', e.message)
-      line({ error: e.status ? e.message : L('지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.', "This couldn't be done now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}) })
+      line({ error: e.status ? e.message : L('지금은 답을 만들지 못했어요. 잠시 뒤에 다시 해 주세요.', "The answer couldn't be made now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}) })
     } finally { if (res.headersSent && !res.writableEnded) res.end() }
   }
   const me = (q) => ({ id: q.user.id, name: q.user.name, email: q.user.email, jwt: q.session.access_token })

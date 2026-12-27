@@ -63,7 +63,7 @@ export async function answer(user, id, { take, value = null, vals = null, into =
   if (take === 'keep') return done()
   if (['two', 'bad', 'no_row'].includes(mine.kind) && ['sent', 'value'].includes(take)) {
     const c = mine.column && columnOf(t, mine.column.id)
-    if (!c) throw err(422, L('그 칸이 지금은 없어요.', 'That column is no longer there.'), 'column')
+    if (!c) throw err(422, L('그 열이 지금은 없어요.', 'That column is no longer there.'), 'column')
     const got = valueOf(c, take === 'sent' ? raw.detail.sent : value)
     if (!got.ok || (got.value === null && c.required)) throw err(422, L(`「${c.label}」에 넣을 수 없는 값이에요.`, `This can't be put in "${c.label}".`), 'value')
     const a = { conn, cat, t, w: await AC.who(user) }
@@ -71,15 +71,15 @@ export async function answer(user, id, { take, value = null, vals = null, into =
     // (nothing was made for this case yet: the step is sent once more with what was chosen)
     let row = raw.row_id
     if (!row) row = (await DB.tx(conn, { readOnly: true }, (x) => x.query(`select row_id from ${quoted(DB.sysOf(conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [raw.case_id, t.id]))).rows[0]?.row_id
-    if (!row) throw err(422, L('아직 만들어진 행이 없어요. 꼭 채울 칸부터 채워 주세요.', 'There is no row yet. Fill in what is required first.'), 'no_row')
+    if (!row) throw err(422, L('아직 만들어진 행이 없어요. 꼭 채워야 하는 값부터 채워 주세요.', 'There is no row yet. Fill in what is required first.'), 'no_row')
     // (of two values, the one there may have changed once more since it was shown: it is not written over unseen)
     let now
     await DB.tx(conn, { act }, async (x) => {
-      if (mine.kind === 'two') { now = (await x.query(`select ${selectList([c])} from ${at(cat, t)} where id=$1::uuid for update`, [row])).rows[0]?.[c.name] ?? null; if (!same(now, raw.detail.now ?? null)) throw err(409, L('그사이 이 칸이 또 바뀌었어요. 지금 값을 보고 다시 골라 주세요.', 'It changed once more meanwhile. See what it is now and choose again.'), 'changed') }
+      if (mine.kind === 'two') { now = (await x.query(`select ${selectList([c])} from ${at(cat, t)} where id=$1::uuid for update`, [row])).rows[0]?.[c.name] ?? null; if (!same(now, raw.detail.now ?? null)) throw err(409, L('그사이 이 값이 또 바뀌었어요. 지금 값을 보고 다시 골라 주세요.', 'It changed once more meanwhile. See what it is now and choose again.'), 'changed') }
       else { // (somebody filled the cell by hand since this was asked)
         const [last] = (await x.query(`select via, at from ${quoted(DB.sysOf(conn))}.last_writers($1, $2) where col=$3 order by seq desc limit 1`, [t.id, row, c.name])).rows
         now = (await x.query(`select ${selectList([c])} from ${at(cat, t)} where id=$1::uuid for update`, [row])).rows[0]?.[c.name] ?? null
-        if (now !== null && !same(now, got.value) && last && last.via !== 'step' && new Date(last.at) > new Date(raw.created_at)) throw err(409, L('그사이 다른 사람이 이 칸을 채웠어요. 그 행을 열어 보고, 그 값이 맞으면 「그대로 두기」를 눌러 주세요.', 'Somebody filled this cell in meanwhile. Open the row, and choose "Keep it" if it is right.'), 'filled')
+        if (now !== null && !same(now, got.value) && last && last.via !== 'step' && new Date(last.at) > new Date(raw.created_at)) throw err(409, L('그사이 다른 사람이 이 값을 채웠어요. 그 행을 열어 보고, 그 값이 맞으면 「그대로 두기」를 눌러 주세요.', 'Somebody filled this cell in meanwhile. Open the row, and choose "Keep it" if it is right.'), 'filled')
       }
       await R.updateRow(x, cat, t, row, new Map([[c, got.value]]))
     }).catch(async (e) => {

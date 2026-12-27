@@ -89,11 +89,11 @@ export async function catalog(user, { w = null, need = null, home: had = null } 
   const named = (list) => list.map((c) => ({ ...c, name: c.id, virtual: true }))
   const cases = { id: CASES, name: 'cases', label: L('건', 'Cases'), title: 'name', virtual: true, columns: named([...mine,
     col('state', '상태', 'State', 'choice', { choices: [{ value: 'open', label: L('진행 중', 'Under way') }, { value: 'done', label: L('끝남', 'Finished') }] }),
-    col('step', '지금 단계', 'Step now', 'choice', { choices: steps, many: true }), col('ended_at', '끝난 때', 'Finished at', 'datetime'), col('moved_at', '마지막으로 움직인 때', 'Last moved', 'datetime'),
-    col('entered_at', '지금 단계에 들어온 때', 'In this step since', 'datetime'), col('stayed_days', '지금 단계에 머문 날수', 'Days in this step', 'number', { unit: L('일', 'days') }), col('took_days', '시작부터 걸린 날수', 'Days since it started', 'number', { unit: L('일', 'days') }), ...fields, ...far]) }
+    col('step', '지금 단계', 'Step now', 'choice', { choices: steps, many: true }), col('ended_at', '끝난 때', 'Finished at', 'datetime'), col('moved_at', '마지막으로 바뀐 때', 'Last changed', 'datetime'),
+    col('entered_at', '지금 단계가 시작된 때', 'Current step started', 'datetime'), col('stayed_days', '지금 단계에서 지난 날수', 'Days in this step', 'number', { unit: L('일', 'days') }), col('took_days', '시작부터 걸린 날수', 'Days since it started', 'number', { unit: L('일', 'days') }), ...fields, ...far]) }
   const stepT = { id: STEPS, name: 'steps', label: L('단계', 'Steps'), title: 'name', virtual: true, columns: named([...mine,
     col('step', '단계', 'Step', 'choice', { choices: steps }), col('state', '상태', 'State', 'choice', { choices: [{ value: 'now', label: L('진행 중', 'Under way') }, { value: 'done', label: L('끝남', 'Finished') }] }),
-    col('person', '맡은 사람', 'Person', 'person'), col('entered_at', '들어온 때', 'Entered', 'datetime'), col('ended_at', '끝난 때', 'Finished at', 'datetime'), col('stayed_days', '머문 날수', 'Days in the step', 'number', { unit: L('일', 'days') }), ...fields, ...far]) }
+    col('person', '담당자', 'Person in charge', 'person'), col('entered_at', '단계가 시작된 때', 'Step started', 'datetime'), col('ended_at', '끝난 때', 'Finished at', 'datetime'), col('stayed_days', '단계에서 보낸 날수', 'Days in the step', 'number', { unit: L('일', 'days') }), ...fields, ...far]) }
   return { connection: null, schema: seen.schema, virtual: true, tables: [cases, stepT, ...seen.tables], procs, fields, home, w: me }
 }
 

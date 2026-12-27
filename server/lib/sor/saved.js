@@ -48,6 +48,8 @@ async function tidy(rows, catOf) {
   return moved
 }
 
+// what a person reads when the plan of one no longer fits its data (the reason in the error is written for the model)
+export const broken = () => L('계산에 쓰인 열이 바뀌거나 없어져 다시 계산할 수 없어요. 새로 물어보고 통계에 저장해 주세요.', "A column it counts with has changed or is gone, so it can't be counted again. Ask anew and save that to statistics.")
 // ---------- as one person may see them ----------
 const CLOSED = ['choice', 'checkbox', 'date', 'datetime']
 const words = (x) => !!x && typeof x === 'object' && (typeof x.value === 'string' || Object.values(x).some(words))
@@ -67,7 +69,7 @@ async function open(user) {
     const { conn, cat, owns } = await catOf(s.connection_id), mine = s.created_by === user.id || w.admin, at = { id: s.id, name: s.name, mine }
     const over = (id) => AC.over(w, tableOf(cat, id), owns.get(id))
     // (one that can't be looked at — its data out of reach, its plan no longer fitting — may be about anything: told to whoever made it, and administrators)
-    if (!cat) return mine ? { ...at, problem: L('자료에 연결하지 못했어요.', 'The data could not be reached.') } : null
+    if (!cat) return mine ? { ...at, problem: L('회사 자료에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요.', "The company's data could not be reached. Try again shortly.") } : null
     try {
       // (the cases and steps are this person's own model: what of it fits is theirs to see. The company's tables are asked one by one)
       const p = Q.check(cat, s.plan), tables = Q.tablesOf(p), real = tables.filter((id) => !virtual(id))
@@ -79,7 +81,7 @@ async function open(user) {
         if ((!conn || real.some((id) => over(id).sees === 'case')) && typed(p, s.plan)) return null
       }
       return { ...at, plan: s.plan, connection: conn?.id || null, table: p.table.id, explain: Q.explain(cat, p) }
-    } catch (e) { return e.status === 404 || !mine ? null : { ...at, problem: L('이 통계가 쓰던 칸이 바뀌거나 없어졌어요.', 'A column this statistic used has changed or is gone.') } }
+    } catch (e) { return e.status === 404 || !mine ? null : { ...at, problem: broken() } }
   }
   return { w, catOf, look }
 }

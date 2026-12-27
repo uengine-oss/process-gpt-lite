@@ -25,8 +25,8 @@ const PARTS = {
   quarter: [1, 2, 3, 4].map((n) => [String(n), `${n}분기`, `Q${n}`]),
   year: [], // (any year)
 }
-const PART_NAME = { weekday: ['요일', 'day of the week'], month: ['달', 'month'], quarter: ['분기', 'quarter'], year: ['해', 'year'] }
-const OTHER = ['그 밖', 'Other']
+const PART_NAME = { weekday: ['요일', 'day of the week'], month: ['월', 'month'], quarter: ['분기', 'quarter'], year: ['연도', 'year'] }
+const OTHER = ['나머지', 'Other'], OTHERS = [...OTHER, '그 밖'] // (what the rest is called, and what a plan may call it)
 const BIG = 1e100 // no number past this is reckoned with: the database's own decimals run out, and that would be an error
 
 // ---------- kinds and units ----------
@@ -184,7 +184,7 @@ const MAKE = {
     })
     // in the order of the choices themselves: a kept plan comes back with its names in another order (jsonb)
     groups.sort((a, b) => order.get(a.from[0]) - order.get(b.from[0]))
-    const rest = groups.filter((g) => !OTHER.includes(g.name)) // (a group called 「그 밖」 is the one the rest goes to)
+    const rest = groups.filter((g) => !OTHERS.includes(g.name)) // (a group called 「나머지」 is the one the rest goes to)
     return { of: raw, kind: 'choice', groups, choices: numbered([...rest.map((g) => g.name), L(...OTHER)]), ...carried(raw) }
   },
   compare(raw, o) {
@@ -245,8 +245,8 @@ export function calcSql(n, colSql, add) {
     case 'days': { const [a, b] = n.of.map(day); return `(${b} - ${a})::numeric` }
     case 'part': return `lpad(extract(${n.by === 'weekday' ? 'isodow' : n.by} from ${day(n.of[0])})::int::text, ${{ month: 2, year: 4 }[n.by] || 1}, '0')`
     case 'map': {
-      // the place of the value among the choices → the group at that place. A null is found at the null put last; one found nowhere is 「그 밖」
-      const rest = n.choices.at(-1).value, to = n.groups.flatMap((g) => g.from.map((v) => [v, OTHER.includes(g.name) ? rest : n.choices.find((c) => c.label === g.name).value]))
+      // the place of the value among the choices → the group at that place. A null is found at the null put last; one found nowhere is 「나머지」
+      const rest = n.choices.at(-1).value, to = n.groups.flatMap((g) => g.from.map((v) => [v, OTHERS.includes(g.name) ? rest : n.choices.find((c) => c.label === g.name).value]))
       const x = sql(n.of[0])
       return `($${add([...to.map((p) => p[1]), null, rest])}::text[])[coalesce(array_position($${add([...to.map((p) => p[0]), null])}::text[], ${x}), ${to.length + 2})]`
     }
@@ -269,7 +269,8 @@ function amount(v, beside) {
   const big = won ? [[Math.floor(x / 1e8), '억'], [(x % 1e8) / 1e4, '만']].filter(([k]) => k).map(([k, w]) => `${grouped(k)}${w}`).join(' ') : ''
   return [won ? `${Number(v) < 0 ? '-' : ''}${big}${ko ? ` ${ko}` : ''}` : `${g}${/^[A-Za-z]/.test(ko) ? ' ' : ''}${ko}`, `${g}${en ? ` ${en}` : ''}`]
 }
-const bandNames = (of, edges) => [...edges.map((e) => { const [ko, en] = amount(e, of); return [`${ko} 아래`, `under ${en}`] }), ['그 위', 'the rest above']]
+// (the last one says its number too: on a chart it is read alone)
+const bandNames = (of, edges) => { const at = edges.map((e) => amount(e, of)), [ko, en] = at.at(-1); return [...at.map(([k, e]) => [`${k} 미만`, `under ${e}`]), [`${ko} 이상`, `${en} or more`]] }
 // a choice by its value, in both languages where this file named it
 function choiceName(n, value) {
   const i = (n.choices || []).findIndex((c) => c.value === value)
@@ -300,18 +301,18 @@ export function calcText(n, nameOf, inside = false) {
     case 'sub': return [`${a}에서 ${eulReul(b)} 뺀 값`, wrap(`${c} minus ${d}`)]
     case 'mul': return [`${a}에 ${eulReul(b)} 곱한 값`, wrap(`${c} times ${d}`)]
     case 'div': return [`${eulReul(a)} ${b}${ro(b)} 나눈 값`, wrap(`${c} divided by ${d}`)]
-    case 'days': return [`${a}부터 ${b}까지의 날수`, `days from ${c} to ${d}`]
+    case 'days': return [`${a}부터 ${b}까지 지난 날수`, `days from ${c} to ${d}`]
     case 'part': return [`${a}의 ${PART_NAME[n.by][0]}`, `${PART_NAME[n.by][1]} of ${c}`]
-    case 'band': { const names = bandNames(n.of[0], n.edges), list = names.map((x) => x[0]).join(' · '); return [`${eulReul(a)} ${list}${ro(list)} ${inside ? '나눈 구간' : '나눔'}`, wrap(`${c} split into ${names.map((x) => x[1]).join(' · ')}`)] }
+    case 'band': { const names = bandNames(n.of[0], n.edges), list = names.map((x) => x[0]).join(' · '); return [`${eulReul(a)} ${list}${ro(list)} 나눈 구간`, wrap(`${c} split into ${names.map((x) => x[1]).join(' · ')}`)] }
     case 'map': {
       const g = n.groups.map((x) => { const names = x.from.map((v) => choiceName(n.of[0], v)), k = names.map((y) => y[0]).join(' · '); return [`${eulReul(k)} ${x.name}${ro(x.name)}`, `${names.map((y) => y[1]).join(' · ')} as ${x.name}`] })
       // (a column's choices say which column they are of; those of a calculation do not)
-      return [`${n.of[0].op === 'col' ? '' : `${a}에서 `}${g.map((x) => x[0]).join(', ')} ${inside ? '묶은 것' : '묶음'}`, wrap(`${n.of[0].op === 'col' ? '' : `${c}: `}${g.map((x) => x[1]).join(', ')}`)]
+      return [`${n.of[0].op === 'col' ? '' : `${a}에서 `}${g.map((x) => x[0]).join(', ')} 묶은 것`, wrap(`${n.of[0].op === 'col' ? '' : `${c}: `}${g.map((x) => x[1]).join(', ')}`)]
     }
     case 'first': return [`${a}(비었으면 ${ko.slice(1).join(', 그것도 비었으면 ')})`, `${c} (or ${en.slice(1).join(', or ')} if empty)`]
     case 'compare': {
-      if (family(n.of[0].kind) === 'date') return [`${iga(a)} ${{ gt: `${b}보다 늦은지`, gte: `${wa(b)} 같거나 늦은지`, lt: `${b}보다 이른지`, lte: `${wa(b)} 같거나 이른지`, eq: `${wa(b)} 같은지` }[n.is]}`, `whether ${c} is ${{ gt: 'after', gte: 'on or after', lt: 'before', lte: 'on or before', eq: 'the same as' }[n.is]} ${d}`]
-      return [`${iga(a)} ${{ gt: `${b}보다 큰지`, gte: `${b} 이상인지`, lt: `${b}보다 작은지`, lte: `${b} 이하인지`, eq: `${wa(b)} 같은지` }[n.is]}`, `whether ${c} is ${{ gt: 'over', gte: 'at least', lt: 'under', lte: 'at most', eq: 'the same as' }[n.is]} ${d}`]
+      if (family(n.of[0].kind) === 'date') return [`${iga(a)} ${{ gt: `${b}보다 뒤에 오는지`, gte: `${wa(b)} 같은 날이거나 뒤에 오는지`, lt: `${b}보다 앞에 오는지`, lte: `${wa(b)} 같은 날이거나 앞에 오는지`, eq: `${wa(b)} 같은지` }[n.is]}`, `whether ${c} is ${{ gt: 'after', gte: 'on or after', lt: 'before', lte: 'on or before', eq: 'the same as' }[n.is]} ${d}`]
+      return [`${iga(a)} ${{ gt: `${b}보다 큰지`, gte: `${b}보다 크거나 같은지`, lt: `${b}보다 작은지`, lte: `${b}보다 작거나 같은지`, eq: `${wa(b)} 같은지` }[n.is]}`, `whether ${c} is ${{ gt: 'over', gte: 'at least', lt: 'under', lte: 'at most', eq: 'the same as' }[n.is]} ${d}`]
     }
   }
   throw shape()

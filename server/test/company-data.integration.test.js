@@ -49,7 +49,7 @@ t('고객사를 등록하고, 그 고객을 골라 접수한 건들이 고객별
   assert.deepEqual(r.rows.map((x) => [x.labels[0], x.values[0]]), [['가나정밀', '2'], ['다라물산', '1']]); assert.equal(r.measures[0].total, '3')
   const m = await S.stats.run(P.ops, null, sum.plan)
   assert.deepEqual(m.rows.map((x) => [x.labels[0], x.values[0]]).sort(), [['달러', '300'], ['원', '2000000']])
-  assert.equal(m.measures[0].total, null); assert.match(m.notes.join(' '), /통화가 달라서/); assert.match(m.notes.join(' '), /4건 가운데 「예상 금액」이 적힌 3건/)
+  assert.equal(m.measures[0].total, null); assert.match(m.notes.join(' '), /통화가 달라 모두 더하지 않고 통화마다 따로/); assert.match(m.notes.join(' '), /4건 가운데 「예상 금액」이 적힌 3건/)
   const one = await S.rows.get(P.ops, null, 't-customer', a.id)
   assert.deepEqual(one.children.map((c) => [c.label, c.n]).sort(), [['영업 리드', 2], ['인시던트', 2]])
   assert.deepEqual((await S.rows.list(P.ops, null, 't-incident', { by: 'i-customer', row: a.id })).rows.length, 2)
@@ -231,8 +231,8 @@ t('테이블을 지우면 몇 건인지 말하고, 백업에서 행 · 관계 ·
 })
 t('그때의 값으로 되돌리면, 그 뒤에 끝난 단계의 값은 다시 보내져 빠지지 않는다', async () => {
   const c = await customer('겨녀화학')
-  await S.apply(P.boss, { ops: [{ op: 'add_column', table: 't-incident', column: { id: 'i-tmp', label: '임시 칸' } }], said: '임시 칸 더하기' })
-  const change = (await S.changes(P.boss)).find((x) => x.said === '임시 칸 더하기'), inst = await W.start(D.incident, { people: [P.ops] })
+  await S.apply(P.boss, { ops: [{ op: 'add_column', table: 't-incident', column: { id: 'i-tmp', label: '임시 열' } }], said: '임시 열 더하기' })
+  const change = (await S.changes(P.boss)).find((x) => x.said === '임시 열 더하기'), inst = await W.start(D.incident, { people: [P.ops] })
   await W.step(inst, D.incident, 'report', { customer: c.id, title: '되돌리기 뒤에도 있어야 함', level: 'low' }, { by: P.ops, startedAgo: 9, endedAgo: 8 }); await OB.drain(on.incident.id)
   const id = (await sql('select row_id from $sys.cases where case_id=$1', [inst]))[0].row_id
   const l = await S.undo(P.boss, change.id, { values: true, dry: true }), u = await S.undo(P.boss, change.id, { values: true, token: l.token })
@@ -289,7 +289,7 @@ t('민감한 칸으로 거르거나 묶으면 함께한 건만 세고, 적은 �
   assert.ok((await S.saved.list(P.boss)).list.some((x) => x.id === kept)); assert.ok(!JSON.stringify(await S.saved.list(P.other)).includes('010-7777')); await S.saved.putAway(P.boss, kept)
   const id = await shelf('급여', [{ id: 'n', name: 'n', label: '부서', kind: 'text' }, { id: 'pay', name: 'pay', label: '금액', kind: 'number', sensitive: true }], { see: 'team' })
   for (const [n, pay] of [['가', 10], ['가', 20], ['가', 30], ['나', 40]]) await add(id, { n, pay })
-  for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) { const own = await S.stats.run(P.other, null, plan); assert.equal(own.n, 0); assert.equal(own.limited, true); assert.ok(own.notes.includes('내가 함께한 건만 셌어요.')); assert.ok(!/25|"40"|"10"/.test(JSON.stringify([own.rows, own.first, own.notes, own.out]))) }
+  for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) { const own = await S.stats.run(P.other, null, plan); assert.equal(own.n, 0); assert.equal(own.limited, true); assert.ok(own.notes.includes('내가 함께한 건만 셌어요. 다른 사람이 물으면 숫자가 다를 수 있어요.')); assert.ok(!/25|"40"|"10"/.test(JSON.stringify([own.rows, own.first, own.notes, own.out]))) }
   const r = await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }], group: [{ column: 'n' }] }); assert.equal(r.hidden, true); assert.equal(r.rows.length, 0)
   assert.equal((await S.stats.run(P.other, null, { table: id, measures: [{ op: 'sum', column: 'pay' }] })).measures[0].total, '100')
   // (rows that say nothing do not hide the one that does; and a largest value is one person's, whatever it is among)
@@ -505,11 +505,14 @@ t('다른 시스템의 DB 를 읽기만으로 연결해 가리키고 통계를 �
     await db.query('alter table dept add column floor int'); assert.ok((await S.rows.list(P.boss, id, 'dept')).columns.some((c) => c.name === 'floor'))
     await assert.rejects(S.outside.look(P.boss, { address: address.replace(name, 'nope') }), (e) => e.status === 422 && !e.message.includes('127'))
     // DG-19: what is counted there says whose rows they are, and the model is told of it by its name. When it doesn't answer: its name, and no number
-    assert.equal(s.source, 'outside'); assert.equal(s.from, '「생산 시스템」에 지금 있는 행으로 셌어요.'); assert.equal(s.first, null)
+    assert.equal(s.source, 'outside'); assert.equal(s.from, '「생산 시스템」에 지금 있는 자료로 셌어요.'); assert.equal(s.first, null)
     const told = [], ask = (who, plan) => S.ask(who, { text: '부서마다 값이 얼마야' }, { chatFn: async (_, body) => { const x = JSON.parse(body).systems.find((y) => y.name === '생산 시스템'); told.push(x); return plan(x) } }), sum = (x) => ({ system: x.id, plan: { table: x.tables.find((y) => y.label === '품목' || y.id === 'item').id, measures: [{ op: 'sum', column: 'price' }] } })
     const got = await ask(P.other, sum); assert.equal(got.kind, 'answer'); assert.equal(got.result.rows[0].values[0], '150'); assert.match(got.result.from, /생산 시스템/)
+    // (a plan that doesn't fit twice: the person is told so in plain words. What was wrong is only for the model)
+    const lost = []; const no = await S.talk.talk(P.boss, { text: '층마다 값', connection: id }, { chatFn: async (_, body) => { lost.push(JSON.parse(body)); return { kind: 'query', plan: { table: 'item', measures: [{ op: 'sum', column: 'nope' }] } } } })
+    assert.match(lost[1].what_was_wrong, /nope/); assert.equal(no.say, '물은 뜻을 정확히 이해하지 못했어요. 다른 말로 물어봐 주세요.'); assert.equal(no.refused, true)
     await DB.forgetPool(id); await db.end(); await pool.query(`drop database "${name}" with (force)`)
-    const gone = await ask(P.other, sum); assert.equal(told.at(-1).unreachable, true); assert.equal(gone.kind, 'say'); assert.match(gone.say, /「생산 시스템」에 지금 닿지 않아서/); assert.ok(!gone.result && !/\d/.test(gone.say))
+    const gone = await ask(P.other, sum); assert.equal(told.at(-1).unreachable, true); assert.equal(gone.kind, 'say'); assert.match(gone.say, /지금은 「생산 시스템」에 연결되지 않아 답하지 못해요/); assert.ok(!gone.result && !/\d/.test(gone.say))
   } finally { if (id) await DB.forgetPool(id); await db.end().catch(() => {}); await new Promise((r) => setTimeout(r, 200)); await pool.query(`drop database if exists "${name}" with (force)`).catch(() => {}) }
 })
 t('이 서버의 망 안 주소는 설치판이 허용하지 않으면 연결하지 않는다', async () => {

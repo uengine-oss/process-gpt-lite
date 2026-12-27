@@ -29,8 +29,8 @@ const NOWHERE = 'http://127.0.0.1:9'
 
 // the model's stand-in: a plan for each sentence this test says, nothing for anything else (the proposal falls back to the plain one)
 const PLANS = {
-  '고객에 메모 칸을 더해 줘': { kind: 'change', say: '고객에 「메모」 칸을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'memo', label: '메모', kind: 'longtext' } }] },
-  '고객에 지역도 적게 해 줘': { kind: 'change', say: '고객에 「지역」 칸을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'region', label: '지역', kind: 'text' } }] },
+  '고객에 메모 열을 더해 줘': { kind: 'change', say: '고객에 「메모」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'memo', label: '메모', kind: 'longtext' } }] },
+  '고객에 지역도 적게 해 줘': { kind: 'change', say: '고객에 「지역」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'region', label: '지역', kind: 'text' } }] },
   '연락처는 지워 줘': { kind: 'change', say: '「연락처」 칸을 지울게요.', ops: [{ op: 'drop_column', table: 'customers', column: 'contact' }] },
   '고객 등급별 인시던트 수': { kind: 'query', say: '고객 등급별로 셌어요.', plan: { table: 'incidents', measures: [{ op: 'count' }], group: [{ path: ['customer_id'], column: 'grade' }] } },
 }
@@ -105,7 +105,7 @@ test('F-PSR-02 통계', async ({ browser }) => {
 })
 test('F-PSR-03 말로 고치고 묻기', async ({ browser }) => {
   const p = await open(browser, SEO, WIDE, '/data')
-  await say(p, '고객에 메모 칸을 더해 줘'); await expect(p.getByTestId('data-preview')).toBeVisible(); await expect(node(p, 'customers').locator('.new')).toContainText('메모'); await shot(p, 'c0-talk-preview-pc')
+  await say(p, '고객에 메모 열을 더해 줘'); await expect(p.getByTestId('data-preview')).toBeVisible(); await expect(node(p, 'customers').locator('.new')).toContainText('메모'); await shot(p, 'c0-talk-preview-pc')
   await p.getByTestId('data-plan-go').click(); await expect(p.getByText('바꿨어요. 「바뀐 기록」에서')).toBeVisible(); await expect(node(p, 'customers')).toContainText('메모')
   await say(p, '연락처는 지워 줘'); await expect(p.getByTestId('data-plan-loss')).toContainText('3'); await expect(p.getByTestId('data-plan-go')).toBeDisabled(); await shot(p, 'c1-talk-loss-pc')
   await p.getByTestId('data-plan-sure').check(); await p.getByTestId('data-plan-go').click(); await expect(node(p, 'customers')).not.toContainText('연락처')

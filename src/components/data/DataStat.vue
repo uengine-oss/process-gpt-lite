@@ -25,10 +25,10 @@ const time = computed(() => props.r.chart === 'line' && !!props.r.groups?.[0]?.b
     <figcaption><b data-no-i18n>{{ r.title }}</b><button v-if="!plain && !r.hidden && !r.list && r.rows.length" class="lk tg" @click="table = !table">{{ table ? '그림으로 보기' : '표로 보기' }}</button></figcaption>
     <p v-if="r.first && named" class="first" data-testid="data-stat-first" data-no-i18n>{{ r.first }}</p>
     <template v-if="r.list">
-      <p v-if="!r.list.rows.length" class="nil">맞는 것이 없어요.</p>
+      <p v-if="!r.list.rows.length" class="nil">조건에 맞는 것이 없어요. 조건을 바꿔 다시 물어봐 주세요.</p>
       <div v-else class="scr" tabindex="0" role="region" aria-label="찾은 목록"><table class="ls" data-testid="data-stat-list"><thead><tr><th v-for="(c, i) in r.list.columns" :key="i" :class="{ n: c.kind === 'number' || c.kind === 'money' }" data-no-i18n>{{ c.label }}</th></tr></thead>
         <tbody><tr v-for="(x, k) in r.list.rows" :key="k" :class="{ go: x.url }" data-testid="data-stat-item" @click="x.url && router.push(x.url)"><td v-for="(c, i) in r.list.columns" :key="i" :class="{ n: c.kind === 'number' || c.kind === 'money' }" data-no-i18n><router-link v-if="!i && x.url" :to="x.url" @click.stop>{{ cell(c, x.cells[i], x.units?.[i] || c.unit) }}</router-link><template v-else>{{ cell(c, x.cells[i], x.units?.[i] || c.unit) }}</template></td></tr></tbody></table></div>
-      <p v-if="r.list.total > r.list.rows.length" class="sum">{{ `모두 ${numText(r.list.total)}건 가운데 ${r.list.rows.length}건을 보여 드려요.` }}</p>
+      <p v-if="r.list.total > r.list.rows.length" class="sum">{{ `모두 ${numText(r.list.total)}건 가운데 앞의 ${r.list.rows.length}건만 보여 드려요.` }}</p>
     </template>
     <p v-else-if="!r.rows.length && !r.hidden" class="nil">아직 셀 자료가 없어요.</p>
     <template v-else-if="plain">
@@ -39,11 +39,11 @@ const time = computed(() => props.r.chart === 'line' && !!props.r.groups?.[0]?.b
     <div v-else-if="time" class="mb"><div v-for="(x, k) in r.rows" :key="k" class="m" :title="`${label(x)} · ${val(x, 0)}`"><small data-no-i18n>{{ x.values[0] === null ? '' : numText(x.values[0]) }}</small><i :style="{ height: `${wide(x)}px` }" /><span data-no-i18n>{{ x.labels[0] }}</span></div></div>
     <ul v-else><li v-for="(x, k) in r.rows" :key="k" :class="{ go: r.groups[0].ref && x.keys[0] }" data-testid="data-stat-row" :tabindex="r.groups[0].ref && x.keys[0] ? 0 : null" @click="open(x)" @keydown.enter="open(x)"><span class="l" data-no-i18n>{{ label(x) }}</span><span class="t"><i v-if="wide(x)" :style="{ width: `${wide(x)}%` }" /></span><span class="v" data-no-i18n>{{ val(x, 0) }}</span></li></ul>
     <p v-if="!r.list && !plain && r.measures[0].total && r.rows.length > 1" class="sum">모두 더하면 <b data-no-i18n>{{ text(0, r.measures[0].total) }}</b></p>
-    <p v-if="r.cases && !(r.measures[0]?.op === 'count' && (r.rows.length > 1 ? r.measures[0].total : r.rows[0]?.values[0]) == r.cases)" class="sum">{{ `건으로는 모두 ${numText(r.cases)}건이에요.` }}</p>
+    <p v-if="r.cases && !(r.measures[0]?.op === 'count' && (r.rows.length > 1 ? r.measures[0].total : r.rows[0]?.values[0]) == r.cases)" class="sum">{{ `여러 단계에 있는 건을 한 번씩만 세면 모두 ${numText(r.cases)}건이에요.` }}</p>
     <p v-if="!slim || r.notes.length" class="ex"><span v-if="!slim && r.from" class="fr" data-testid="data-stat-from" data-no-i18n>{{ r.from }}</span><span v-if="!slim" data-testid="data-stat-explain" data-no-i18n>{{ r.explain }}</span><span v-if="!slim && r.how" class="fr" data-testid="data-stat-how" data-no-i18n>{{ r.how }}</span><span v-for="n in r.notes" :key="n" class="nt" data-no-i18n>{{ n }}</span></p>
     <div v-if="r.out?.n" class="out"><button v-if="r.out.cases?.length" class="lk" :aria-expanded="outs" data-testid="data-stat-out" @click="outs = !outs">{{ `사람이 뺀 것 ${numText(r.out.n)}건` }}</button><span v-else>{{ `사람이 뺀 것 ${numText(r.out.n)}건` }}</span>
       <ul v-if="outs" class="oc"><li v-for="c in r.out.cases" :key="c.id"><router-link :to="c.url" data-testid="data-stat-out-case" data-no-i18n>{{ c.name }}</router-link></li></ul>
-      <p v-if="outs && r.out.n > r.out.cases.length" class="sum">{{ `이 가운데 ${r.out.cases.length}건을 보여 드려요.` }}</p></div>
+      <p v-if="outs && r.out.n > r.out.cases.length" class="sum">{{ `이 가운데 ${r.out.cases.length}건만 보여 드려요.` }}</p></div>
     <slot />
   </figure>
 </template>

@@ -1,5 +1,5 @@
 // 데이터 화면에서 실제 서버에 묻기 (change openspec/changes/data-grows-from-questions, 묶음 1 — DG-01 · 02 · 03 · 06 · 08 · 18 · 21). 모델만 대역이고 나머지는 모두 실제 서버와 DB 다.
-//   F-DGA-01 (PC) 자료를 쌓지 않는 회사: 단계별 건 수와 적힌 금액을 바로 답한다. 테이블은 생기지 않는다. 답을 통계로 저장한다
+//   F-DGA-01 (PC) 자료를 쌓지 않는 회사: 단계별 건 수와 적힌 금액을 바로 답한다. 테이블은 생기지 않는다. 답을 통계에 저장한다
 //   F-DGA-02 (PC) 자료를 쌓기 시작한 뒤: 덜 찬 테이블도 다 세고, 고친 값을 쓰고, 지운 행은 「사람이 뺀 것」으로 적는다. 구간으로 나눈 답에 계산한 법이 보인다
 //   F-DGA-03 (휴대폰) 함께한 건만 보는 구성원: 자기 건만 세고 그렇게 말한다. 글을 읽어야 하는 물음에는 숫자 없이 답한다
 //   F-DGA-04 (PC) 저장한 통계를 치우고 되살린다. 새로 연결한 프로세스에 뻔한 통계가 저절로 쌓이지 않는다
@@ -69,8 +69,8 @@ test('F-DGA-01 자료를 쌓지 않아도 묻는다', async ({ browser }) => {
   const p = await open(browser, SEO, WIDE, '/data')
   await expect(p.getByTestId('data-hint').first()).toHaveText('예상 금액을 모두 더하면 얼마야?')
   await ask(p, '영업 기회가 지금 단계별로 몇 건이야?')
-  await expect(top(p).getByTestId('data-stat-row')).toHaveCount(2); await expect(top(p)).toContainText('프로세스의 지금 상태에서 셌어요'); await expect(top(p).getByTestId('data-stat-row').first()).toContainText('견적'); await shot(p, 'ask-steps-pc')
-  await p.getByTestId('data-hint').first().click(); await expect(top(p).getByTestId('data-stat-number')).toHaveText('29,000,000'); await expect(top(p).getByTestId('data-stat-from')).toHaveText('단계에 적힌 값으로 셌어요.'); await expect(top(p)).toContainText('3건은 아직 그 단계 전이에요')
+  await expect(top(p).getByTestId('data-stat-row')).toHaveCount(2); await expect(top(p)).toContainText('지금 확인한 건의 정보로 셌어요'); await expect(top(p).getByTestId('data-stat-row').first()).toContainText('견적'); await shot(p, 'ask-steps-pc')
+  await p.getByTestId('data-hint').first().click(); await expect(top(p).getByTestId('data-stat-number')).toHaveText('29,000,000'); await expect(top(p).getByTestId('data-stat-from')).toHaveText('단계에 적힌 값으로 셌어요.'); await expect(top(p)).toContainText('3건은 아직 값을 적는 단계에 이르지 않아 값이 없어요')
   await top(p).getByTestId('data-stat-name').fill('예상 금액 합계(가상)'); await top(p).getByTestId('data-stat-keep').click(); await expect(top(p).getByTestId('data-stat-kept')).toBeVisible()
   await ask(p, '예상 금액이 천만 원을 넘는 것을 보여 줘'); await expect(top(p).getByTestId('data-stat-item')).toHaveCount(1); await expect(top(p).getByTestId('data-stat-item')).toContainText('검사 장비 교체'); await shot(p, 'ask-list-pc')
   expect((await S.q('select count(*)::int as n from pro_sor_connections where tenant_id=$1', [TENANT]))[0].n).toBe(0)
@@ -88,16 +88,16 @@ test('F-DGA-02 덜 찬 테이블 · 고친 값 · 뺀 행', async ({ browser }) 
   await S.api(SEO.token, `/data/tables/t-lead/rows/${(await by('창고 선반')).id}`, { method: 'DELETE' })
   await ask(p, '예상 금액을 모두 더하면 얼마야?')
   await expect(top(p).getByTestId('data-stat-number')).toContainText('21,500,000'); await expect(top(p).getByTestId('data-stat-first')).toHaveCount(0); await expect(top(p).getByTestId('data-stat-out')).toHaveText('사람이 뺀 것 1건'); await top(p).getByTestId('data-stat-out').click(); await expect(top(p).getByTestId('data-stat-out-case')).toHaveText('창고 선반 증설(가상)'); await shot(p, 'ask-out-pc')
-  await ask(p, '예상 금액이 천만 원 아래인 것과 그 위인 것이 몇 건씩이야?'); await expect(top(p).getByTestId('data-stat-row')).toHaveCount(2); await expect(top(p).getByTestId('data-stat-how')).toContainText('나눔'); await shot(p, 'ask-band-pc'); await done(p)
+  await ask(p, '예상 금액이 천만 원 아래인 것과 그 위인 것이 몇 건씩이야?'); await expect(top(p).getByTestId('data-stat-row')).toHaveCount(2); await expect(top(p).getByTestId('data-stat-how')).toContainText('1,000만 미만 · 1,000만 이상으로 나눈 구간'); await shot(p, 'ask-band-pc'); await done(p)
 })
 test('F-DGA-03 볼 수 있는 건만', async ({ browser }) => {
   const p = await open(browser, GARAM, PHONE, '/data', { theme: 'dark' })
   await ask(p, '영업 기회가 지금 단계별로 몇 건이야?'); await expect(top(p)).toContainText('아직 셀 자료가 없어요'); await expect(top(p)).toContainText('내가 볼 수 있는 건만 셌어요'); await expect(top(p)).not.toContainText('도장 라인')
-  await ask(p, '급한 부탁이 적힌 건이 몇 건이야?'); await expect(top(p).getByTestId('data-answer-say')).toContainText('글을 읽고 뜻을 가려야'); await expect(top(p).getByTestId('data-stat-number')).toHaveCount(0); await shot(p, 'ask-member-phone-dark')
-  await ask(p, '다른 회사의 매출은 얼마야?'); await expect(top(p).getByTestId('data-answer-say')).toContainText('답할 수 없는'); await done(p)
+  await ask(p, '급한 부탁이 적힌 건이 몇 건이야?'); await expect(top(p).getByTestId('data-answer-say')).toContainText('긴 글을 읽고 판단해야 하는 물음에는 아직 답하지 못해요'); await expect(top(p).getByTestId('data-stat-number')).toHaveCount(0); await shot(p, 'ask-member-phone-dark')
+  await ask(p, '다른 회사의 매출은 얼마야?'); await expect(top(p).getByTestId('data-answer-say')).toContainText('회사에서 처리하는 건과 회사 자료에 있는 내용만 물어봐 주세요'); await done(p)
 })
 test('F-DGA-04 저장한 통계 치우기', async ({ browser }) => {
   const p = await open(browser, SEO, WIDE, '/data?tab=stats')
   const cards = p.getByTestId('data-saved'); await expect(cards).toHaveCount(1); await expect(cards.first()).toContainText('예상 금액 합계(가상)'); await expect(cards.first()).toContainText('21,500,000'); await shot(p, 'stats-pc')
-  await cards.first().getByTestId('data-saved-put').click(); await expect(cards).toHaveCount(0); await expect(p.getByTestId('data-saved-gone')).toContainText('30일 뒤에 지워져요'); await p.reload(); await p.getByTestId('data-away').click(); await p.getByTestId('data-away-back').click(); await expect(cards).toHaveCount(1); await done(p)
+  await cards.first().getByTestId('data-saved-put').click(); await expect(cards).toHaveCount(0); await expect(p.getByTestId('data-saved-gone')).toContainText('30일 뒤에 완전히 지워져요'); await p.reload(); await p.getByTestId('data-away').click(); await p.getByTestId('data-away-back').click(); await expect(cards).toHaveCount(1); await done(p)
 })

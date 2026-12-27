@@ -29,11 +29,11 @@ defineExpose({ focus: () => box.value?.focus() })
 </script>
 
 <template>
-  <section class="qa" aria-label="회사 자료에 묻기" data-testid="data-questions">
-    <form class="q" @submit.prevent="ask(text, false)"><input ref="box" v-model="text" maxlength="500" enterkeyhint="send" autocomplete="off" placeholder="무엇이 궁금하세요?" aria-label="무엇이 궁금하세요?" data-testid="data-question" /><button class="b main press" :disabled="!text.trim()" data-testid="data-question-go">묻기</button></form>
+  <section class="qa" aria-label="회사 일과 자료에 대해 물어보기" data-testid="data-questions">
+    <form class="q" @submit.prevent="ask(text, false)"><input ref="box" v-model="text" maxlength="500" enterkeyhint="send" autocomplete="off" placeholder="회사 일과 자료에 대해 물어보세요" aria-label="회사 일과 자료에 대해 물어보세요" data-testid="data-question" /><button class="b main press" :disabled="!text.trim()" data-testid="data-question-go">물어보기</button></form>
     <div class="un"><template v-if="hints.length"><span class="note">이런 것을 물어보세요</span><div class="hs"><button v-for="h in hints" :key="h.text" class="b sm press" data-testid="data-hint" data-no-i18n @click="ask(h.text)">{{ h.text }}</button></div></template><DataMyAsks ref="mine" @ask="ask" /></div>
     <p class="sr" role="status"><span>{{ s.phase === 'wait' ? '차례를 기다리고 있어요' : s.phase ? '찾는 중…' : s.err }}</span><span data-no-i18n>{{ told }}</span></p>
-    <div v-if="said" class="card an" :aria-busy="!!s.phase"><div class="sd"><h2 data-testid="data-said" data-no-i18n>{{ said }}</h2><button class="x press" aria-label="답 치우기" data-testid="data-answer-shut" @click="shut">✕</button></div><DataAnswer :s="s" keep @saved="emit('saved')" /></div>
+    <div v-if="said" class="card an" :aria-busy="!!s.phase"><div class="sd"><h2 data-testid="data-said" data-no-i18n>{{ said }}</h2><button class="x press" aria-label="답 닫기" data-testid="data-answer-shut" @click="shut">✕</button></div><DataAnswer :s="s" keep @saved="emit('saved')" /></div>
   </section>
 </template>
 

@@ -49,6 +49,8 @@ const PROMPT = `너는 회사 사람이 말로 물은 것을 조회 계획으로
 ${PLAN}`
 const PICK = `회사 프로세스의 이름과 단계다. 사람의 물음에 답하는 데 필요한 프로세스의 id 를 모두 고른다(많아야 ${LIMITS.picked}개). 모든 프로세스를 견주거나 어느 것인지 말하지 않았으면 빈 목록을 준다. JSON 으로만: {"processes":["p1"]}`
 
+// what a person reads when no plan came of it. What was wrong with the plan is written for the model, and is never shown
+export const unclear = () => L('물은 뜻을 정확히 이해하지 못했어요. 다른 말로 물어봐 주세요.', "I didn't quite understand the question. Try asking in other words.")
 const prune = (o) => (Array.isArray(o) ? o.map(prune) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [k, prune(v)])) : o)
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x), formula = (x) => typeof x.op === 'string' && x.of !== undefined
 // a column handed over in another wrapping that can mean only one thing: its name alone, a calculation where the name goes. Anything else is left for the check
@@ -103,7 +105,7 @@ export async function ask(user, { text, scope = null, history = [], about = null
   const said = String(text || '').trim().slice(0, LIMITS.text)
   if (!said) throw err(422, L('궁금한 것을 적어 주세요.', 'Write what you want to know.'), 'empty')
   // (narrowing to one process or one case comes with their screens: until then it is not taken, rather than counted as if it weren't there)
-  if (scope && scope.kind !== 'all') throw err(422, L('아직 이 범위로는 물을 수 없어요.', "This scope can't be asked about yet."), 'scope')
+  if (scope && scope.kind !== 'all') throw err(422, L('아직 대화방이나 건 하나에 대해서만 물어볼 수는 없어요. 회사 전체에 대해 물어봐 주세요.', "You can't ask about just one room or one case yet. Ask about the whole company."), 'scope')
   const w = await AC.who(user)
   if (!w.member) throw AC.denied()
   deps.live?.('plan')
@@ -112,7 +114,7 @@ export async function ask(user, { text, scope = null, history = [], about = null
   const model = async (prompt, body) => {
     const from = Date.now(); spent.model_calls++
     const call = (more) => (deps.chatFn || chatJson)(prompt, JSON.stringify(body), { temperature: 0, ...PLAN_CALL, ...more, timeoutMs: Math.max(1000, until - Date.now()), ...(deps.signal ? { signal: deps.signal } : {}) })
-    try { return prune(await call().catch((e) => { stop(); if (e.llm !== 'cut') throw e; spent.model_calls++; return call({ maxTokens: ROOM }) })) } catch (e) { stop(); console.warn('[company data] ask', e.message); throw err(503, L('지금은 말을 알아듣지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "I can't read questions right now. Try again shortly."), 'model') } finally { spent.model_ms += Date.now() - from }
+    try { return prune(await call().catch((e) => { stop(); if (e.llm !== 'cut') throw e; spent.model_calls++; return call({ maxTokens: ROOM }) })) } catch (e) { stop(); console.warn('[company data] ask', e.message); throw err(503, L('지금은 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "This can't be answered right now. Try again shortly."), 'model') } finally { spent.model_ms += Date.now() - from }
   }
   const f = await facts(user, w), today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
   stop()
@@ -149,11 +151,11 @@ export async function ask(user, { text, scope = null, history = [], about = null
     } else if (Array.isArray(raw?.read)) {
       // what is written as a number, a day or a choice is counted, not read: asked once more, then it is a calculation there is no way to do yet
       const kinds = raw.read.map((c) => f.kinds.get(String(c)) || 'text')
-      if (!kinds.length || kinds.some((k) => ['text', 'longtext', 'file'].includes(k))) return say(L('글을 읽고 뜻을 가려야 답할 수 있는 물음이에요. 아직은 단계의 상태와 칸에 적힌 수 · 날짜 · 고른 것으로만 답해요.', 'Answering this needs the texts to be read. For now, only states and the numbers, dates and choices written in the steps can be counted.'))
+      if (!kinds.length || kinds.some((k) => ['text', 'longtext', 'file'].includes(k))) return say(L('긴 글을 읽고 판단해야 하는 물음에는 아직 답하지 못해요. 건이 어느 단계에 있는지, 자료에 적힌 숫자 · 날짜 · 목록에서 고른 값으로 알 수 있는 것을 물어봐 주세요.', "Questions that need long texts to be read can't be answered yet. Ask what can be told from which step a case is in, or from the numbers, dates and choices in the data."))
       if (asked) return cannot('other')
       asked = true; why = '그 칸들에는 수 · 날짜 · 고른 것이 적혀 있어 읽을 글이 없다. 식으로 되면 plan 으로, 되는 식이 없으면 missing 으로 답한다'
     } else if (raw?.missing) return cannot(raw.missing)
-    else if (raw?.none) return say(L('회사의 건과 자료로는 답할 수 없는 물음이에요.', "This can't be answered from the company's cases and data."))
+    else if (raw?.none) return say(L('회사에서 처리하는 건과 회사 자료에 있는 내용만 물어봐 주세요.', "Please ask only about the company's cases and what is in its data."))
     else {
       const words = String(raw?.ask || raw?.say || '').trim().slice(0, 600)
       if (words) return say(words)
@@ -161,6 +163,6 @@ export async function ask(user, { text, scope = null, history = [], about = null
       why = '정한 다섯 꼴(plan · read · missing · ask · none) 가운데 하나가 아니다'
     }
   }
-  return say(L(`물은 것을 셀 수 있는 조건으로 바꾸지 못했어요. 조금 다르게 물어봐 주세요.`, "I couldn't turn this into something to count. Try asking a little differently."))
-  function cannot(op) { return say(L('아직 할 수 없는 계산이에요. 더하기 · 평균 · 구간 · 날수처럼 다른 셈으로는 답할 수 있어요.', "This calculation can't be done yet. Totals, averages, ranges and days between dates can."), { missing_op: NEEDS.includes(op) ? op : 'other' }) }
+  return say(unclear())
+  function cannot(op) { return say(L('아직 할 수 없는 계산이에요. 합계나 평균, 금액 구간별 결과, 두 날짜 사이의 날수를 물어봐 주세요.', "This calculation can't be done yet. Ask for a total or an average, results by amount range, or the days between two dates."), { missing_op: NEEDS.includes(op) ? op : 'other' }) }
 }

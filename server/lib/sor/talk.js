@@ -6,7 +6,7 @@ import * as DB from './db.js'
 import * as AC from './access.js'
 import * as CH from './change.js'
 import * as S from './stats.js'
-import { ask as asks } from './ask.js'
+import { ask as asks, unclear } from './ask.js'
 import { read, tableOf } from './catalog.js'
 import { forModel } from './bind.js'
 import { compile } from './plan.js'
@@ -54,7 +54,7 @@ export async function talk(user, { text, history = [], connection = null, focus 
     const say = String(raw?.say || '').slice(0, 600)
     try {
       if (raw?.kind === 'change') {
-        if (outside) return { kind: 'say', say: L('이 자료는 다른 시스템이 관리해서 여기서는 구조를 바꾸지 않아요. 통계를 묻거나 이 자료를 가리키게 할 수는 있어요.', "Another system keeps this data, so its structure isn't changed here. You can ask for statistics or point to it.") }
+        if (outside) return { kind: 'say', say: L('이 자료는 다른 시스템에서 가져와 읽기만 할 수 있어요. 여기서는 테이블이나 열을 바꿀 수 없어요. 숫자를 물어보거나 회사 테이블에서 이 자료의 항목을 골라 쓰게 할 수는 있어요.', "This data comes from another system and can only be read. Its tables and columns can't be changed here. You can ask for numbers, or let the company's tables pick items from it.") }
         compile(cat, raw.ops)
         conn ||= await ensureHome(user)
         return { kind: 'change', say, ops: raw.ops, said, ...(await view(user, conn, raw.ops, { w })) }
@@ -68,6 +68,8 @@ export async function talk(user, { text, history = [], connection = null, focus 
       why = e.message
     }
   }
+  // (what is wrong with a plan to count is written for the model)
+  if (raw?.kind === 'query') return { kind: 'say', say: unclear(), refused: true }
   return { kind: 'say', say: L(`이대로는 할 수 없어요. ${why}`, `This can't be done as it is. ${why}`), refused: true }
 }
 // a plan as the screens show it: before and after, what would be lost, and whether this person may do it themselves
@@ -107,5 +109,5 @@ async function usesOf(p) {
   if (!gone.size) return []
   const { q } = await import('../supa.js'), { config } = await import('../../config.js')
   const b = await q('select p.title, b.links from pro_sor_processes p join pro_sor_bindings b on b.process_id=p.id and b.version=p.binding_version where p.tenant_id=$1', [config.tenantId])
-  return b.filter((x) => x.links.some((l) => gone.has(`${l.table} ${l.column}`))).map((x) => L(`「${x.title}」의 단계가 이 칸에 값을 넣고 있어요. 지우면 그 값은 「확인할 것」으로 가요.`, `The steps of "${x.title}" fill this column. Once deleted, their values go to "To check".`))
+  return b.filter((x) => x.links.some((l) => gone.has(`${l.table} ${l.column}`))).map((x) => L(`「${x.title}」의 단계가 이 열에 값을 넣고 있어요. 지우면 그 값은 「확인할 것」으로 가요.`, `The steps of "${x.title}" fill this column. Once deleted, their values go to "To check".`))
 }

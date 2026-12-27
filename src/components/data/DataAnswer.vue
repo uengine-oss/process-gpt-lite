@@ -14,17 +14,17 @@ async function save() {
   busy.value = true; err.value = ''
   try { await call('/data/stats', { method: 'POST', body: { name: label.value.trim(), plan: r.value.plan, connection: r.value.connection } }); kept.value = true; emit('saved') } catch (e) { err.value = e.message } finally { busy.value = false }
 }
-const BUSY = '지금은 함께 묻는 것이 많아 아직 세지 못했어요'
+const BUSY = '묻는 사람이 많아 아직 세지 못했어요. 옆의 단추로 다시 세어 보세요'
 </script>
 
 <template>
   <div class="ac" data-testid="data-answer">
     <b v-if="name && !r" class="nm" data-no-i18n>{{ name }}</b>
     <div v-if="s.phase" class="ln"><span :data-phase="s.phase" data-testid="data-answer-phase">{{ s.phase === 'wait' ? '차례를 기다리고 있어요' : s.phase === 'plan' ? '찾는 중…' : '세는 중…' }}</span><button v-if="s.phase === 'wait' || s.asked" class="b sm press" data-testid="data-answer-stop" @click="s.stop()">그만두기</button></div>
-    <div v-else-if="s.left || s.err || a?.kind === 'busy'" class="ln"><span v-if="s.err" class="bad" data-testid="data-answer-error">{{ s.err }}</span><span v-else>{{ s.left ? '그만뒀어요.' : BUSY }}</span><button class="b sm press" data-testid="data-answer-again" @click="s.again()">{{ s.asked && !a ? '다시 묻기' : '다시 세기' }}</button></div>
+    <div v-else-if="s.left || s.err || a?.kind === 'busy'" class="ln"><span v-if="s.err" class="bad" data-testid="data-answer-error">{{ s.err }}</span><span v-else>{{ s.left ? '그만뒀어요.' : BUSY }}</span><button class="b sm press" data-testid="data-answer-again" @click="s.again()">{{ s.asked && !a ? '다시 물어보기' : '다시 세기' }}</button></div>
     <p v-else-if="a?.kind === 'say'" class="tx" data-testid="data-answer-say" data-no-i18n>{{ a.say }}</p>
     <template v-else-if="r"><DataStat :r="shown" :named="!!name" />
-      <template v-if="keep && r.plan"><form v-if="!kept" class="kp" @submit.prevent="save"><input v-model="label" maxlength="60" aria-label="통계의 이름" data-testid="data-stat-name" /><button class="b sm press" :disabled="busy || !label.trim()" data-testid="data-stat-keep">통계로 저장</button></form><p v-else class="note ok" role="status" data-testid="data-stat-kept">통계에 저장했어요</p><p v-if="err" class="bad" role="alert" data-no-i18n>{{ err }}</p></template>
+      <template v-if="keep && r.plan"><form v-if="!kept" class="kp" @submit.prevent="save"><input v-model="label" maxlength="60" aria-label="통계의 이름" data-testid="data-stat-name" /><button class="b sm press" :disabled="busy || !label.trim()" data-testid="data-stat-keep">통계에 저장</button></form><p v-else class="note ok" role="status" data-testid="data-stat-kept">통계에 저장했어요</p><p v-if="err" class="bad" role="alert" data-no-i18n>{{ err }}</p></template>
     </template>
   </div>
 </template>

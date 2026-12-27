@@ -144,7 +144,7 @@ const secretOf = (p, sees) => (tablesOf(p).every((id) => sees.get(id)?.sees === 
 export function narrow(conn, p, sees) {
   const secret = secretOf(p, sees)
   if (![...secret].some((x) => x.steps.length || x.calc || ['min', 'max'].includes(x.op) || !p.measures.includes(x)) && !(secret.size && p.where.length)) return sees
-  if (conn?.kind === 'outside') throw err(403, L('민감한 칸이 들어 있어서 이렇게는 볼 수 없어요. 관리하는 사람에게 물어봐 주세요.', "This includes a sensitive column, so it can't be shown this way. Ask its managers."), 'sensitive')
+  if (conn?.kind === 'outside') throw err(403, L('「민감」으로 표시한 열이 물음에 들어 있어 답을 보여 드릴 수 없어요. 자료를 관리하는 사람에게 물어봐 주세요.', 'The question includes a column marked "Sensitive", so the answer can\'t be shown. Ask the people who manage the data.'), 'sensitive')
   return new Map([...sees].map(([id, m]) => [id, m.sees === 'none' ? m : { ...m, sees: 'case', narrowed: true }]))
 }
 
@@ -246,7 +246,7 @@ export function explain(cat, p) {
   const W = { is: ['이(가) {v}', 'is {v}'], is_not: ['이(가) {v} 아님', 'is not {v}'], contains: ['에 「{v}」이(가) 들어 있음', 'contains "{v}"'], gt: ['이(가) {v} 초과', 'over {v}'], gte: ['이(가) {v} 이상', 'at least {v}'], lt: ['이(가) {v} 미만', 'under {v}'], lte: ['이(가) {v} 이하', 'at most {v}'], empty: ['이(가) 비어 있음', 'is empty'], filled: ['이(가) 적혀 있음', 'is filled in'], last_days: ['이(가) 최근 {v}일', 'in the last {v} days'], this_month: ['이(가) 이번 달', 'this month'], this_year: ['이(가) 올해', 'this year'] }
   const f = p.where.map((x) => [`${name(x)}${W[x.op][0].replace('{v}', val(x))}`, `${en(x)} ${W[x.op][1].replace('{v}', val(x))}`])
   const cur = p.currency ? ['통화마다 따로 셌어요. ', 'Counted separately for each currency. '] : ['', '']
-  if (p.list) return L(`「${p.table.label}」에서 ${f.length ? '맞는 것을 찾았어요' : '모두 찾았어요'}.${f.length ? ` 조건: ${f.map((x) => x[0]).join(', ')}.` : ''}`, `Listed from "${p.table.label}".${f.length ? ` Only where ${f.map((x) => x[1]).join(', ')}.` : ''}`)
+  if (p.list) return L(`「${p.table.label}」에서 ${f.length ? '조건에 맞는 것을 찾았어요' : '모두 찾았어요'}.${f.length ? ` 조건: ${f.map((x) => x[0]).join(', ')}.` : ''}`, `Listed from "${p.table.label}".${f.length ? ` Only where ${f.map((x) => x[1]).join(', ')}.` : ''}`)
   return L(`「${p.table.label}」에서 ${g.length ? `${g.map((x) => x[0]).join(' · ')} ` : ''}${m.map((x) => x[0]).join(' · ')}을(를) 셌어요.${f.length ? ` 조건: ${f.map((x) => x[0]).join(', ')}.` : ''} ${cur[0]}`.trim(),
     `${m.map((x) => x[1]).join(', ')}${g.length ? ` by ${g.map((x) => x[1]).join(' and ')}` : ''}, from "${p.table.label}".${f.length ? ` Only where ${f.map((x) => x[1]).join(', ')}.` : ''} ${cur[1]}`.trim())
 }
@@ -254,7 +254,7 @@ export function titleFor(cat, p) {
   if (p.list) return L(`${counted(p.table)[0]} 목록`, `List of ${counted(p.table)[1]}`)
   const M = { sum: ['합계', 'Total'], avg: ['평균', 'Average'], min: ['최소', 'Lowest'], max: ['최대', 'Highest'] }
   const g = p.group.map((x) => (x.column.id === titleOf(x.table)?.id ? x.table.label : x.column.short || x.column.label)), m = p.measures[0]
-  const what = m.op === 'count' ? [`${counted(p.table)[0]} 수`, `Number of ${counted(p.table)[1]}`] : m.op === 'duration' ? [`${m.column.label}에서 ${m.to.label}까지`, `${m.column.label} to ${m.to.label}`] : [`${m.column.label} ${M[m.op][0]}`, `${M[m.op][1]} ${m.column.label}`]
+  const what = m.op === 'count' ? [`${counted(p.table)[0]} 수`, `Number of ${counted(p.table)[1]}`] : m.op === 'duration' ? [`${m.column.label}부터 ${m.to.label}까지 걸린 기간의 평균`, `Average time from ${m.column.label} to ${m.to.label}`] : [`${m.column.label} ${M[m.op][0]}`, `${M[m.op][1]} ${m.column.label}`]
   return L(`${g.length ? `${g.join(' · ')}별 ` : ''}${what[0]}`, `${what[1]}${g.length ? ` by ${g.join(', ')}` : ''}`)
 }
 export { own }

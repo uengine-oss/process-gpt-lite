@@ -23,7 +23,7 @@ const BEGIN = `begin read only; set local statement_timeout = ${LIMITS.statement
 export async function count({ tenant, user, signal, onWait }, fn, { db = pool, sayMs = WAIT.sayMs, maxMs = WAIT.maxMs, everyMs = WAIT.everyMs } = {}) {
   const from = Date.now(), left = () => maxMs - (Date.now() - from)
   const gone = () => err(499, L('그만뒀어요.', 'Stopped.'), 'gone')
-  const busy = () => err(503, L('지금은 함께 묻는 것이 많아 아직 세지 못했어요.', 'Many people are asking right now, so this has not been counted yet.'), 'busy')
+  const busy = () => err(503, L('묻는 사람이 많아 아직 세지 못했어요. 옆의 단추로 다시 세어 보세요.', 'Many people are asking, so this is not counted yet. Use the button beside this to count again.'), 'busy')
   let stop
   const stopped = new Promise((_, no) => { stop = () => no(gone()) })
   stopped.catch(() => {})

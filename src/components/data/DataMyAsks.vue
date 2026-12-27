@@ -17,10 +17,10 @@ defineExpose({ load })
   <button ref="top" class="lk mt" :aria-expanded="open" data-testid="data-mine" @click="flip"><span>내가 물은 것</span> <i aria-hidden="true">{{ open ? '▴' : '▾' }}</i></button>
   <div v-if="open" class="card my" data-testid="data-mine-list">
     <p v-if="err" class="bad" role="alert" data-no-i18n>{{ err }}</p>
-    <p class="note">나만 볼 수 있고, 90일이 지나면 지워져요.</p>
-    <p v-if="list && !list.length" class="nil" role="status">아직 물은 것이 없어요.</p>
-    <ul v-if="list?.length"><li v-for="x in list" :key="x.id" data-testid="data-mine-row"><button class="a press" title="다시 묻기" data-testid="data-mine-again" @click="emit('ask', x.said)"><span data-no-i18n>{{ x.said }}</span><small data-no-i18n>{{ when(x.at) }}</small></button><button class="x press" aria-label="이 말 지우기" data-testid="data-mine-drop" @click="drop(x)">✕</button></li></ul>
-    <div v-if="list?.length" class="al"><button v-if="!sure" class="lk" data-testid="data-mine-all" @click="sure = true">모두 지우기</button><template v-else><span role="alert">물은 말을 모두 지울까요? 저장한 통계는 그대로 있어요.</span><button class="b sm bad press" data-testid="data-mine-all-go" @click="drop()">모두 지우기</button><button class="b sm press" @click="sure = false">그대로 두기</button></template></div>
+    <p class="note">나만 볼 수 있고, 90일이 지나면 저절로 지워져요.</p>
+    <p v-if="list && !list.length" class="nil" role="status">아직 물은 것이 없어요. 위의 칸에 궁금한 것을 적어 주세요.</p>
+    <ul v-if="list?.length"><li v-for="x in list" :key="x.id" data-testid="data-mine-row"><button class="a press" title="다시 물어보기" data-testid="data-mine-again" @click="emit('ask', x.said)"><span data-no-i18n>{{ x.said }}</span><small data-no-i18n>{{ when(x.at) }}</small></button><button class="x press" aria-label="이 물음 지우기" data-testid="data-mine-drop" @click="drop(x)">✕</button></li></ul>
+    <div v-if="list?.length" class="al"><button v-if="!sure" class="lk" data-testid="data-mine-all" @click="sure = true">모두 지우기</button><template v-else><span role="alert">물은 말을 모두 지울까요? 지우면 되돌릴 수 없어요. 저장한 통계는 그대로 있어요.</span><button class="b sm bad press" data-testid="data-mine-all-go" @click="drop()">모두 지우기</button><button class="b sm press" @click="sure = false">그대로 두기</button></template></div>
   </div>
 </template>
 

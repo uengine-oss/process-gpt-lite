@@ -188,17 +188,17 @@ export function check(cat, steps, { ops = [], links = [], tables = {}, owns = []
   const bad = (ko, en) => err(422, L(ko, en), 'link')
   for (const l of Array.isArray(links) ? links.slice(0, LIMITS.links) : []) {
     const t = tableOf(after, String(l?.table)), step = steps.find((s) => s.id === l?.step), parent = String(l?.source).startsWith('$row:') ? tableOf(after, String(l.source).slice(5)) : null
-    if (!step || !t || t.id !== l.table || (!parent && l.source !== SRC.CASE && !fields.has(`${l.step} ${l.source}`))) { if (lax) continue; throw bad('이음이 가리키는 칸이나 테이블이 없어요. 다시 열어 주세요.', 'A link points to a field or table that is not there. Open it again.') }
+    if (!step || !t || t.id !== l.table || (!parent && l.source !== SRC.CASE && !fields.has(`${l.step} ${l.source}`))) { if (lax) continue; throw bad('이음이 가리키는 열이나 테이블이 없어요. 다시 열어 주세요.', 'A link points to a field or table that is not there. Open it again.') }
     const k = `${l.step} ${l.source} ${l.table} ${l.column}`
     if (seen.has(k)) continue
     if (l.column !== '$row') {
       const c = columnOf(t, String(l.column))
-      if (!c || c.system || c.id !== l.column) { if (lax) continue; throw bad(`「${t.label}」에 그런 칸이 없어요.`, `"${t.label}" has no such column.`) }
-      if (parent && c.ref?.table !== parent.id) throw bad(`「${c.label}」은(는) 「${parent.label}」을(를) 가리키는 칸이 아니에요.`, `"${c.label}" does not point to "${parent.label}".`)
+      if (!c || c.system || c.id !== l.column) { if (lax) continue; throw bad(`「${t.label}」에 그런 열이 없어요.`, `"${t.label}" has no such column.`) }
+      if (parent && c.ref?.table !== parent.id) throw bad(`「${c.label}」은(는) 「${parent.label}」의 행을 고르는 열이 아니에요.`, `"${c.label}" does not point to "${parent.label}".`)
     } else if (parent) throw bad('이음이 올바르지 않아요.', 'The link is not valid.')
     seen.add(k); out.push({ step: l.step, source: l.source, table: t.id, column: l.column })
   }
-  if (!out.length) throw bad('단계와 이어진 칸이 하나도 없어요.', 'No step is linked to a column.')
+  if (!out.length) throw bad('단계와 이어진 열이 하나도 없어요.', 'No step is linked to a column.')
   const used = [...new Set(out.map((l) => l.table))]
   return { ops: make, links: out, tables: Object.fromEntries(used.map((t) => [t, { rows: tables[t]?.rows === 'step' ? 'step' : 'case' }])), owns: [...new Set((owns || []).map(String))].filter((t) => tableOf(after, t)?.id === t), ignored: (Array.isArray(ignored) ? ignored : []).filter((x) => steps.some((s) => s.id === x?.step) && x.source && !out.some((l) => l.step === x.step && l.source === x.source)).map((x) => ({ step: x.step, source: String(x.source).slice(0, 200) })), queries: Array.isArray(queries) ? queries : [], asks, after }
 }
@@ -242,7 +242,7 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     ;({ rows: [proc] } = await c.query('select * from pro_sor_processes where id=$1 for update', [proc.id]))
     if (version !== null && Number(version) !== proc.binding_version) throw err(409, L('다른 사람이 먼저 바꿨어요. 다시 열어서 확인해 주세요.', 'Someone else changed it first. Open it again.'), 'changed')
     // (under the lock of this process: of two who confirm at once, only the first makes its tables)
-    if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: proc.binding_version ? L(`「${name}」의 단계에 맞춰 칸을 더함`, `Added columns for the steps of "${name}"`) : L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
+    if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: proc.binding_version ? L(`「${name}」의 단계에 맞춰 열을 더함`, `Added columns for the steps of "${name}"`) : L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
     const v = proc.binding_version + 1
     await c.query('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [proc.id, v, JSON.stringify(p.links), JSON.stringify(p.tables), JSON.stringify(p.ignored), JSON.stringify(snapshot(steps)), user.id])
     for (const t of p.owns) {

@@ -29,7 +29,7 @@ test('DGA-M-01 지도의 건도 지금 단계별로 세고 단계에 적힌 값�
   const one = await start('모니터 둘(가상)', garam, '모니터 두 대'); await start('의자 하나(가상)', garam, null); await start('전등 넷(가상)', other, '전등 네 개')
   assert.deepEqual(by(await S.stats.run(W.admin, null, steps)), { [A]: 1, [B]: 2 }); assert.deepEqual(by(await S.stats.run(garam, null, steps)), { [A]: 1, [B]: 1 })
   const list = { table: 'cases', list: [{ column: 'name' }, { column: `${AT}/${actId(A)}/${FIELD}` }], where: [at] }, r = await S.stats.run(garam, null, list)
-  assert.deepEqual(r.list.rows.map((x) => x.cells).sort(), [['모니터 둘(가상)', '모니터 두 대'], ['의자 하나(가상)', null]].sort()); assert.ok(r.list.rows.some((x) => x.url === `/routines/${encodeURIComponent(one)}/work`)); assert.ok(!JSON.stringify(r).includes('전등')); assert.match(r.notes.join(' '), /1건은 아직 그 단계 전/)
+  assert.deepEqual(r.list.rows.map((x) => x.cells).sort(), [['모니터 둘(가상)', '모니터 두 대'], ['의자 하나(가상)', null]].sort()); assert.ok(r.list.rows.some((x) => x.url === `/routines/${encodeURIComponent(one)}/work`)); assert.ok(!JSON.stringify(r).includes('전등')); assert.match(r.notes.join(' '), /1건은 아직 값을 적는 단계에 이르지 않아 값이 없어요/)
   // the same through words: the model is told of the process by a short name
   const a = await S.ask(garam, { text: '물품 요청이 단계별로 몇 건이야' }, { chatFn: async (_, body) => { const p = JSON.parse(body).processes.find((x) => x.name === '물품(가상)'); return { plan: { ...steps, where: [{ ...at, value: p.id }, steps.where[1]] } } } })
   assert.equal(a.kind, 'answer'); assert.deepEqual(by(a.result), { [A]: 1, [B]: 1 })
