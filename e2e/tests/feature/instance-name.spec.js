@@ -128,7 +128,7 @@ test('F-IN-02 카드 → 업무 화면의 건 이름도 같은 이름', async ({
   expect(p.errors).toEqual([])
 })
 
-async function request(p, { company, contact, need, send = '신청 보내기' }) {
+async function request(p, { company, contact, need, send = '시작하기' }) {
   await p.getByTestId('board-request-open').click()
   const sheet = p.getByTestId('board-request')
   await sheet.locator('[data-field="company"] input').fill(company)
@@ -138,6 +138,9 @@ async function request(p, { company, contact, need, send = '신청 보내기' })
   await sheet.locator('[data-field="need"] textarea').fill(need)
   await sheet.getByRole('button', { name: send }).click()
   await expect(sheet).toHaveCount(0, { timeout: 20_000 })
+  // (the case it started opens: back to the board for its card)
+  await expect(p.getByTestId('work-panel')).toBeVisible({ timeout: 30_000 })
+  await p.goto(`/boards/${SD.PID}`)
 }
 const newest = async () => (await S.q(`select proc_inst_id, proc_inst_name from bpm_proc_inst where tenant_id=$1 and proc_def_id=$2 order by start_date desc, updated_at desc limit 1`, [TENANT, SD.PID]))[0]
 const named = async (instId, not) => expect.poll(async () => (await S.q('select proc_inst_name from bpm_proc_inst where proc_inst_id=$1', [instId]))[0]?.proc_inst_name, { timeout: 60_000 }).not.toBe(not)
@@ -168,7 +171,7 @@ test('F-IN-04 영어 화면의 신청 — 이름 언어 en, Lite 는 이름을 �
     const p = await open(browser, GARAM, WIDE, `/boards/${SD.PID}`, { lang: 'en' })
     await expect(p.getByTestId('board')).toBeVisible({ timeout: 30_000 })
     const before = FC.names.length
-    await request(p, { company: 'Jaram Soft (fictional)', contact: 'Gaeun Hong', need: 'One place for approvals', send: 'Send request' })
+    await request(p, { company: 'Jaram Soft (fictional)', contact: 'Gaeun Hong', need: 'One place for approvals', send: 'Start' })
     expect(FC.calls.at(-1).name_language).toBe('en')
     const inst = (await newest()).proc_inst_id
     await named(inst, PROC)

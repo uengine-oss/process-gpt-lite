@@ -25,7 +25,8 @@ const emit = defineEmits(['update:modelValue', 'as-is'])
 const unchecked = computed(() => uncheckedOf(props.items, props.modelValue))
 const unmet = computed(() => (props.verdict || props.checking ? [] : (props.check?.unmet || []).filter(Boolean)))
 // (what the person ticked since counts as met)
-const short = computed(() => (props.verdict?.unmet || []).filter((c) => !props.modelValue.includes(c)))
+// (no answer: nothing was found short — the person ticks them all, there is no 「그대로」)
+const short = computed(() => (props.verdict?.failed ? [] : props.verdict?.unmet || []).filter((c) => !props.modelValue.includes(c)))
 const note = (c) => props.verdict?.notes?.[c] || ''
 function toggle(d) {
   if (props.readonly) return

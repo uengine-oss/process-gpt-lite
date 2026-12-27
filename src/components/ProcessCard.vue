@@ -82,7 +82,7 @@ async function start(values = {}, asIs = false) {
     <template v-else-if="def">
       <FormCard v-if="def.startForm?.fields?.length" ref="form0" class="start-form" :fields="def.startForm.fields" :values="c.prefill || {}" submit-label="시작" :busy="busy" :optional="!!def.startForm.plain" @submit="start($event)" />
       <OntoCheckpoints v-if="criteria.length" class="crit" :model-value="hic.checked.value" :items="criteria" :verdict="hic.verdict.value" :checking="hic.checking.value" :blocked="hic.blocked.value" :busy="busy" as-is="그대로 시작하기" @update:model-value="hic.tick" @as-is="start({ ...(form0?.model || {}) }, true)" />
-      <button v-else class="dark-btn start" :disabled="busy" @click="start()">{{ busy ? '시작하는 중…' : '시작' }}</button>
+      <button v-if="!def.startForm?.fields?.length" class="dark-btn start" :disabled="busy" @click="start()">{{ busy ? '시작하는 중…' : '시작' }}</button>
     </template>
     <p v-if="err" class="err">{{ err }}</p>
   </div>

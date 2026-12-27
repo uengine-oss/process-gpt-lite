@@ -4,7 +4,7 @@
 //   칸      첫 단계가 남길 것을 정의가 이름 붙여 두었으면 그 칸들, 아니면 글 한 칸(result) — 업무 화면의 규칙 그대로(stepUi/fields.js).
 //   끝내나  사람이 거기서 적었으면 끝낸다. 카드에서 시작했으면(적은 글이 첫 단계를 위해 쓴 것이 아니다) 모델이 칸마다 적힌 것을 옮기고 완료 기준을 본다:
 //           모두 있으면 끝내고, 아니면 채워서 열어 둔다. 사람이 없는 시작(메일 자동 · 정해 둔 시각)은 채워서 열어 둔다 — 사람이 보고 낸다.
-//   열어 둠  첫 단계를 에이전트가 하거나, 파일을 남기거나, 거기서 길이 갈리면(사람이 결정한다) 시작이 대신 낼 수 없다: 채워서 연다.
+//   열어 둠  첫 단계가 파일을 남기거나 거기서 길이 갈리면(사람이 결정한다) 시작이 대신 낼 수 없다: 채워서 연다. 에이전트가 끝까지 하는 단계면 에이전트가 읽고 한다.
 //   내용 없이 시작한 건은 첫 단계가 빈 채로 열린다.
 import { L } from './lang.js'
 import { listedOutputs, typedValues, stepFields } from './stepUi/fields.js'
@@ -54,7 +54,15 @@ async function written(me, procKey, first, { body = '', values = null }) {
   RF.unchecked(refs.failed, values)
   const picks = first.fields.filter((f) => refs[f.key]).map((f) => ({ ...f, ...refs[f.key] }))
   const got = await RF.pickedOf(me, picks, values || {})
-  const typed = typedValues(first.fields.filter((f) => !refs[f.key]), values || {})
+  const own = first.fields.filter((f) => !refs[f.key]), typed = typedValues(own, values || {})
+  for (const f of own) {
+    if (blank(typed[f.key])) continue
+    if (!['number', 'boolean', 'select', 'multiselect', 'date', 'datetime', 'time'].includes(f.type) && String(typed[f.key]).length > 3000) throw err(400, L(`「${f.name}」은(는) 3,000자까지 적을 수 있어요.`, `"${f.name}" takes up to 3,000 characters.`))
+    // (never dropped without a word: a value its item cannot hold is said, by the item's name)
+    const v = fits(f, typed[f.key])
+    if (blank(v) || (f.type === 'multiselect' && v.length !== [typed[f.key]].flat().length)) throw err(400, L(`「${f.name}」에 맞지 않는 값이에요. 고쳐서 다시 눌러 주세요.`, `"${f.name}" can't hold this value. Correct it and press again.`))
+    if (f.type !== 'date') typed[f.key] = v
+  }
   const out = { ...typed, ...got }
   const lines = first.fields.filter((f) => !blank(out[f.key])).map((f) => `${f.name}: ${wordOf(f, out[f.key])}`)
   // (no items filled in but words given — an older screen, a caller of the API: the words are the result, and the step stays open for its items)
@@ -87,7 +95,7 @@ function fits(f, v) {
   const opt = (x) => f.options?.find((o) => o.value === String(x))?.value
   switch (f.type) {
     case 'number': { const n = Number(v); return Number.isFinite(n) ? n : null }
-    case 'boolean': return typeof v === 'boolean' ? v : null
+    case 'boolean': return typeof v === 'boolean' ? v : { true: true, false: false }[v] ?? null
     case 'select': return opt(v) ?? null
     case 'multiselect': return (Array.isArray(v) ? v : [v]).map(opt).filter((x) => x !== undefined)
     case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(v)) ? String(v) : null
@@ -130,7 +138,8 @@ export async function beginning(me, { view, entry, lanes = null, how, body = '',
   return { first, values: c.unmet.length ? { ...said, checkpointCheck: seen } : SC.withCheck(said, seen, first.checkpoints), close: !c.unmet.length, check: seen }
 }
 // what the case keeps of it (pro_po_cases.trigger): the first step was handed in with the start · what it opens with instead
-export const keptOf = (b) => ({ ...(b.close ? { first: 'done' } : b.values ? { filled: b.values } : {}) })
+// (the values are kept either way: a server that stops between making the first step and handing it in leaves it open with them)
+export const keptOf = (b) => ({ ...(b.close ? { first: 'done' } : {}), ...(b.values ? { filled: b.values } : {}) })
 const asked = (first) => `요청 글이 「${first.task}」 단계에서 할 일의 결과를 이미 담고 있어, 이 단계에서 더 할 일이 없다${first.what ? ` (이 단계가 하는 일: ${first.what})` : ''}`
 export const startAt = (key, step) => `start:${key}|${step}`
 
@@ -138,6 +147,9 @@ export const startAt = (key, step) => `start:${key}|${step}`
 export async function checkMapStart(me, { proc, entry, body = '', values = null }) {
   const { procGraph } = await import('./ontology/run.js')
   const view = await procGraph(proc)
+  // (one that does not start now is refused as its start is — run.js startCase)
+  const why = (await import('./ontology/events.js')).notStartable(view.proc)
+  if (why) throw err(409, why)
   const first = await ofMap(view, entry)
   if (!first.closes || !first.checkpoints.length) return null
   const said = await written(me, view.proc.key, first, { body, values })

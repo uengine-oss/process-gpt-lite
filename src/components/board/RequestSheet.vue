@@ -50,7 +50,7 @@ async function send(values = {}, asIs = false) {
         <div><p class="over" data-no-i18n>{{ name }}</p><h2>새 건</h2></div>
         <button class="x press" aria-label="닫기" @click="emit('close')">×</button>
       </header>
-      <p v-if="map && now?.closes === false" class="sub" data-testid="board-request-opens">첫 단계에 적을 내용이에요. 시작하면 그 단계가 적은 내용을 채운 채로 열려요.</p>
+      <p v-if="map && now?.closes === false" class="sub" data-testid="board-request-opens">{{ now.why === 'agent' ? '첫 단계는 에이전트가 해요. 적은 내용을 읽고 시작해요.' : '첫 단계에 적을 내용이에요. 시작하면 첫 단계가 이 내용을 담고 열려요.' }}</p>
       <p v-else class="sub" data-testid="board-request-next">적은 내용이 첫 단계의 결과가 돼요. 시작하면 바로 다음 단계로 넘어가요.</p>
       <label v-if="map?.entries?.length > 1" class="ent"><span>시작하는 단계</span>
         <select v-model="entry" data-testid="board-request-entry"><option v-for="x in map.entries" :key="x" :value="x">{{ x }}</option></select></label>

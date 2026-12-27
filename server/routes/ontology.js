@@ -211,7 +211,7 @@ export function ontologyRoutes(auth) {
       values = claimed ? EC.requestFromCard((await EC.ownCard(req.user, claimed))?.content, { proc, entry })
         : { procKey: proc, entry, subject: typed('subject', 300), body: typed('body', 3000), values: valuesOf(req.body?.values), check: tokenOf(req.body), from: typed('from', 300), customer: typed('customer', 200), kind: 'manual', file: null, odds: null }
       // (a board's 「＋ 신규」: the first step's content typed there — mapengine.js startMapCase typed; change process-board-case-flow D1)
-      if (!claimed && req.body?.typed === true && !values.body.trim() && !Object.keys(values.values || {}).length) throw S.err(400, L('첫 단계의 내용을 적어 주세요.', 'Write what the first step takes.'))
+      if (!claimed && req.body?.typed === true && !values.body.trim() && !Object.values(values.values || {}).some((v) => v !== null && v !== undefined && String(v).trim() !== '')) throw S.err(400, L('첫 단계의 내용을 적어 주세요.', 'Write what the first step takes.'))
       if (!claimed && req.body?.typed === true && String(req.body?.body ?? '').length > 3000) throw S.err(400, L('첫 단계의 내용은 3,000자까지 적을 수 있어요.', 'The first step takes up to 3,000 characters.'))
       r2 = await R.startCase(req.user, { ...values, picks, typed: !claimed && req.body?.typed === true })
     } catch (e) {

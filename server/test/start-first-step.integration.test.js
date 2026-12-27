@@ -7,6 +7,7 @@
 //   SF-S-05 카드에서 시작한 건: 모델이 칸을 옮기고 기준을 본다 — 다 있으면 끝내고, 모자라면 채워서 까닭과 함께 연다 · 모델이 없으면 연다
 //   SF-S-06 시작이 대신 낼 수 없는 첫 단계(갈림길 · 파일 · 에이전트)와 사람이 없는 시작은 채워서 연다 · 내용 없는 시작은 빈 채로 연다
 //   SF-S-07 완료 기준 확인: 채운 것 · 모자란 것과 까닭 · 모델이 없으면 failed · 확인은 그 글에만 붙는다(고친 글 · 지어낸 확인 · 남의 단계)
+//   SF-S-09 단계가 하나뿐인 프로세스는 시작이 곧 끝이다 · 시작하다 서버가 멈춘 건은 적은 값을 채운 첫 단계로 이어진다
 //   SF-S-08 두 번 누른 시작은 건 둘, 첫 단계는 각각 한 번 · 다음 단계는 하나씩
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/start-first-step.integration.test.js
 import test, { after, mock } from 'node:test'
@@ -44,7 +45,8 @@ G.seed(TENANT, {
   tasks: [task('의뢰 받기', '영업'), task('가공 검토', '영업'), task('품목 접수', '설계', `outputs:\n  - name: 품목\n  - name: 수량\n    type: number\ncheckpoints:\n${CRIT.map((c) => `  - ${c}`).join('\n')}\n`),
     task('갈라 보기', '영업'), task('간단히', '영업'), task('제대로', '영업'), task('제안서 쓰기', '영업', 'outputs:\n  - name: 제안서\n    format: docx\n'), task('자동 집계', '영업', 'runner: agent\n')],
   processes: [proc('p:ss-a', '가공 의뢰(가상)', ['의뢰 받기', '가공 검토']), proc('p:ss-b', '품목 접수(가상)', ['품목 접수', '가공 검토']), proc('p:ss-c', '갈림 먼저(가상)', ['갈라 보기', '간단히', '제대로']),
-    proc('p:ss-d', '파일 먼저(가상)', ['제안서 쓰기', '가공 검토']), proc('p:ss-e', '에이전트 먼저(가상)', ['자동 집계', '가공 검토'])],
+    proc('p:ss-w', '관찰만(가상)', ['품목 접수', '가공 검토'], { status: 'paused' }),
+    proc('p:ss-d', '파일 먼저(가상)', ['제안서 쓰기', '가공 검토']), proc('p:ss-e', '에이전트 먼저(가상)', ['자동 집계', '가공 검토']), proc('p:ss-auto', '자동 단계(가상)', ['의뢰 받기', '가공 검토'], { status: 'adopted' }), proc('p:ss-doc', '자동 파일 먼저(가상)', ['제안서 쓰기', '가공 검토'], { status: 'adopted' }), proc('p:ss-one', '한 번에(가상)', ['간단히'])],
   next: [{ from: '의뢰 받기', to: '가공 검토', p: 1, n: 9 }, { from: '품목 접수', to: '가공 검토', p: 1, n: 9 }, { from: '가공 검토', to: '__end__', p: 1, n: 9 }, { from: '갈라 보기', to: '간단히', p: 0.5, n: 5 }, { from: '갈라 보기', to: '제대로', p: 0.5, n: 4 },
     { from: '간단히', to: '__end__', p: 1, n: 5 }, { from: '제대로', to: '__end__', p: 1, n: 4 }, { from: '제안서 쓰기', to: '가공 검토', p: 1, n: 9 }, { from: '자동 집계', to: '가공 검토', p: 1, n: 9 }],
 })
@@ -83,6 +85,10 @@ test('SF-S-02 이름 붙은 칸이 있는 첫 단계 — 그 칸을 받고, 그 
   assert.deepEqual([v[autoKey('품목')], v[autoKey('수량')], v.result], ['브래킷', 200, '품목: 브래킷\n수량: 200'])
   const [row] = await data.rows()
   assert.deepEqual([row['품목'], Number(row['수량'])], ['브래킷', 200])
+  // what an item cannot hold is said by its name, and nothing starts
+  const n = async () => (await q('select count(*)::int as n from pro_po_cases where tenant_id=$1', [TENANT]))[0].n, was = await n()
+  for (const values of [{ [autoKey('품목')]: '축', [autoKey('수량')]: '열 개쯤' }, { [autoKey('품목')]: '가'.repeat(3001) }]) assert.match((await code(startCase(garam, { procKey: 'p:ss-b', entry: '품목 접수', values, typed: true }), 400)).message, /「(품목|수량)」/)
+  assert.equal(await n(), was)
 })
 test('SF-S-03 스냅샷 정의로 도는 건 — 첫 단계를 낸 것으로 시작한다', async () => {
   fc.calls.length = 0
@@ -153,6 +159,14 @@ test('SF-S-06 시작이 대신 낼 수 없는 첫 단계 · 사람이 없는 시
     assert.deepEqual([f.closes, f.why], [false, why])
     assert.deepEqual((await steps((await startCase(garam, { procKey: key, entry, body: '브래킷', typed: true })).instId)).map((t) => t.status), ['IN_PROGRESS'], key)
   }
+  // the agent's to the end: it stays the agent's · an agent's draft for a person: what the person wrote is the hand-in, nothing is drafted
+  const mode = async (inst) => (await q('select activity_name as n, status::text as s, agent_mode::text as m from todolist where proc_inst_id=$1 order by start_date, status', [inst])).map((t) => [t.n, t.s, t.m])
+  assert.deepEqual(await mode((await startCase(garam, { procKey: 'p:ss-e', entry: '자동 집계', body: '브래킷', typed: true })).instId), [['자동 집계', 'IN_PROGRESS', 'COMPLETE']])
+  assert.deepEqual((await mode((await startCase(garam, { procKey: 'p:ss-auto', entry: '의뢰 받기', body: '브래킷', typed: true })).instId)).filter((t) => t[0] === '의뢰 받기'), [['의뢰 받기', 'DONE', null]])
+  // run by the definition, a file the agent drafts: not handed in, not filled — the agent reads the request
+  const doc = await startCase(garam, { procKey: 'p:ss-doc', entry: '제안서 쓰기', body: '브래킷 제안', typed: true, engine: 'bpm' })
+  const [dt] = await q(`select id::text as id, status::text as s, output::text as o, (select a->>'agentMode' from proc_def d, jsonb_array_elements(d.definition::jsonb->'activities') a where d.id=todolist.proc_def_id and a->>'name'='제안서 쓰기' limit 1) as m from todolist where proc_inst_id=$1 and activity_name='제안서 쓰기'`, [doc.instId])
+  assert.deepEqual([dt.s, dt.m, dt.o], ['IN_PROGRESS', 'draft', null])
   const r = await startCase(garam, { procKey: 'p:ss-a', entry: '의뢰 받기', subject: '의뢰', body: '메일 글', kind: 'mail', unattended: true })
   assert.deepEqual((await steps(r.instId)).map((t) => t.name), ['의뢰 받기'])
   const e = await startCase(garam, { procKey: 'p:ss-a', entry: '의뢰 받기' })
@@ -173,6 +187,7 @@ test('SF-S-07 완료 기준 확인 — 까닭과 함께, 그 글에만', async (
   await code(E.checkTodo({ me: hayun, todoId: '00000000-0000-0000-0000-000000000000', values }), 404)
   await code(FS.checkMapStart(garam, { proc: 'p:ss-b', entry: '품목 접수', values: {} }), 400)
   assert.equal(await FS.checkMapStart(garam, { proc: 'p:ss-a', entry: '의뢰 받기', body: 'x' }), null)
+  await code(FS.checkMapStart(garam, { proc: 'p:ss-w', entry: '품목 접수', values: { [autoKey('품목')]: '축' } }), 409) // (관찰: refused as its start is)
   // handed in as it is: the check stays with the result, what it met is ticked
   const SC = await import('../lib/stepCheck.js')
   assert.equal(SC.opened(c.seal, { at: `todo:${t.id}`, values: { ...values, result: '고친 글' }, fields: [{ key: autoKey('품목'), name: '품목' }] }), null)
@@ -181,6 +196,20 @@ test('SF-S-07 완료 기준 확인 — 까닭과 함께, 그 글에만', async (
   await E.submitTodo({ me: hayun, todoId: t.id, values: { ...values, checkpointCheck: { met: CRIT, unmet: [] } }, check: c.seal })
   const v = val((await steps(r.instId)).find((x) => x.id === t.id))
   assert.deepEqual([v.checkpointCheck.unmet, v.checkpointsChecked], [CRIT.slice(1), CRIT.slice(0, 1)])
+})
+test('SF-S-09 단계가 하나뿐이면 시작이 곧 끝 · 시작하다 멈춘 건은 적은 값으로 채워 연다', async () => {
+  const r = await startCase(garam, { procKey: 'p:ss-one', entry: '간단히', body: '바로 끝낸 일', typed: true }), l = await steps(r.instId)
+  assert.deepEqual([line(l), val(l[0]).result], [[['간단히', 'DONE']], '바로 끝낸 일'])
+  const [i] = await q('select status::text as status from bpm_proc_inst where proc_inst_id=$1', [r.instId])
+  assert.equal(i.status, 'COMPLETED')
+  assert.ok((await WK.workOf(garam, r.instId)).work, '끝난 건의 업무 화면이 열린다')
+  // the server stopped after the first step was made, before it was handed in: as its row was then
+  model = judge()
+  const s = await startCase(garam, { procKey: 'p:ss-b', entry: '품목 접수', values: { [autoKey('품목')]: '브래킷', [autoKey('수량')]: 200 }, typed: true })
+  const [t] = (await steps(s.instId)).filter((x) => x.name === '품목 접수')
+  await q(`update todolist set status='IN_PROGRESS', output=null, draft=null where id::text=$1`, [t.id])
+  const v = (await (await import('../lib/processes.js')).getTodo(t.id)).values
+  assert.deepEqual([v[autoKey('품목')], v[autoKey('수량')]], ['브래킷', 200])
 })
 test('SF-S-08 함께 누른 시작은 각각 한 번씩 끝난다', async () => {
   const two = await Promise.all([1, 2].map((i) => startCase(garam, { procKey: 'p:ss-a', entry: '의뢰 받기', body: `동시 ${i}`, typed: true })))

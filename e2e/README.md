@@ -6143,3 +6143,28 @@ cd e2e && PKG_GITHUB=1 ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright
 | 고객사 칸은 등록한 고객을 고름 · 없으면 그 자리에서 등록 · 「거래 안 함」은 빠짐 · 고객사 등록이 함께 설치됨 | design D8 | CPE-C-01 · F-PKG-01 · F-CPE-06 | DB · feature | ✅ |
 | 휴대폰 390 밝게 · 어둡게 · 넘침 없음 · 영어 | — | F-PKG-04 · 05 · F-CPE-04 | feature | ✅ |
 | 진짜 GitHub 에서 받기 · 실제 모델의 초안 · 실제 Process GPT 서비스로 끝까지 | — | — | 남은 일 | ✗ |
+
+### 215. 시작이 첫 단계의 결과 · 완료 기준은 AI 가 먼저 · 자료가 실제로 쌓임 (변경 `openspec/changes/start-fills-first-step`(ADR `design.md`), 스펙 델타 `process-board` · `map-case-view` · `process-map-formal` · `company-data`)
+
+자기 스택(회사 `sor-test-sff`) · 그래프 · 엔진 · GitHub 저장소 · 모델은 대역. 모델은 시험이 정한 답을 하거나 답하지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람은 모두 지어낸 것. 사진은 change 의 `e2e/`(`SFF_SHOTS` 로 바꿈).
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/start-first-step.integration.test.js   # SF-S-01~08 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/start-fills-data.integration.test.js   # SF-D-01~07 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --project=feature tests/feature/start-fills-first-step.spec.js --workers=1   # F-SFF-01~07
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 「＋ 신규」 → 다음 단계가 열림 → 「데이터」에 한 줄: 지도 · 패키지 · 등록된 정의 | 녹화 12-27 | F-SFF-01~03 · SF-S-01 · 04 | feature · DB | ✅(엔진 · 모델은 대역) |
+| 첫 단계의 이름 붙은 칸 · 맞지 않는 값 · 스냅샷 정의로 도는 건 | design D2 | SF-S-02 · 03 | DB | ✅ |
+| 카드의 요청 · 사람이 없는 시작 · 갈림길 · 파일 · 에이전트가 첫 단계 | design D3 | SF-S-05 · 06 | DB | ✅ |
+| 완료 기준: 까닭 · 고치기 · 그대로 · AI 가 답하지 못함 | 녹화 12-27 | F-SFF-04 · SF-S-07 | feature · DB | ✅(모델은 대역) |
+| 고친 글 · 지어낸 확인 · 남의 단계 | design D4 | SF-S-07 | DB | ✅ |
+| 옛 이음이 저절로 옮겨지고 지난 건이 한 번씩, 사람이 고친 행은 그대로 | design D5 · D6 | SF-D-03~05 | DB | ✅ |
+| 이은 단계를 거친 건이 없을 때 · 새 열 더하기 | design D7 | SF-D-06 · 07 | DB | ✅ |
+| 이미 쌓는 프로세스 · 제안의 진행 · 까닭 · 다시 하기 | 녹화 12-27 | F-SFF-05 · SF-D-02 | feature · DB | ✅ |
+| 채팅의 프로세스 카드: 시작 단추 하나, 적은 것이 첫 단계의 결과 | 독립 검증 | F-SFF-07 | feature | ✅ |
+| 단계가 하나뿐인 프로세스 · 시작하다 서버가 멈춤 | 독립 검증 | SF-S-09 | DB | ✅ |
+| 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-SFF-06 | feature | ✅ |
+| 실제 모델의 판단 · 실제 completion 으로 끝까지 · 운영의 옛 이음 | — | — | 남은 일 | ✗ |

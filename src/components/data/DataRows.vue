@@ -1,6 +1,6 @@
 <script setup>
 // 테이블 하나의 행: 찾기 · 차례 · 더하기 · 엑셀. 누르면 그 행의 화면으로 간다. 휴대폰은 카드
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { api } from '../../api.js'
 import DataForm from './DataForm.vue'
@@ -16,6 +16,12 @@ async function load() {
   try { const r = await call(`/data/tables/${encodeURIComponent(props.id)}/rows${q({ c: c.value, search: search.value.trim(), page: page.value, sort: sort.value.by, dir: sort.value.by ? sort.value.dir : null, by: route.query.by, row: route.query.of })}`); if (k !== n.value) return; d.value = r; err.value = ''; if (r.columns.some((x) => x.kind === 'person')) needFolk() } catch (e) { if (k === n.value) { err.value = e.message; if (e.status === 404) d.value = null } } finally { if (k === n.value) busy.value = false }
 }
 onMounted(load)
+// an empty table a process fills: looked at again every few seconds, so the first row shows by itself (a step just handed in takes a moment to
+// come in); and whenever the person comes back to this window. Not while they are adding, searching or in the sheet
+const quiet = () => !document.hidden && !busy.value && !add.value && !sheet.value && !bring.value && !search.value.trim()
+const seen = () => { if (quiet()) load() }, tick = setInterval(() => { if (props.from && d.value && !d.value.rows.length && quiet()) load() }, 4000)
+document.addEventListener('visibilitychange', seen)
+onBeforeUnmount(() => { clearInterval(tick); document.removeEventListener('visibilitychange', seen) })
 let t = null
 watch(search, () => { clearTimeout(t); t = setTimeout(() => { page.value = 0; load() }, 220) })
 watch(() => [props.id, route.query.c, route.query.by, route.query.of], () => { d.value = null; page.value = 0; sort.value = { by: null, dir: 'asc' }; load() })

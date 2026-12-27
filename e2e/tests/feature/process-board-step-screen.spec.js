@@ -291,7 +291,7 @@ test('F-PSS-04 지도에서 바로 도는 건 — 같은 화면, 영업 팀장�
   await p.getByTestId('board-request').getByRole('button', { name: '시작하기' }).click()
   await expect(p.getByTestId('work-panel')).toHaveAttribute('data-state', 'mine', { timeout: 60_000 })
   const inst = decodeURIComponent(new URL(p.url()).pathname.split('/')[2])
-  await btn(p, '승인').click()
+  // (what was typed is the first step's result: the case opens at the step after it — change start-fills-first-step)
   await expect(p.getByTestId('work-step')).toContainText(X.STEP, { timeout: 60_000 })
   const special = `진행 · ${X.SPECIAL}`
   await expect(btn(p, special)).toHaveAttribute('aria-disabled', 'true')
