@@ -1,7 +1,7 @@
 // 기준 사본 한 벌과 날마다 견주기(change restore-from-change-log)를 실제 DB 와 저장소로.
 //   KB-01 뜨고 되읽기 · 잠금   KB-02 기록이 끊긴 날을 메움(앞으로 · 뒤로)   KB-03 개인정보를 지우면 버림   KB-04 넘치면 남기지 않음
 //   KB-05 견주기: 같음 · 다름 · 알림 · 값은 남지 않음   KB-06 한도 · 나눠 보기 · 서버 둘   KB-07 사본을 멈추는 기준   KB-08 옛 집 올리기와 하루의 차례
-//   KB-09 지난날의 표 꺼내기
+//   KB-09 지난날의 표 꺼내기   KB-10 관리자만   KB-11 회사가 가진 DB
 // 이 시험만의 회사를 만들고 만든 것만 지운다. Run: node --test --experimental-test-module-mocks test/keep-base-and-check.integration.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -125,4 +125,17 @@ t('KB-09 지난날의 표를 꺼내면 다른 사본 곁에 놓이고, 개인정
   const got = () => sql(`select a, n::int as n, p from $sys."${r.copy}" order by a`); assert.deepEqual(await got(), [{ a: '가', n: 1, p: '010-1' }, { a: '나', n: null, p: '010-2' }])
   await S.rows.erase(boss, null, x.id, a, { columns: ['p'] }); assert.deepEqual((await got()).map((z) => z.p), [null, '010-2'])
   assert.equal((await S.changes(boss)).filter((c) => c.kind === 'past').length, 0)
+})
+t('KB-10 준비 상태는 관리자만 본다', async () => {
+  const s = await S.keeping(boss); assert.equal(s.need, 14); assert.ok(s.copies.sets >= 1)
+  const other = await W.person('김가상', 'k'); await assert.rejects(S.keeping(other), (e) => e.status === 403 || e.status === 404)
+})
+t('KB-11 회사가 가진 DB 가 집이면 기준 사본도 그 DB 안에만 있다', async () => {
+  const x = await shelf(), a = await add(x, { a: '가', n: 3, p: '010-9' }); await sql(`delete from $sys.erased`); await BA.discard(await own((c) => BA.forget(c, conn))); assert.deepEqual(await objects(), [])
+  process.env.PRO_SOR_PRIVATE_HOSTS = '1'
+  const d = config.db, mine = { ...conn, kind: 'own', secret: await DB.seal(conn.id, { host: d.host, port: d.port, user: d.user, password: d.password, database: d.database }) }
+  try {
+    const r = await BA.take(mine); assert.ok(r.rows >= 1); assert.deepEqual(await objects(), []); assert.ok((await sql('select count(*)::int as n from $sys.base_parts'))[0].n >= 1); assert.equal((await latest()).secret, null)
+    await edit(x, a, { n: 4 }); assert.ok((await CK.lookBase(mine)).every((k) => k.result === 'same')); await S.rows.erase(boss, null, x.id, a, { columns: ['p'] }); assert.equal((await sql('select count(*)::int as n from $sys.base_parts'))[0].n, 0)
+  } finally { await DB.forgetPool(conn.id); delete process.env.PRO_SOR_PRIVATE_HOSTS }
 })

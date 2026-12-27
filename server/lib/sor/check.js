@@ -12,11 +12,12 @@ import * as BA from './base.js'
 import { quoted } from './types.js'
 import { q } from '../supa.js'
 
-export const LIMIT = { seconds: () => Number(process.env.PRO_SOR_CHECK_SECONDS || 60), statementMs: 10_000, rows: 200_000, old: 9 }
+export const LIMIT = { seconds: () => Number(process.env.PRO_SOR_CHECK_SECONDS || 60), statementMs: 10_000, rows: 500_000, old: 9 }
 export const NEED = { days: 14, base: 8 }
 const DAY = 86400_000
 const share = (rows, day) => { const of = Math.max(1, Math.ceil(rows / LIMIT.rows)); return of > 1 ? { of, n: day % of } : null }
-const quiet = (c) => c.query(`set local max_parallel_workers_per_gather = 0; set local work_mem = '32MB'`)
+// (how many rows a share has is not something the planner can tell: it takes them for a few hundred and goes through the log once for each of them)
+const quiet = (c) => c.query(`set local max_parallel_workers_per_gather = 0; set local work_mem = '32MB'; set local enable_nestloop = off`)
 async function note(conn, r) {
   await DB.tx(conn, { role: 'own' }, (c) => c.query(`insert into ${quoted(DB.sysOf(conn))}.checks (kind, mark_id, table_id, label, result, why, rows, wrong, detail, slices, ms) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [r.kind, r.mark, r.table, r.label, r.result, r.why || null, r.rows ?? null, r.wrong ?? null, r.detail ? JSON.stringify(r.detail) : null, r.slices || 1, Math.round(r.ms || 0)]))
@@ -64,7 +65,8 @@ export async function look(conn, { seconds = LIMIT.seconds(), now = false } = {}
   await tell(conn, job.mark, out)
   return out
 }
-export async function lookBase(conn, { seconds = LIMIT.seconds() } = {}) {
+// (once a week, and most of it is reading the set back: five times a day's share)
+export async function lookBase(conn, { seconds = LIMIT.seconds() * 5 } = {}) {
   const b = await DB.tx(conn, { role: 'own', readOnly: true }, (c) => BA.latest(c, conn))
   if (!b || b.stale) return null
   const until = Date.now() + seconds * 1000, day = Math.floor(Date.now() / DAY), shape = (await DB.tx(conn, { role: 'own', readOnly: true }, (c) => PA.marks(c, conn, 'id = $1', [b.mark_id])))[0].shape
@@ -87,7 +89,7 @@ async function tell(conn, key, out) {
 export async function state(conn) {
   const sys = quoted(DB.sysOf(conn))
   return DB.tx(conn, { role: 'own', readOnly: true }, async (c) => {
-    const { rows: [r] } = await c.query(`with last as (select max(at) as at from ${sys}.checks where result in ('different', 'unreachable')), since as (select k.* from ${sys}.checks k, last where k.result = 'same' and (last.at is null or k.at > last.at))
+    const { rows: [r] } = await c.query(`with last as (select max(at) as at from ${sys}.checks where result in ('different', 'unreachable')), since as (select k.* from ${sys}.checks k, last where k.result = 'same' and (last.at is null or (k.at at time zone 'UTC')::date > (last.at at time zone 'UTC')::date))
       select (select max(at) from ${sys}.checks) as last, (select count(distinct (at at time zone 'UTC')::date)::int from since where kind <> 'base') as days, (select count(*)::int from since where kind = 'week') as week, (select count(*)::int from since where kind = 'base') as base,
         (select coalesce(json_agg(json_build_object('id', x->>'id', 'label', x->>'label')), '[]') from (select shape from ${sys}.marks order by at desc limit 1) m cross join lateral jsonb_array_elements(m.shape) x
            where coalesce((select count(distinct (k.at at time zone 'UTC')::date) >= max(k.slices) from since k where k.table_id = x->>'id' and k.kind <> 'base'), false) is not true) as unseen`)

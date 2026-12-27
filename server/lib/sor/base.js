@@ -15,7 +15,7 @@ import { kept } from './kept.js'
 import { quoted } from './types.js'
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip)
-export const KEEP = { days: 7, ms: 10 * 60_000, part: 32 * 1024 * 1024, rows: 2000, bytes: () => Number(process.env.PRO_SOR_BASE_MAX_MB || 2048) * 1024 * 1024 }
+export const KEEP = { days: 7, ms: 10 * 60_000, part: 8 * 1024 * 1024, rows: 2000, bytes: () => Number(process.env.PRO_SOR_BASE_MAX_MB || 2048) * 1024 * 1024 }
 const FIELDS = `b.id, b.at, (extract(epoch from b.at) * 1000000)::bigint::text as us, b.mark_id, b.place, b.secret, b.parts, b.rows::text as rows, b.bytes::text as bytes`
 // an erasing that had begun when the set was read is told by its time: one that began up to five minutes before may not be in it
 const STALE = (sys) => `exists (select 1 from ${sys}.erased e where e.at > b.at - interval '5 minutes')`
