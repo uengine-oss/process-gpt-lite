@@ -65,7 +65,7 @@
 | 차례 | 어디에 | 무엇을 |
 |---|---|---|
 | 1 | 위의 올리기 | 먼저 켜져 있어야 한다 |
-| 2 | 데이터베이스 | `server/sql/101_learned_ways.sql`, 확인은 `server/sql/verify/101_learned_ways.sql` |
+| 2 | 데이터베이스 | `server/sql/106_learned_ways.sql`, 확인은 `server/sql/verify/106_learned_ways.sql` |
 | 3 | 켜기 전 확인 | 실제 모델로 앞뒤를 잰다: `cd server && node eval/learnedWays/bench.mjs --plan --low <낮은 모델> --high <높은 모델>`이 횟수와 어림 비용을 보인다. 돌리는 법과 여섯 기준은 그 파일의 첫머리와 설계에 있다. 아직 하지 않은 시험이다 |
 | 4 | Lite 화면 | 설정 → 시스템 설정 → 단계별 모델 전환에서 **해낸 방식 배우기**를 켜고, 회사 전체가 하루에 배울 수 있는 횟수(기본 30번)를 정한다. 한 사람은 그 3분의 1(기본 10번)까지다. 한 번 배울 때 모델을 부르는 횟수는 백 번까지다. 보통 열에서 스무 번이다. 관리자에게는 회사의 합계만 보이고 누가 무엇을 배웠는지는 보이지 않는다 |
 
@@ -87,4 +87,4 @@ cd server && node --test --test-concurrency=1 test/learnedDraft.test.js test/lea
 cd e2e && ~/.claude/tools/lite/reclock.sh run raise-model -- npx playwright test --project=feature --workers=1 tests/feature/raise-model.spec.js tests/feature/learned-ways.spec.js
 ```
 
-실제 모델은 부르지 않는다. 에이전트 서비스와 게이트웨이는 대역이고, 개발 데이터베이스에 SQL 100 · 101이 있어야 한다.
+실제 모델은 부르지 않는다. 에이전트 서비스와 게이트웨이는 대역이고, 개발 데이터베이스에 SQL 100 · 106이 있어야 한다.

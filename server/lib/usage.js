@@ -88,7 +88,7 @@ export function labels() {
   if (project) tags.push(`project:${project}`)
   if (tenant) tags.push(`tenant:${tenant}`)
   // (one piece of work whose cost is shown to its person: lib/learned/ways.js — an agent run sends its own run tag)
-  if (ok(ID, u.run)) tags.push(`run:${u.run}`)
+  if (ok(ID, u.costRun)) tags.push(`run:${u.costRun}`)
   tags.push(`user:${ok(ID, u.userId) || NO_ONE}`)
   return { tags }
 }

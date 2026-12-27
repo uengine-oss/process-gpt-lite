@@ -55,7 +55,7 @@ async function sourcesOf(userId, { query = q } = {}) {
   const [projects, used, learned] = await Promise.all([
     plansOf(userId, { limit: LIMITS.projects, run: query }),
     usedOf(userId, query),
-    // (a private way learned from a raised answer is told of only by lib/learned — also when a project's principles list it; before sql/101: none)
+    // (a private way learned from a raised answer is told of only by lib/learned — also when a project's principles list it; before sql/106: none)
     query(`select w.skill from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private' where w.tenant_id=$1 and w.user_id=$2`, [T(), String(userId)]).catch(() => []),
   ])
   const data = { projects: projects.map((r) => ({ id: String(r.thread), title: clean(r.title, 80), note: r.raw })), used: used.map((r) => ({ skill: String(r.skill), thread: String(r.thread), n: Number(r.n) || 0 })), learned: learned.map((r) => String(r.skill)) }

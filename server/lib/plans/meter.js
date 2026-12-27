@@ -16,7 +16,7 @@ import { usdPerCredit } from './catalog.js'
 const LOCK = 7_120_431
 const LOOKBACK = "interval '3 minutes'"
 const BATCH = 1000
-// (a database without sql/101 yet keeps its ledger as before, without the run)
+// (a database without sql/106 yet keeps its ledger as before, without the run)
 let hasRun = false
 const runColumn = async (client) => (hasRun ||= (await client.query(`select 1 from information_schema.columns where table_schema='public' and table_name='pro_billing_usage' and column_name='run_id'`)).rows.length > 0)
 

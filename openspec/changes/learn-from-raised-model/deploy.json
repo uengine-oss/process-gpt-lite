@@ -1,8 +1,8 @@
 {
   "prod_sql": [
     {
-      "file": "server/sql/101_learned_ways.sql",
-      "verify": "server/sql/verify/101_learned_ways.sql"
+      "file": "server/sql/106_learned_ways.sql",
+      "verify": "server/sql/verify/106_learned_ways.sql"
     }
   ],
   "deploy_check": {

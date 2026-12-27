@@ -28,7 +28,7 @@
 - [x] 5.0 클래식 agent-feedback, skill-creator, Lite의 스킬 · 습관 · 프로세스 조사. 나누지 않고 한 PR로 하기로 정함(design 「나누지 않은 까닭」)
 - [x] 5.1 시험 먼저: 어긋나는 사례(가) · 수십 건(나) · 함께 불리는 둘(다) · 회귀에서 떨어짐(라). `server/test/learnedStudy.test.js`, 측정 도구의 대본 모델 `server/test/learnedBench.test.js`
 - [x] 5.2 [P] 사례 만들기와 거르기, 통합 판단, 관문, 나누기(LW-38~50, LW-58) — 데이터베이스 없이 `server/lib/learned/study.js`
-- [x] 5.3 [P] 사례 · 함께 읽은 기록 · 상위 방식 · 하루 횟수의 테이블과 권한, 보관(LW-54~56) — `server/sql/101_learned_ways.sql` · `server/lib/learned/cases.js`
+- [x] 5.3 [P] 사례 · 함께 읽은 기록 · 상위 방식 · 하루 횟수의 테이블과 권한, 보관(LW-54~56) — `server/sql/106_learned_ways.sql` · `server/lib/learned/cases.js`
 - [x] 5.4 [P] 배우기 비용의 꼬리표와 관리자의 하루 횟수(DA-UT-04, LW-56)
 - [x] 5.5 초안과 저장을 새 판단에 잇기: 초안 둘 · 고친 글 · 끊긴 저장(5.2 · 5.3 뒤)(LW-23, LW-52, LW-53)
 - [x] 5.6 상위 방식: 찾기 · 판단 · 확인 · 저장 · 안내의 차례(5.2 · 5.3 뒤)(LW-51, LW-57)

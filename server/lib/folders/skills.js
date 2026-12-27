@@ -393,7 +393,7 @@ export async function keepPrivate(folder, user) {
   await q(`update pro_skill_visibility set asked_at=coalesce(asked_at, now()) where tenant_id=$1 and skill_name=$2 and author_id=$3`, [T(), folder.settings.skill_name, user.id])
 }
 
-// the learned ways of a person (lib/learned/ways.js · sql/101) → {all, off, resting}: off = put away, or every one while the company has
+// the learned ways of a person (lib/learned/ways.js · sql/106) → {all, off, resting}: off = put away, or every one while the company has
 // learning off; one shared with the company is a company skill, and none of these — handed to no run, however it is called; resting = handed only when called by name
 export async function learnedOf(userId) {
   const rows = await q(`select w.skill, w.paused, w.removed_at from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill

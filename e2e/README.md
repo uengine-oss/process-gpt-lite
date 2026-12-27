@@ -6233,7 +6233,7 @@ cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.m
 
 ### 219. 높은 모델이 해낸 방식 배우기 — 묻기 · 거른 초안 · 다음 일에 쓰기 · 앞뒤 보기 · 쉬게 하기 (변경 `openspec/changes/learn-from-raised-model`(ADR `design.md`), 스펙 `learned-ways`)
 
-자기 스택(`lib/raiseStack.js` — BFF 8968 · Vite 5368부터 빈 포트, 대역 게이트웨이 8966 · 대역 에이전트 서비스 8967, 회사 `learn-ui`)과 개발 DB(SQL 100 · 101)를 쓴다. 에이전트와 모델은 대역이다.
+자기 스택(`lib/raiseStack.js` — BFF 8968 · Vite 5368부터 빈 포트, 대역 게이트웨이 8966 · 대역 에이전트 서비스 8967, 회사 `learn-ui`)과 개발 DB(SQL 100 · 106)를 쓴다. 에이전트와 모델은 대역이다.
 
 | 무엇을 | 근거 | 시험 | 단계 | 상태 |
 |---|---|---|---|---|

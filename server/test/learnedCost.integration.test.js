@@ -8,7 +8,7 @@ import { pass } from '../lib/plans/meter.js'
 
 const up = await q('select run_id from pro_billing_usage limit 1').then(() => true, () => false)
 after(() => pool.end())
-test('run:<id> 꼬리표가 있으면 그 실행의 비용으로 적히고, 없으면 비어 있다', { skip: up ? false : 'no database (or sql/101 not applied)' }, async () => {
+test('run:<id> 꼬리표가 있으면 그 실행의 비용으로 적히고, 없으면 비어 있다', { skip: up ? false : 'no database (or sql/106 not applied)' }, async () => {
   const c = await pool.connect(), connect = pool.connect, T = `cost-${crypto.randomBytes(3).toString('hex')}`
   try {
     await c.query('begin')

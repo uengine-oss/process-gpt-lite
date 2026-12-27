@@ -10,7 +10,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import express from 'express'
-const stamp = crypto.randomBytes(3).toString('hex')
+const stamp = crypto.randomBytes(3).toString('hex').replace(/\d/g, (d) => 'ghijklmnop'[d]) // (letters only: five digits in a row read as an amount, and names with it go into cases)
 const T = `learn-${stamp}`
 const ROOT = await fsp.mkdtemp(path.join(os.tmpdir(), 'pgl-learn-'))
 await fsp.mkdir(path.join(ROOT, 'pgpt', 'services'), { recursive: true })
@@ -20,7 +20,7 @@ process.env.PRO_PLAN_GUARD = 'on'
 const { tenantStore } = await import('../lib/tenantStore.js')
 const { q, pool } = await import('../lib/supa.js')
 const up = await q('select 1 from pro_learned_ways limit 1').then(() => true, () => false)
-const it = (name, fn) => test(name, { skip: up ? false : 'no database (or sql/101 not applied)' }, fn)
+const it = (name, fn) => test(name, { skip: up ? false : 'no database (or sql/106 not applied)' }, fn)
 const realFetch = globalThis.fetch, enc = new TextEncoder()
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -669,6 +669,12 @@ it('LW-28 저장하다 서버가 멈추면 고친 초안이 다시 열리고, �
   await q(`update pro_learned_drafts set state='saving', body=$3, description=$4, skill=null, updated_at=now() - interval '5 minutes' where tenant_id=$1 and msg_id=$2`, [T, m.id, mine.body, d.description])
   const back = await api(learnUrl(m.id, '/draft'))
   assert.deepEqual([back.state, back.body], ['ready', mine.body])
+  // (멈췄는지는 데이터베이스의 시계로만 본다: 서버의 시계가 10분 빨라도 방금 시작한 저장은 저장하는 중이다)
+  const real = Date.now
+  await q(`update pro_learned_drafts set updated_at=now() where tenant_id=$1 and msg_id=$2`, [T, m.id])
+  Date.now = () => real() + 600_000
+  try { assert.equal((await inT(() => LW.draftOf(me, m.id))).state, 'saving') } finally { Date.now = real }
+  await q(`update pro_learned_drafts set updated_at=now() - interval '5 minutes' where tenant_id=$1 and msg_id=$2`, [T, m.id])
   assert.equal((await api(learnUrl(m.id, '/draft'), {})).status, 409)
   await q(`update pro_messages set content = jsonb_set(content, '{learn,state}', '"draft"') where id=$1`, [m.id])
   await api(learnUrl(m.id, '/draft'), {})

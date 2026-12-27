@@ -1,4 +1,4 @@
-// What learning reads and keeps in the database (change learn-from-raised-model · sql/101): the cases a way is written from, what this person may
+// What learning reads and keeps in the database (change learn-from-raised-model · sql/106): the cases a way is written from, what this person may
 // see of the company's skills and processes, how many times the company learned today, and which ways one run opened together. The deciding and
 // the testing are study.js.
 //

@@ -1,4 +1,4 @@
-// Ways of working learned from raised work (change learn-from-raised-model, spec learned-ways · sql/101): a way is a private skill of the
+// Ways of working learned from raised work (change learn-from-raised-model, spec learned-ways · sql/106): a way is a private skill of the
 // person who kept it (its text is in the skill's folder, git) with a row here for how it is doing. Each run that really read one is a
 // pro_model_retry row (job 'way'), with no word of what was asked:
 //   running → watching (the end check says every step was done) → did (a day passed and the person did not raise that answer)
@@ -214,10 +214,11 @@ export async function answer(user, msgId, said) {
 }
 
 // (the server went away: a draft half made is failed, one half saved is still here as the person left it — to be saved again)
-const seenDraft = (d) => d && ({ state: ['making', 'saving'].includes(d.state) && Date.now() - new Date(d.updated_at) > STUCK_MS ? (d.state === 'saving' ? 'ready' : 'failed') : d.state, kind: d.kind, skill: d.skill, name: d.name, description: d.description, body: d.body, marks: d.marks,
+const seenDraft = (d) => d && ({ state: ['making', 'saving'].includes(d.state) && d.stuck ? (d.state === 'saving' ? 'ready' : 'failed') : d.state, kind: d.kind, skill: d.skill, name: d.name, description: d.description, body: d.body, marks: d.marks,
   doing: d.doing, decided: d.decided && { to: d.decided.to, why: d.decided.why, split: d.decided.split, unseen: d.decided.unseen }, ...(d.checked ? { checked: { cases: d.checked.cases, hidden: d.checked.hidden, calls: d.checked.calls, broken: (d.checked.broken || []).map(({ kind, texts }) => ({ kind, texts })) } } : {}) })
 export async function draftOf(user, msgId) {
-  const [d] = await q('select * from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
+  // (how old: by the database's clock alone, as where it is taken over — a server's own may differ)
+  const [d] = await q(`select *, updated_at < now() - interval '${STUCK_MS / 1000} seconds' as stuck from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3`, [T(), msgId, String(user.id)])
   const usd = d?.spend_run ? (await costOf([d.spend_run])).get(d.spend_run) : null
   return d ? { ...seenDraft(d), ...(usd != null ? { usd } : {}) } : null
 }
@@ -296,7 +297,7 @@ async function learnFrom(user, m, { ask } = {}) {
       const have = await C.haveOf(user, { except: had[0]?.id || null, also: againOf(l) })
       const out = await ST.study({ job, known, have, used: { kind: l.kind, skill: l.skill || null }, forks: await SF.ready(), read: async (s) => (text = (await C.skillText(user, s)).text), name: wayName }, { ask, model: await trier(), beat })
       return { have, text, ...out }
-    }, { userId: user.id, run })
+    }, { userId: user.id, costRun: run })
     await C.spentCalls(r.calls)
     const c = await C.putCase(user, m.id, r.fresh), decided = r.decided && { ...r.decided, alike: undefined }
     if (r.out === 'skip') {
@@ -343,7 +344,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
   try {
     const { job, known } = await jobOf(user, m)
     const sm = ST.meter(ask)
-    marks = await asJob('learn_way', () => D.screen(D.fieldsText(d.kind === 'fork' ? { body: fields.body } : fields), { known, source: D.sourceOf(job), ask: sm.ask }), { userId: user.id, run: d.spend_run || undefined })
+    marks = await asJob('learn_way', () => D.screen(D.fieldsText(d.kind === 'fork' ? { body: fields.body } : fields), { known, source: D.sourceOf(job), ask: sm.ask }), { userId: user.id, costRun: d.spend_run || undefined })
     await C.spentCalls(sm.calls)
   } catch (e) {
     console.warn('[learned] screen', String(e.message).slice(0, 160))
@@ -375,7 +376,7 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
       const limit = await dayLimit()
       if (!(await C.takeDay(limit, user.id))) throw await dayOver(limit, user)
       const beat = (doing) => setDraft(msgId, user, ['saving'], { doing }).catch(() => {})
-      const g = await asJob('learn_way', async () => ST.recheck({ kind: d.kind, skill: d.kind === 'new' ? fields.name : d.skill, fields, fresh, have, alike: checked.alike || [], before: co?.text ?? null }, { ask, model: await trier(), beat }), { userId: user.id, run: d.spend_run || undefined })
+      const g = await asJob('learn_way', async () => ST.recheck({ kind: d.kind, skill: d.kind === 'new' ? fields.name : d.skill, fields, fresh, have, alike: checked.alike || [], before: co?.text ?? null }, { ask, model: await trier(), beat }), { userId: user.id, costRun: d.spend_run || undefined })
       await C.spentCalls(g.calls)
       checked = { ...g, ...(checked.rested ? { rested: true } : {}), alike: checked.alike, calls: (checked.calls || 0) + g.calls, list: listSha(have.ways), way: co ? coSha : waySha(have.ways, d.skill) }
       if (g.broken.length) throw await no(err(409, L('고친 글로는 전에 되던 일이 안 돼요. 아래를 보고 다시 고쳐 주세요.', 'With this text something that worked before no longer does. See below and change it again.'), 'broken', { broken: g.broken.map(({ kind, texts }) => ({ kind, texts })) }), 'ready', { checked })
@@ -578,7 +579,7 @@ export async function tieNext({ ask } = {}) {
     // (rested, or the last place taken, just now: it waits until both are in use and there is a place)
     if (!a || !b || ways.length >= ST.LIMITS.live) { await C.setLink(r.id, 'making', { state: 'found', tries: r.tries - 1 }); return null }
     const people = (await q('select username, email from users where tenant_id=$1 and not coalesce(is_agent, false)', [T()])).flatMap((x) => [x.username, x.email])
-    const g = await asJob('learn_way', () => ST.tie({ a, b, ways, times: r.times || 1, known: { people, places: [T()] } }, { ask }), { userId: r.user_id, run })
+    const g = await asJob('learn_way', () => ST.tie({ a, b, ways, times: r.times || 1, known: { people, places: [T()] } }, { ask }), { userId: r.user_id, costRun: run })
     await C.spentCalls(g.calls)
     const kept = await C.setLink(r.id, 'making', g.out === 'ready' ? { state: 'ready', ...g.fields, name: wayName(g.fields.name), why: g.why, checked: { ...g.checked, calls: g.calls } } : { state: g.failed ? 'failed' : 'none', why: g.why })
     if (kept?.state !== 'ready') return kept
