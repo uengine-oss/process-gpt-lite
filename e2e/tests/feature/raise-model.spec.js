@@ -219,7 +219,7 @@ test('F-RM-04 관리자가 등급을 정한다 · 모자란 것이 있으면 까
   await shot(p, 'rm-04-pc-admin')
   const s = await W.S.api(W.B.token, '/admin/model-retry')
   expect(s.steps.map((x) => x.model)).toEqual(['local-small', 'mid-model', 'top-model'])
-  expect(s.raise).toEqual({ enabled: true, dayLimit: 20 })
+  expect(s.raise).toEqual({ enabled: true, dayLimit: 20, learn: false })
   expect((await W.S.api(W.A.token, '/raise')).rungs.map((r) => r.name)).toEqual(['빠른', '중간', '높은'])
   // 게이트웨이에 없는 모델은 저장되지 않는다
   await expect(W.save({ steps: [...STEPS.slice(0, 2), { ...STEPS[2], model: 'no-such-model' }] })).rejects.toThrow(/게이트웨이 목록에 없어요/)
