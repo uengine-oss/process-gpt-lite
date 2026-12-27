@@ -36,3 +36,10 @@
 - 화면: F-VAU-01~07 통과. 관련 회귀 — 폴더에 놓기 · 공유로 받기 · 그림 PDF 와 받아쓰기 27건, 못 보낸 메시지(F-SR) 10건 통과.
 - 대역: 모델 · 에이전트 · 받아쓰기의 답. 올리기 · 저장 · 장면 고르기 · 일거리 표는 실제로 돌았다.
 - 사진: `openspec/specs/chat-video-attachment/e2e/results/`
+
+## 영상
+- 데모(휴대폰 대화방: 한도 안내 → 200MB 올리기 → 올라가는 중에 보내기 → 끊긴 뒤 잇기 → 영상만 보내기): https://youtu.be/Ctk-m87lt3Q
+- 구현 설명: https://youtu.be/pu8JjcWdD2A
+- 일부 공개. 데모 1분 24초 · 구현 설명 1분 56초. 원본 폴더는 `pgpt-pro/demo/product/video-attachment-upload-demo-ko/` 와 `pgpt-pro/demo/explain/`(올린 뒤 삭제).
+- 실제 앱을 로컬 시험 서버에서 찍었다. 받아쓰기 · 모델 · 에이전트의 답은 정해 둔 대역이다. 오른쪽의 큰 그림은 같은 녹화의 입력창 · 답 부분을 키운 것이다.
+- 대표 화면: `openspec/specs/chat-video-attachment/e2e/results/video-attachment-upload-frame-01~04.webp`
