@@ -389,9 +389,10 @@ export async function keepPrivate(folder, user) {
 }
 
 // the learned ways of a person (lib/learned/ways.js · sql/101) → {all, off, resting}: off = put away, or every one while the company has
-// learning off — handed to no run, however it is called; resting = handed only when called by name
+// learning off; one shared with the company is a company skill, and none of these — handed to no run, however it is called; resting = handed only when called by name
 export async function learnedOf(userId) {
-  const rows = await q('select skill, paused, removed_at from pro_learned_ways where tenant_id=$1 and user_id=$2', [T(), String(userId)]).catch(() => [])
+  const rows = await q(`select w.skill, w.paused, w.removed_at from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill
+    and v.visibility='private' and v.author_id::text=w.user_id where w.tenant_id=$1 and w.user_id=$2`, [T(), String(userId)]).catch(() => [])
   const on = rows.length > 0 && !!(await (await import('../raise/ladder.js')).raiseOn(T()).catch(() => null))?.learn
   const names = (l) => new Set(l.map((r) => r.skill))
   return { all: names(rows), off: names(rows.filter((r) => !on || r.removed_at)), resting: names(rows.filter((r) => r.paused)) }

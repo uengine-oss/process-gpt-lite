@@ -615,3 +615,22 @@ it('LW-31 프로젝트가 고른 배운 방식은 쉬거나 거두면 안내에�
   await api(url, { do: 'rest' }); assert.equal(await told(), false)
   await api(url, { do: 'resume' }); assert.equal(await told(), true)
 })
+it('LW-32 · 33 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사에 공유한 뒤에는 회사 스킬로 그대로 쓰인다', async () => {
+  const SF = await import('../lib/folders/skillForks.js'), { skillNames } = await import('../lib/localAgents/steps.js')
+  const { skill } = await kept('다듬은 방식'), url = `/api/learned/ways/${encodeURIComponent(skill)}`
+  await inT(async () => SF.addSection(await SK.skillFolder(skill), me, '## 더한 줄\n\n합계를 다시 본다'))
+  const told = () => inT(async () => (await SF.turnNote(me)).forks.some((f) => f.skill === skill))
+  assert.equal(await told(), true)
+  await api(url, { do: 'rest' }); assert.equal(await told(), false)
+  await api(url, { do: 'resume' }); assert.equal(await told(), true)
+  await api(url, { do: 'remove' }); assert.equal(await told(), false)
+  await api(url, { do: 'restore' }); await api(url, { do: 'rest' })
+  await company({ learn: false })
+  try {
+    assert.equal(await told(), false)
+    await q(`update pro_skill_visibility set visibility='tenant' where tenant_id=$1 and skill_name=$2`, [T, skill])
+    assert.equal(await told(), true)
+    assert.deepEqual((await inT(() => skillNames({ skills: [skill] }, me.id))).shared, [skill])
+    assert.equal(await inT(() => LW.offCalled(me, `/${skill}`)), null)
+  } finally { await company() }
+})
