@@ -391,7 +391,7 @@ export const triggerOf = ({ kind = 'manual', subject = '', from = '', customer =
 // The case takes the mode its process's stage gives it (runmode.js modeOfStage — 제안: 단계마다 사람이 정함, 자동: 사람이 지켜봄) and keeps it,
 // and who does each role of its flow (bindings.js — picks: what the person changed on the ask card before 진행); a snapshot case's roles
 // go to the engine as its role mappings (engine.js startProcess roles).
-export async function startCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, validAt, engine, picks = [], typed = false }) {
+export async function startCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, validAt, engine, picks = [], typed = false, values: given = null, check = null, unattended = false }) {
   if (!ontologyEnabled()) throw err(503, 'Ontological DB 가 연결되지 않았어요.')
   // (a process that does not start now — one sent from a project before an administrator adopts it, one at 관찰: events.js notStartable — is
   // refused here too, whatever asked: a card made before it changed, a request straight to the route)
@@ -400,7 +400,7 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   const why = notStartable(b)
   if (why) throw err(409, why)
   const M = await import('./mapengine.js')
-  if ((engine || (await M.engineOf()).engine) === 'map') return M.startMapCase(me, { procKey, entry, subject, body, from, customer, odds, kind, file, picks, typed })
+  if ((engine || (await M.engineOf()).engine) === 'map') return M.startMapCase(me, { procKey, entry, subject, body, from, customer, odds, kind, file, picks, typed, values: given, check, unattended })
   const starterRole = await roleOfPerson(me.id)
   const view = await procGraph(procKey, { validAt })
   // the lanes now, kept on the case (sql/070): a change of a lane goes for the cases that start after it
@@ -410,14 +410,18 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   const bindings = await B.resolveBindings(view, entry, { starter: me.id, picks }).catch((e) => { console.warn('[ontology] bindings', e.message); return [] })
   const { modeOfStage } = await import('./runmode.js')
   const { startProcess } = await import('../engine.js')
-  const values = { subject, body: String(body).slice(0, 3000), customer, sender: from }
+  // (the first step of the flow is handed in with the start when its content is there — lib/firstStep.js; the engine then goes on from it, as it
+  // does from any definition's start form. 요청 접수, the snapshot's own opening, is for a start that leaves the first step to be done)
+  const FS = await import('../firstStep.js')
+  const b0 = await FS.beginning(me, { view, entry, lanes, how: typed ? 'typed' : unattended ? 'alone' : 'request', subject, body, values: given, check })
+  const values = { subject, body: String(body || (typed && b0.values?.result) || '').slice(0, 3000), customer, sender: from }
   const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, entry_odds, snapshots, history, engine, request, run_mode, bindings)
-                       values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, { ...triggerOf({ kind, subject, from, customer, file }), ...(typed ? { typed: true } : {}) }, odds, [snap.procDefId],
+                       values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, { ...triggerOf({ kind, subject, from, customer, file }), ...(typed ? { typed: true } : {}), ...FS.keptOf(b0) }, odds, [snap.procDefId],
     JSON.stringify(snap.skipped.map((t) => ({ task: t, state: 'skipped', at: isoDay() }))), values, modeOfStage(view.proc.status), JSON.stringify(bindings)])
   await keepLanes(c.id, lanes)
   // (a role nobody could be found for goes as the engine would send it — to the starter: the snapshot path has no step that waits for it)
   const roles = Object.fromEntries(bindings.filter((b) => b.userId && b.from !== 'agent').map((b) => [b.role, b.userId]))
-  const { instId, instName } = await startProcess({ me, defId: snap.procDefId, values, roles })
+  const { instId, instName } = await startProcess({ me, defId: snap.procDefId, roles, ...(b0.close ? { activity: b0.first.id, values: b0.values } : { values }) })
   await q(`update pro_po_cases set instances = array_append(instances, $2), updated_at=now() where id=$1`, [c.id, instId])
   return { caseId: c.id, instId, instName, snapshot: snap, bindings: B.bindingsView(bindings), runMode: c.run_mode }
 }
@@ -447,7 +451,9 @@ export async function prevOf(row) {
   const W = await import('../mining/worker.js')
   const done = await W.earlier(row.proc_inst_id)
   const { isMapInst } = await import('./mapengine.js')
-  if (!isMapInst(row.proc_inst_id)) return done
+  const { isMapSnapshot } = await import('./classic.js')
+  // (a case the map runs through a snapshot definition too: one started with its first step done has no 요청 접수 step to carry the request)
+  if (!isMapInst(row.proc_inst_id) && !isMapSnapshot(row.proc_def_id)) return done
   const RM = await import('./runmode.js')
   const c = await RM.caseOfInstance(row.proc_inst_id)
   return { ...(c?.request || {}), ...done }
@@ -674,7 +680,8 @@ export async function runStep(row, gate = {}, { owner: given = null } = {}) {
 // lists (values.files): a checkpoint like 「견적서.xlsx 첨부」 is met by the file, which a summary may not mention
 export const filesText = (files = []) => (Array.isArray(files) ? files : []).slice(0, 20).map((f) => (typeof f === 'string' ? { name: f } : f || {})).filter((f) => f.name)
   .map((f) => `- ${f.name}${Number.isFinite(f.size) ? ` (${f.size} bytes)` : ''}${f.excerpt ? `\n  ${String(f.excerpt).slice(0, 600).replace(/\n/g, '\n  ')}` : ''}`).join('\n')
-export async function checkCheckpoints(checkpoints, values = {}, { files = null } = {}) {
+// (failed: the model gave no answer — a person's hand-in asks them to look themselves, lib/stepCheck.js)
+export async function checkCheckpoints(checkpoints, values = {}, { files = null, timeoutMs = 60000 } = {}) {
   const items = (Array.isArray(checkpoints) ? checkpoints : []).map(String).filter(Boolean)
   if (!items.length) return null
   const file = values.quote || values.proposal || values.document || null
@@ -687,7 +694,7 @@ export async function checkCheckpoints(checkpoints, values = {}, { files = null 
   if (output) {
     try {
       const r = await chatJson('단계의 결과가 체크포인트(완료 기준)를 하나하나 채우는지 봅니다. 결과에 드러나지 않은 것은 채우지 못한 것으로 봅니다. JSON {"results":[{"i":번호,"ok":true|false,"note":"근거 한 줄"}]} 로만 답하세요.',
-        JSON.stringify({ checkpoints: items.map((c, i) => ({ i, c })), output }), { temperature: 0, timeoutMs: 60000 })
+        JSON.stringify({ checkpoints: items.map((c, i) => ({ i, c })), output }), { temperature: 0, timeoutMs })
       results = Array.isArray(r?.results) ? r.results : []
     } catch (e) { console.warn('[onto-worker] checkpoint check', e.message) }
   }
@@ -697,7 +704,7 @@ export async function checkCheckpoints(checkpoints, values = {}, { files = null 
     ;(x.ok === true ? met : unmet).push(c)
     notes[c] = String(x.note || (output ? (results.length ? '' : '판단하지 못했어요') : '결과가 비어 있어요')).slice(0, 200)
   })
-  return { met, unmet, notes }
+  return { met, unmet, notes, ...(output && !results.length ? { failed: true } : {}) }
 }
 
 // The person of a step's role in its case, as the engines resolve a person's role (both — a map case's and a snapshot case's people are
@@ -792,7 +799,8 @@ export async function finishStep({ row, act = {}, gate = {}, values: made = {}, 
   // case's frozen step with an old done beside its checkpoints judged on both (checkpointsOf). (files: what a local CLI run made —
   // localAgents/steps.js madeFiles.) The result keeps one shape, checkpointCheck {met, unmet, notes}
   const items = checkpointsOf(act)
-  const checkpointCheck = await checkCheckpoints(items, made, { files })
+  const { failed: _, ...judged } = await checkCheckpoints(items, made, { files }) || {}
+  const checkpointCheck = judged.met ? judged : null
   const values = { ...made, ...(checkpointCheck ? { checkpointCheck } : {}) }
   const formId = (act.tool || '').startsWith('formHandler:') ? act.tool.slice(12) : `${row.activity_id}_form`
   const payload = { [formId]: values }

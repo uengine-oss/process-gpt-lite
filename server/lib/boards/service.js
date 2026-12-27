@@ -133,6 +133,8 @@ export function cardOf(columns, { i, todos }, user, held = new Set(), def = null
   }
 }
 
+// (what 「새 건」 says of the first step: its completion criteria · nothing has to be written on one without a form)
+const startsWith = (def) => { const f = def.steps.find((x) => x.id === def.firstActivity); return { checkpoints: f?.checkpoints || [], step: f?.name || '', closes: true, ...(def.startForm.plain ? { optional: true } : {}) } }
 export async function getBoard(user, defId, filters = {}, deps = {}) {
   const { def, P } = await definition(defId, deps)
   const columns = R.columnsOf(def)
@@ -163,7 +165,7 @@ export async function getBoard(user, defId, filters = {}, deps = {}) {
     columns, stats: neck.stats, bottleneck: neck.top, now,
     cards, total: all.length, capped: !!rows.over,
     // the start form (the definition's first step) — 「＋ 신규」 starts an instance with it through POST /api/processes/:id/start
-    startForm: def.startForm ? { fields: RF.withRefs(def.startForm, await RF.startRefs(user, def)).fields || [] } : null, canStart: !!def.firstActivity,
+    startForm: def.startForm ? { fields: RF.withRefs(def.startForm, await RF.startRefs(user, def)).fields || [], ...startsWith(def) } : null, canStart: !!def.firstActivity,
     startWhy: def.firstActivity ? null : L('첫 단계가 없는 정의라 새 건을 시작하지 못해요.', 'This definition has no first step to start from.'),
     people: Object.fromEntries([...names].map(([k, p]) => [k, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },

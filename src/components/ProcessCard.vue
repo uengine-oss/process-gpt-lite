@@ -6,6 +6,10 @@ import FormCard from './FormCard.vue'
 import Icon from './Icon.vue'
 import BpmnView from './BpmnView.vue'
 import { api } from '../api.js'
+import { call } from './board/boardApi.js'
+import OntoCheckpoints from './ontology/OntoCheckpoints.vue'
+import { withChecked } from './ontology/formal.js'
+import { useHandInCheck } from './ontology/handInCheck.js'
 
 // Chat card for a process definition: what it is, how it flows, and its start form.
 const props = defineProps({ msg: Object })
@@ -31,11 +35,19 @@ async function toggleFlow() {
   flowEl.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
-async function start(values = {}) {
+// starting is the first step's hand-in: its completion criteria are looked at first (change start-fills-first-step)
+const first = computed(() => def.value?.steps.find((s) => s.id === def.value.firstActivity) || null)
+const criteria = computed(() => (first.value?.kind === 'human' ? first.value.checkpoints || [] : []))
+const hic = useHandInCheck(criteria, async (body) => (await call(`/processes/${encodeURIComponent(c.value.defId)}/start/check`, { method: 'POST', body })).check)
+const form0 = ref(null)
+async function start(values = {}, asIs = false) {
+  if (busy.value) return
   busy.value = true
   err.value = ''
   try {
-    const out = await api(`/processes/${encodeURIComponent(c.value.defId)}/start`, { method: 'POST', body: { values, messageId: props.msg.id } })
+    const ok = criteria.value.length ? await hic.pass({ values }, { asIs }) : { check: null }
+    if (!ok) return
+    const out = await call(`/processes/${encodeURIComponent(c.value.defId)}/start`, { method: 'POST', body: { values: withChecked(values, criteria.value, hic.checked.value), messageId: props.msg.id, ...(ok.check ? { check: ok.check } : {}) } })
     // the instance's page is where it goes on (its steps, my forms, its own conversation); this card
     // stays as the link to it (2026-11-18)
     if (out?.instId) router.push(`/routines/${encodeURIComponent(out.instId)}`)
@@ -68,7 +80,8 @@ async function start(values = {}) {
       </button>
     </template>
     <template v-else-if="def">
-      <FormCard v-if="def.startForm?.fields?.length" class="start-form" :fields="def.startForm.fields" :values="c.prefill || {}" submit-label="시작" :busy="busy" @submit="start" />
+      <FormCard v-if="def.startForm?.fields?.length" ref="form0" class="start-form" :fields="def.startForm.fields" :values="c.prefill || {}" submit-label="시작" :busy="busy" :optional="!!def.startForm.plain" @submit="start($event)" />
+      <OntoCheckpoints v-if="criteria.length" class="crit" :model-value="hic.checked.value" :items="criteria" :verdict="hic.verdict.value" :checking="hic.checking.value" :blocked="hic.blocked.value" :busy="busy" as-is="그대로 시작하기" @update:model-value="hic.tick" @as-is="start({ ...(form0?.model || {}) }, true)" />
       <button v-else class="dark-btn start" :disabled="busy" @click="start()">{{ busy ? '시작하는 중…' : '시작' }}</button>
     </template>
     <p v-if="err" class="err">{{ err }}</p>

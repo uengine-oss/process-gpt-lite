@@ -18,7 +18,7 @@ async function register() {
   try {
     const d = await call(m.kind === 'map' ? `/boards/map/${encodeURIComponent(m.key)}` : `/boards/${encodeURIComponent(m.key)}`)
     if (!d.canStart) { err.value = d.startWhy || '지금은 새로 등록할 수 없어요.'; return }
-    start.value = { id: d.board.id, name: d.board.name, form: d.startForm, map: d.map || null }
+    start.value = { id: d.board.id, name: d.board.name, form: d.startForm, forms: d.startForms || null, map: d.map || null }
   } catch (e) { err.value = e.message }
 }
 let timer = null, tries = 0
@@ -52,7 +52,7 @@ onBeforeUnmount(() => { clearTimeout(timer); wait.value = null })
       <p v-if="said" class="n" role="status" data-testid="ref-made">「<span data-no-i18n>{{ said }}</span>」을 등록하고 골랐어요.</p>
     </template>
     <p v-if="err" class="n bad" role="alert" data-no-i18n>{{ err }}</p>
-    <Teleport to="body"><RequestSheet v-if="start" :def-id="start.id" :name="start.name" :form="start.form" :map="start.map" @close="start = null" @sent="begun" /></Teleport>
+    <Teleport to="body"><RequestSheet v-if="start" :def-id="start.id" :name="start.name" :form="start.form" :forms="start.forms" :map="start.map" @close="start = null" @sent="begun" /></Teleport>
   </div>
 </template>
 <style scoped>

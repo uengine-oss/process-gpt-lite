@@ -388,7 +388,7 @@ export async function routeMailCards(userId, mail, cards = [], deps = {}) {
     let c
     try {
       c = await startCase({ id: userId, email: p.email }, { procKey: m.proc, entry: m.choice.task, subject: ev.subject, body: ev.text, from: ev.from,
-        customer: nameOf(ev.from) || L('고객', 'Customer'), odds: m.choice, kind: 'mail' })
+        customer: nameOf(ev.from) || L('고객', 'Customer'), odds: m.choice, kind: 'mail', unattended: true })
     } catch (e) {
       if (e?.status !== 409) throw e
       console.warn('[mail flow] not started:', m.proc, e.message)

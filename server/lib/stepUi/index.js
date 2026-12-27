@@ -308,6 +308,10 @@ export async function handIn({ me, todo, ctx, values, a2ui, reason = '' }) {
   return { way, values: { ...words, ...picked, ...(ticked.length ? { checkpointsChecked: ticked } : {}), ...record } }
 }
 
+// the step's fields by name, and its completion criteria (lib/stepCheck.js)
+export const fieldsOf = (ctx) => (ctx.form?.fields?.length && ctx.mode === 'form' ? ctx.form.fields : [...ctx.listed, ...ctx.refs]).map((f) => ({ key: f.key, name: f.name || f.text || f.key }))
+export const criteriaOf = (ctx) => checkpointsOf(ctx.act)
+
 // The step's own file goes on with the hand-in: the one kept on the server (its draft — the reviewer's saved edits are there, work.js
 // keepDocument), not an address the page sends. Any other file among the values is one the draft already holds, or one this person uploaded (a
 // form's file field, the chat's card); an address of anywhere else is refused. me: null — the engine's own hand-in, with values of its own.

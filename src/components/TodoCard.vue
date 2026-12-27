@@ -10,7 +10,8 @@ import Icon from './Icon.vue'
 import OntoCheckpoints from './ontology/OntoCheckpoints.vue'
 import { api } from '../api.js'
 import { call } from './board/boardApi.js'
-import { checkResultOf, checkInitial, uncheckedOf, withChecked } from './ontology/formal.js'
+import { checkResultOf, checkInitial, withChecked } from './ontology/formal.js'
+import { useHandInCheck } from './ontology/handInCheck.js'
 
 // the step's own input screen (server lib/stepUi — A2UI, made for this case and step): its renderer loads only when one is shown
 const A2uiSurface = defineAsyncComponent(() => import('./a2ui/A2uiSurface.vue'))
@@ -40,13 +41,15 @@ const chosen = computed(() => pressed.value || Object.values(data.value?.todo?.o
 const useUi = computed(() => !!data.value?.ui && !plain.value)
 const mine = computed(() => data.value?.may?.decide?.ok !== false)
 const readonlyValues = computed(() => handed.value || data.value?.uiValues || null)
-// 체크포인트(완료 기준, step.checkpoints — 목록 하나, docs/process-interop/design.md §4.1): Classic 처럼 모두 체크해야 낸다(PI-05). 체크하지
-// 않은 것이 남으면 화면이 막고 몇 개 남았는지 알린다 — 서버는 막지 않는다. 에이전트 초안이 채운 것(values.checkpointCheck.met — 옛 결과면
+// 체크포인트(완료 기준, step.checkpoints — 목록 하나, docs/process-interop/design.md §4.1): 낼 때 AI 가 내용이 기준을 채우는지 보고(handInCheck.js),
+// 모자란 것은 까닭과 함께 알린다 — 고치거나 그대로 낸다. AI 가 답하지 못하면 모두 체크해야 낸다. 서버는 막지 않는다. 에이전트 초안이 채운 것(values.checkpointCheck.met — 옛 결과면
 // doneCheck)은 처음부터 체크, 못 채운 것(unmet)은 위에 알린다. 제출 values 에 checkpointsChecked
 const items = computed(() => data.value?.step?.checkpoints || [])
 const check = computed(() => checkResultOf(data.value?.values))
-const checked = ref([])
-const blocked = ref(false)
+const hic = useHandInCheck(items, async (body) => (await call(`/todos/${props.todoId}/check`, { method: 'POST', body })).check)
+const { checked, verdict, checking, blocked } = hic
+const scr = ref(null)
+let last = null // what was pressed, to hand in as it is
 const listEl = ref(null)
 
 let timer = 0, waitedFrom = 0, alive = true, first = true
@@ -75,20 +78,21 @@ onMounted(() => load().catch((e) => { missing.value = e.status === 403 ? '이 �
 onBeforeUnmount(() => { alive = false; clearTimeout(timer) })
 function again() { plain.value = false; err.value = ''; load().catch((e) => { err.value = e.message }) }
 function decided() { sent.value = true; emit('submitted') }
-async function submit(values, a2ui = null, reason = '', way = null) {
-  // 체크하지 않은 체크포인트가 남았으면 내지 않는다(쓴 값은 그대로 — 모두 체크한 뒤 다시 누르면 낸다)
-  if (uncheckedOf(items.value, checked.value).length) {
-    blocked.value = true
-    nextTick(() => listEl.value?.$el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }))
-    return
-  }
-  blocked.value = false
+async function submit(values, a2ui = null, reason = '', way = null, asIs = false) {
+  if (busy.value) return
+  const typed = JSON.stringify(scr.value?.typed?.() || {})
+  if (asIs && last?.typed !== typed) { err.value = '내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.'; hic.reset(checked.value); return }
   busy.value = true
   err.value = ''
+  last = { values, a2ui, reason, way, typed }
   try {
     const kept = await docEl.value?.flush()
     if (kept && !kept.ok) { err.value = kept.why; return }
-    await call(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values: withChecked(values, items.value, checked.value), messageId: props.msgId, ...(a2ui ? { a2ui } : {}), ...(reason ? { decision: { reason } } : {}) } })
+    // (완료 기준은 앞으로 보낼 때만 — 거부 · 되돌리기는 모자라서 하는 결정이다)
+    const look = items.value.length && !['reject', 'back'].includes(way?.kind)
+    const ok = look ? await hic.pass({ values, a2ui }, { asIs }) : { check: null }
+    if (!ok) { nextTick(() => listEl.value?.$el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })); return }
+    await call(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values: withChecked(values, items.value, checked.value), messageId: props.msgId, ...(ok.check ? { check: ok.check } : {}), ...(a2ui ? { a2ui } : {}), ...(reason ? { decision: { reason } } : {}) } })
     if (a2ui && a2ui.action.surfaceId === data.value.ui?.createSurface?.surfaceId) handed.value = values
     if (way && data.value.ways?.length > 1) pressed.value = way.label
     sent.value = true
@@ -109,10 +113,10 @@ async function submit(values, a2ui = null, reason = '', way = null) {
   <div v-else class="todo">
     <StepOutputs :todo-id="data.todo.id" class="outs-top" />
     <BriefCard v-if="brief" :brief="brief" compact class="brief-top" @decided="decided" />
-    <OntoCheckpoints ref="listEl" v-model="checked" :items="items" :check="check" :blocked="blocked" />
+    <OntoCheckpoints ref="listEl" :model-value="checked" :items="items" :check="check" :blocked="blocked" :verdict="verdict" :checking="checking" :busy="busy" @update:model-value="hic.tick" @as-is="submit(last.values, last.a2ui, last.reason, last.way, true)" />
     <StepDocument v-if="data.doc" ref="docEl" :doc="data.doc" :todo-id="data.todo.id" :may="data.may?.document" class="outs-top" @changed="load()" @help="(a) => help?.open(a)" />
     <template v-if="data.uiPlain && !plain">
-      <StepScreen :screen="data" :form="data.form" :doc-key="data.doc?.key || ''" :values="data.values" :busy="busy" :view-only="!mine" :off="mine && data.doc?.state === 'drafting' ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" card :title="data.todo.activity_name" :subtitle="data.instName"
+      <StepScreen ref="scr" :screen="data" :form="data.form" :doc-key="data.doc?.key || ''" :values="data.values" :busy="busy" :view-only="!mine" :off="mine && data.doc?.state === 'drafting' ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" card :title="data.todo.activity_name" :subtitle="data.instName"
         @submit="(e) => submit(e.values, e.a2ui, e.reason, e.way)" @help="(a) => help?.open(a)" @failed="plain = true" />
       <p v-if="!mine && data.may?.decide?.why" class="hint" data-no-i18n data-test="todo-not-mine">{{ data.may.decide.why }}</p>
       <PermitHelp v-if="!mine || data.locked?.length" ref="help" :may="data.may || {}" class="help" />

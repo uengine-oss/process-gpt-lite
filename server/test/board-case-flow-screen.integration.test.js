@@ -275,8 +275,8 @@ async function mapCase() {
   const r = await call(GARAM, 'POST', '/ontology/cases', { proc: X.MAP_KEY, entry: X.INTAKE, body: '6204 베어링 300개의 단가', typed: true })
   assert.equal(r.status, 200, JSON.stringify(r.body))
   const [c] = await q('select instances from pro_po_cases where id=$1', [r.body.caseId])
-  const inst = c.instances[0], w = await workOf(GARAM, inst)
-  await E.submitTodo({ me: GARAM, todoId: w.todoId, values: w.values })
+  // (what was typed at the start is 문의 접수's own output: the case is at 답변서 검토 — change start-fills-first-step)
+  const inst = c.instances[0]
   return { inst, todoId: (await workOf(GARAM, inst)).todoId }
 }
 test('CF-S-05 (map) 지도에서 바로 도는 건도 같은 화면 · 같은 거절 · 같은 기록', LIMIT, async () => {

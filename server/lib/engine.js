@@ -32,16 +32,25 @@ async function complete(input, { ms = null } = {}) {
 }
 
 // roles: role name → user id chosen for this instance (a case of the company's process map — lib/ontology/bindings.js); wins over the team's
+// activity: the activity handed in with the start when it is not the definition's first (a case of the map — its first step, its values already looked
+// at: lib/firstStep.js) · check: what the model said of the first step's completion criteria (lib/stepCheck.js)
 // unattended: nobody is at the start form to pick a row (a schedule, a mail) — a name the values hold stays as written (stepUi/refs.js unattendedStart)
-export async function startProcess({ me, defId, values, messageId, roles: picked = null, unattended = false }) {
+export async function startProcess({ me, defId, values, messageId, roles: picked = null, unattended = false, activity = null, check = null }) {
   const [row] = await q('select definition from proc_def where id=$1 and tenant_id=$2', [defId, config.tenantId])
   if (!row) throw new Error('process not found')
   const def = await getDefinition(defId)
-  const first = def.steps.find((s) => s.kind === 'human' || s.kind === 'agent')
+  const first = def.steps.find((s) => (activity ? s.id === activity : s.kind === 'human' || s.kind === 'agent'))
   if (!first) throw new Error('process has no activities')
   const formId = first.formId || 'defaultform'
   const RF = await import('./stepUi/refs.js')
-  values = await (unattended ? RF.unattendedStart : RF.checkedStart)(me, def, values || {})
+  if (!activity) {
+    const FS = await import('./firstStep.js'), SC = await import('./stepCheck.js')
+    const { checkpointCheck: _, ...said } = values || {} // (said by this server only — below)
+    values = said
+    if (def.startForm?.plain) values = FS.plainValues(first, values || {})
+    values = await (unattended ? RF.unattendedStart : RF.checkedStart)(me, def, values || {})
+    values = SC.withCheck(values, SC.opened(check, { at: FS.startAt(def.id, first.id), values, fields: FS.defFields(def) }), first.checkpoints)
+  }
 
   // Human roles go to the teammate assigned to them (Settings → 팀·역할); a role nobody holds
   // goes to whoever started the process — the person who set the work up owns it by default.
@@ -88,7 +97,7 @@ export async function startProcess({ me, defId, values, messageId, roles: picked
 // and is taken only from the person the step is for (change process-board-case-flow D14). What the engine hands in by itself says so:
 //   behalf: {by: 'step-rule', person: the id it acts for, why} — a step rule that skips a step (ontology/steprule.js skipStep) acts for whoever
 //   skipped it or the case's owner. No person decides there, so a split's decision is not asked.
-export async function submitTodo({ me, todoId, values, messageId, a2ui = null, decision = null, behalf = null }) {
+export async function submitTodo({ me, todoId, values, messageId, a2ui = null, decision = null, behalf = null, check = null }) {
   const d = await getTodo(todoId, { ui: false })
   if (!d) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
   const t = d.todo
@@ -107,6 +116,9 @@ export async function submitTodo({ me, todoId, values, messageId, a2ui = null, d
   const { assertWay } = await import('./boards/wayRoles.js')
   const formId = ctx?.formId || d.form?.id || d.step?.formId || 'defaultform'
   let out = via?.values || values || {}
+  // what the model said of the completion criteria, as this server said it of these very words (lib/stepCheck.js) — never as the page tells it
+  const SC = await import('./stepCheck.js')
+  if (!behalf && ctx) { const { checkpointCheck: _, ...rest } = out; out = SC.withCheck(rest, SC.opened(check, { at: `todo:${t.id}`, values: UI.withFile(t, ctx, rest, me), fields: UI.fieldsOf(ctx) }), UI.criteriaOf(ctx)) }
   // (picked fields handed in without the screen: looked at the same way — an agent's own hand-in goes as it is, what fits nowhere is asked about in the company's data)
   if (!via && ctx && !behalf) out = await (await import('./stepUi/refs.js')).checked(me, ctx.refs, out)
   if (map) {
@@ -193,6 +205,19 @@ async function assertMaySubmit(me, d, behalf) {
   if (['DONE', 'SUBMITTED', 'CANCELLED'].includes(String(todo.status))) throw Object.assign(new Error(L('이미 닫힌 단계예요.', 'This step is already over.')), { status: 409, code: 'closed' })
   // (its document is being written — by Lite, or by the step's agent: it would close without it. The same reading as the screen's — deliverable.js)
   if ((await import('./boards/deliverable.js')).docOfTodo(d)?.state === 'drafting') throw Object.assign(new Error(L('에이전트가 이 단계의 문서를 쓰는 중이에요 — 다 쓰면 낼 수 있어요.', "The agent is writing this step's document — hand it in when it is done.")), { status: 409, code: 'drafting' })
+}
+// Before a step is handed in: does what it holds meet its completion criteria (change start-fills-first-step D4)? Read as the hand-in would take it —
+// the same screen, the same file → {met, unmet, notes, seal} | {failed} | null (it has none)
+export async function checkTodo({ me, todoId, values, a2ui = null }) {
+  const d = await getTodo(todoId, { ui: false })
+  if (!d) throw Object.assign(new Error(L('할 일을 찾지 못했어요.', 'The work item was not found.')), { status: 404, code: 'not_found' })
+  await assertMaySubmit(me, d, null)
+  const t = d.todo, UI = await import('./stepUi/index.js'), SC = await import('./stepCheck.js')
+  const ctx = UI.eligible(t) ? await UI.contextOf(t, { me }) : null
+  const criteria = ctx ? UI.criteriaOf(ctx) : d.step?.checkpoints || []
+  if (!criteria.length) return null
+  const { checkpointCheck: _, ...out } = a2ui ? (await UI.handIn({ me, todo: t, ctx: ctx || {}, values, a2ui, reason: '' })).values : values || {}
+  return SC.checkOf({ at: `todo:${t.id}`, checkpoints: criteria, values: ctx ? UI.withFile(t, ctx, out, me) : out, fields: ctx ? UI.fieldsOf(ctx) : [], read: !!ctx })
 }
 export async function assertCanSubmit(me, todoId) {
   const d = await getTodo(todoId, { ui: false })

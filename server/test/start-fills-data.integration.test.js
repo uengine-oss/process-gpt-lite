@@ -6,7 +6,7 @@
 //   SF-D-05 짝이 하나로 정해지지 않는 칸은 만들지 않고 사람에게 알린다
 //   SF-D-06 이은 단계를 어느 건도 지나지 않으면 그렇다고 말한다
 //   SF-D-07 있는 테이블에 새 칸을 더해 잇는다 · 지난 건의 값도 채운다
-//   SF-D-08 등록된 정의의 양식 없는 단계도 글이 쌓인다
+//   (등록된 정의의 양식 없는 단계: SF-D-06 · 07 이 그 정의로 돈다)
 // Run: node --test --test-concurrency=1 --experimental-test-module-mocks test/start-fills-data.integration.test.js
 import test, { after, mock } from 'node:test'
 import assert from 'node:assert/strict'

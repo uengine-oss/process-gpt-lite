@@ -217,7 +217,7 @@ export async function fireTimer(s) {
   const choice = { proc: t.proc, task: t.entry, p: 1, measured: false, procName: t.name, options: [{ task: t.entry, p: 1 }] }
   if (t.status === 'adopted') {
     const { startCase } = await import('./run.js')
-    const r = await startCase({ id: s.user_id, email: p?.email }, { procKey: t.proc, entry: t.entry, subject, body: `정해 둔 시각(${e.name})에 시작한 건`, from: '', customer: '', odds: choice, kind: 'timer' })
+    const r = await startCase({ id: s.user_id, email: p?.email }, { procKey: t.proc, entry: t.entry, subject, body: `정해 둔 시각(${e.name})에 시작한 건`, from: '', customer: '', odds: choice, kind: 'timer', unattended: true })
     await addMessage(s.user_id, thread.id, 'agent', 'onto-entry', { state: 'started', source: 'timer', when: e.name, mail: { from: '', subject }, customer: '', choice, caseId: r.caseId, instId: r.instId,
       skipped: r.snapshot.skipped, nodes: r.snapshot.nodes, procDefId: r.snapshot.procDefId, ...aside(own, { named: true }) })
     await listOwn(s.user_id, own, subject, `「${t.name}」을 「${t.entry}」부터 시작했어요.`).catch(() => {})
