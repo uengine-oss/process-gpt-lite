@@ -71,3 +71,4 @@
 - 데모(1:47): https://youtu.be/CX1msJ-zbX4 — 화면 · 서버 · DB 는 실제, 모델과 에이전트는 정해 둔 답을 하는 대역이다. 회사와 사람은 지어낸 것이다.
 - 구현 설명(2:21): https://youtu.be/8lYQnFJoSgQ
 - 장면 사진: `openspec/specs/model-call-trace/e2e/results/demo-frame-01~04.webp`
+- 제작 파일 삭제 · 2026-12-28 07:57 · 14곳 · 110MB
