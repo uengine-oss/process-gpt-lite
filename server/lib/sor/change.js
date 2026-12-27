@@ -3,13 +3,15 @@
 //   apply(conn, ops, {token})        잃을 것이 있으면 그 확인값이 있어야 한다. 그사이 잃을 것이 달라졌으면 거절
 //   undo(conn, id, {values, token})  행마다 맞춰 넣기. 그 뒤에 들어온 행은 남기고 센다. values: 그때의 값과 지워진 행까지 되살림
 //   daily(conn) · prune(conn)        하루 한 벌 · 보관 기한
+//   past(conn, {mark})               변경 기록으로 만든 지난날의 표(운영자가 꺼내 볼 때 — scripts/company-data-past.mjs)
 import crypto from 'node:crypto'
 import { L } from './say.js'
 import * as DB from './db.js'
 import { read, own, tableOf, at, tableComment, columnComment } from './catalog.js'
 import { compile } from './plan.js'
 import { trackSql } from './provision.js'
-import { mark } from './past.js'
+import { kept } from './kept.js'
+import { mark, marks, way, rowsSql } from './past.js'
 import { err, quoted, literal, isNumeric } from './types.js'
 
 export const KEEP = { days: 30, changes: 20, daily: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
@@ -259,7 +261,7 @@ export async function daily(conn, { copies = true, now = false } = {}) {
     const day = await mark(c, conn, { copied: copies })
     if (!copies) return { made: 0, marked: day.id }
     const cat = await read(conn, c)
-    const { backups } = await backUp(c, conn, cat, cat.tables, { kind: 'daily', change: day.id })
+    const { backups } = await backUp(c, conn, cat, cat.tables.filter(kept), { kind: 'daily', change: day.id })
     return { made: backups.length, marked: day.id, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
   })
 }
@@ -279,4 +281,25 @@ export async function prune(conn, keep = {}) {
 }
 export async function backups(conn) {
   return DB.tx(conn, { role: 'own', readOnly: true }, async (c) => (await c.query(`select change_id, kind, min(at) as at, count(*)::int as tables, sum(rows)::int as rows, sum(bytes)::bigint::text as bytes, array_agg(table_id) as ids from ${quoted(DB.sysOf(conn))}.backups group by change_id, kind order by min(at) desc limit 100`)).rows)
+}
+// a day of the past as tables, made from the log (or, where the log does not reach, the kept set). They lie beside the other copies: what is erased is
+// erased in them too, and they go when their keeping is over → [{table, label, copy, rows, from}] | {why}
+export async function past(conn, { mark: id, tables = null }) {
+  return DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+    const sys = quoted(DB.sysOf(conn)), [m] = await marks(c, conn, 'id = $1', [id]), out = [], change = crypto.randomUUID()
+    if (!m) throw err(404, L('그런 날이 없어요.', 'There is no such day.'), 'not_found')
+    const list = m.shape.filter((t) => !tables || tables.includes(t.id)), ways = new Map()
+    for (const t of list) ways.set(t.id, await way(c, conn, m, t))
+    const rest = list.filter((t) => !ways.get(t.id).from).map((t) => t.id)
+    if (rest.length) { const BA = await import('./base.js'), b = await BA.latest(c, conn); if (b && !b.stale) { const base = await BA.load(c, conn, b, { ids: rest }); for (const t of list) if (rest.includes(t.id)) ways.set(t.id, await way(c, conn, m, t, { base })) } }
+    for (const t of list) {
+      const w = ways.get(t.id), copy = `b_${crypto.randomBytes(6).toString('hex')}`
+      if (!w.from) { out.push({ table: t.id, label: t.label, why: w.why }); continue }
+      await c.query(`create table ${sys}.${quoted(copy)} as ${rowsSql(conn, m, t, w)}`)
+      const { rows: [b] } = await c.query(`insert into ${sys}.backups (change_id, kind, table_id, table_name, copy, rows, bytes, structure, log_seq) select $1, 'past', $2, $3, $4, (select count(*) from ${sys}.${quoted(copy)}), pg_total_relation_size(${literal(`${sys}.${quoted(copy)}`)}::regclass), $5, $6 returning rows::int as rows`,
+        [change, t.id, t.name, copy, JSON.stringify({ id: t.id, name: t.name, label: t.label, columns: t.columns }), m.seq])
+      out.push({ table: t.id, label: t.label, copy, rows: b.rows, from: w.from })
+    }
+    return out
+  })
 }

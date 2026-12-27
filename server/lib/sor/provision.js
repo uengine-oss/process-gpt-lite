@@ -51,6 +51,8 @@ create index if not exists backups_at on ${sys}.backups (at);
 -- a day of the past is made from the log (past.js). What that takes of a home: which transaction wrote each line (one still open when a day was marked
 -- has a lower number and comes in after it), the days themselves, the one kept set, and what the daily look found. No values are in marks or checks
 alter table ${sys}.log add column if not exists xid xid8 not null default pg_current_xact_id();
+-- (when a row was made: its time is when its line was written, which is later in a long transaction)
+alter table ${sys}.log add column if not exists made timestamptz;
 alter table ${sys}.structure add column if not exists xid xid8 not null default pg_current_xact_id();
 alter table ${sys}.backups add column if not exists xid xid8 not null default pg_current_xact_id();
 create table if not exists ${sys}.marks (
@@ -79,8 +81,8 @@ end $f$;
 create or replace function ${sys}.filled(j jsonb) returns jsonb language sql immutable ${path} as $f$ select coalesce(jsonb_object_agg(e.key, e.value) filter (where e.value <> 'null'::jsonb), '{}') from jsonb_each(j) e $f$;
 create or replace function ${sys}.track_insert() returns trigger language plpgsql security definer ${path} as $f$
 begin
-  insert into log (table_id, table_name, row_id, op, new, act)
-  select tg_argv[0], tg_table_name, (to_jsonb(n.*)->>'id')::uuid, 'I', ${sys}.filled(to_jsonb(n.*) - 'id' - 'created_at' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from new_rows n;
+  insert into log (table_id, table_name, row_id, op, new, made, act)
+  select tg_argv[0], tg_table_name, (to_jsonb(n.*)->>'id')::uuid, 'I', ${sys}.filled(to_jsonb(n.*) - 'id' - 'created_at' - 'updated_at'), (to_jsonb(n.*)->>'created_at')::timestamptz, (select max(id) from acts where xid = pg_current_xact_id()) from new_rows n;
   return null;
 end $f$;
 create or replace function ${sys}.track_delete() returns trigger language plpgsql security definer ${path} as $f$
@@ -91,10 +93,10 @@ begin
 end $f$;
 create or replace function ${sys}.track_update() returns trigger language plpgsql security definer ${path} as $f$
 begin
-  insert into log (table_id, table_name, row_id, op, old, new, act)
-  select tg_argv[0], tg_table_name, coalesce(p.id, b.id), case when p.id is null then 'I'::"char" when b.id is null then 'D'::"char" else 'U'::"char" end, d.old, d.new, (select max(id) from acts where xid = pg_current_xact_id())
+  insert into log (table_id, table_name, row_id, op, old, new, made, act)
+  select tg_argv[0], tg_table_name, coalesce(p.id, b.id), case when p.id is null then 'I'::"char" when b.id is null then 'D'::"char" else 'U'::"char" end, d.old, d.new, case when p.id is null then b.made end, (select max(id) from acts where xid = pg_current_xact_id())
   from (select (to_jsonb(o.*)->>'id')::uuid as id, to_jsonb(o.*) - 'id' - 'updated_at' - 'created_at' as j from old_rows o) p
-  full join (select (to_jsonb(n.*)->>'id')::uuid as id, to_jsonb(n.*) - 'id' - 'updated_at' - 'created_at' as j from new_rows n) b on b.id = p.id
+  full join (select (to_jsonb(n.*)->>'id')::uuid as id, to_jsonb(n.*) - 'id' - 'updated_at' - 'created_at' as j, (to_jsonb(n.*)->>'created_at')::timestamptz as made from new_rows n) b on b.id = p.id
   cross join lateral (select jsonb_object_agg(k, p.j->k) as old, jsonb_object_agg(k, b.j->k) as new
     from (select jsonb_object_keys(coalesce(p.j, '{}') || coalesce(b.j, '{}')) as k) x where p.j->k is distinct from b.j->k) d
   where d.old is not null or d.new is not null;

@@ -8,6 +8,7 @@ import * as AC from './access.js'
 import { read, tableOf, columnOf, own, titleOf, at, show, selectList, cast } from './catalog.js'
 import { err, quoted, valueOf, same, UUID, isText } from './types.js'
 import { names as namesThen } from './was.js'
+import * as BA from './base.js'
 
 export const PAGE = 50
 // a table as one person sees it. Asked by every call: {conn, cat, t, w, may, owns}
@@ -219,7 +220,7 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
   if (!cols.length) throw err(422, L('지울 칸을 골라 주세요.', 'Choose what to erase.'), 'column')
   if (cols.some((c) => c.required)) throw err(422, L(`꼭 채우는 칸은 비울 수 없어요: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. 행을 지우거나 다른 말로 고쳐 주세요.`, `Required columns can't be emptied: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. Delete the row or write something else.`), 'required')
   const sys = quoted(DB.sysOf(a.conn)), chosen = new Set(cols.map((c) => c.id))
-  let gone = [id]
+  let gone = [id], base = []
   const copies = await DB.tx(a.conn, { role: 'own', act: act(user, { via: 'erase' }), statementMs: 60_000 }, async (c) => {
     await mayEdit(c, a, id)
     await c.query(`update ${at(a.cat, a.t)} set ${cols.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = $1::uuid`, [id])
@@ -236,9 +237,11 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
     for (const r of rows) { const has = r.cols.filter((x) => !x.system && goes(then.known(x, r.seq))); if (has.length) await c.query(`update ${sys}.${quoted(r.copy)} set ${has.map((x) => `${quoted(x.name)} = null`).join(', ')} where id = any($1::uuid[])`, [ids]) }
     // (a step sent once more after a restore still has them: outbox.js leaves these cells empty for what ended before)
     await c.query(`insert into ${sys}.erased (table_id, row_id, col) select $1, r, k from unnest($2::uuid[]) r, unnest($3::text[]) k on conflict (table_id, row_id, col) do update set at = clock_timestamp()`, [a.t.id, ids, [...all]])
+    base = await BA.forget(c, a.conn)
     gone = ids
     return rows.length
   })
+  await BA.discard(base).catch((e) => console.warn('[company data] erased kept set', e.message))
   await q(`update pro_sor_issues set detail = detail - 'sent' - 'now' - 'was', state='done' where table_id=$1 and row_id = any($2::uuid[])`, [a.t.id, gone])
   return { erased: cols.map((c) => c.label), copies, left: [L('단계의 산출물과 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')] }
 }

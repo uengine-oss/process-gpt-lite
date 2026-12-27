@@ -6,6 +6,7 @@
 import * as DB from './db.js'
 import { quoted, literal } from './types.js'
 import { TRIGGERS } from './provision.js'
+import { kept } from './kept.js'
 
 // a transaction may have been open for this long when a day was marked: its lines have lower numbers and still come after it
 const OPEN = '6 hours'
@@ -21,7 +22,7 @@ export async function shapes(c, conn) {
     const t = said(r.comment)
     return { id: t.id || `name:${r.name}`, name: r.name, label: t.label || r.name, oid: r.oid, rows: Number(r.rows), logged: TRIGGERS.every((g) => (r.triggers || []).includes(g)),
       columns: (r.cols || []).map((x) => { const m = said(x.comment); return { n: x.n, id: m.id || `name:${x.name}`, name: x.name, label: m.label || x.name, type: x.type, ...(SYSTEM.has(x.name) && !m.id ? { system: true } : {}) } }) }
-  }).filter((t) => t.columns.some((x) => x.name === 'id' && x.type === 'uuid'))
+  }).filter((t) => t.columns.some((x) => x.name === 'id' && x.type === 'uuid') && kept(t))
 }
 // (in a transaction of one snapshot: what the mark says and what is read beside it are of the same moment)
 export async function mark(c, conn, { copied = false, id = null } = {}) {
@@ -100,8 +101,8 @@ export function rowsSql(conn, m, t, w, { slice = null } = {}) {
       union all select ${out('r')} from f left join o using (row_id) cross join lateral jsonb_populate_record(null::${w.rel}, coalesce(o.j, '{}') || jsonb_build_object('id', f.row_id)) r where f.first <> 'I' and f.cut is not null`
   }
   // forward from the kept set: the last thing said of every cell since the row was last put in
-  return `with e as materialized (select l.seq, l.at, l.row_id, l.op, l.new from ${sys}.log l where l.table_id = ${T} and l.row_id is not null and ${after(w.mark)} and not ${after(m)}${part('l.row_id', slice)}),
-    f as materialized (select row_id, (array_agg(op order by seq desc))[1] as last, max(seq) filter (where op = 'I') as made, max(seq) filter (where op = 'D') as gone, max(at) filter (where op = 'I') as since, max(at) as at from e group by row_id),
+  return `with e as materialized (select l.seq, l.at, l.made, l.row_id, l.op, l.new from ${sys}.log l where l.table_id = ${T} and l.row_id is not null and ${after(w.mark)} and not ${after(m)}${part('l.row_id', slice)}),
+    f as materialized (select row_id, (array_agg(op order by seq desc))[1] as last, max(seq) filter (where op = 'I') as made, max(seq) filter (where op = 'D') as gone, (array_agg(coalesce(made, at) order by seq desc) filter (where op = 'I'))[1] as since, max(at) as at from e group by row_id),
     k as (select distinct on (e.row_id, x.key) e.row_id, x.key, x.value from e join f using (row_id) cross join lateral jsonb_each(e.new) x where f.last <> 'D' and e.op <> 'D' and e.seq >= coalesce(f.made, 0) order by e.row_id, x.key, e.seq desc),
     o as materialized (select row_id, jsonb_object_agg(key, value) as j from k group by row_id)
     select ${out('a')} from ${w.rel} a where not exists (select 1 from f where f.row_id = a.id)${part('a.id', slice)}
