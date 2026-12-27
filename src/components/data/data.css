@@ -41,11 +41,15 @@
 .dv .sheet > .box.big { max-width: 900px; }
 .dv .box > header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .dv .box > header b { font-size: 18px; font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* for someone who listens to the screen */
+.dv .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dv .x { width: 34px; height: 34px; border-radius: 17px; background: var(--button-bg); flex: none; font-size: 15px; }
 @media (max-width: 760px) {
   .dv .page { top: 68px; }
   .dv .in { padding: 4px 16px 48px; }
   .dv h1 { font-size: 22px; }
+  .dv .b, .dv .b.sm { min-height: 40px; }
+  .dv .x, .dv .back { width: 40px; height: 40px; border-radius: 20px; }
   .dv .tabs button { padding: 10px; font-size: 14.5px; }
   .dv .sheet { padding: 0; align-items: flex-end; }
   .dv .sheet > .box { border-radius: 24px 24px 0 0; max-height: 92%; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }

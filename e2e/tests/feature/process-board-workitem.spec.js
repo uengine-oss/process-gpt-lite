@@ -4,7 +4,7 @@
 // 같은 날 피드백 「소프트웨어 공장 UI 처럼 … 기존 단계의 산출물들이 탭으로 … 승인, 피드백보내기, 버림 … 질문 던지기」.
 // 지어낸 회사 「가나클라우드(가상)」: 정하윤(관리자) · 윤가람(점검 요청자) · 도윤서(재무 담당) · 문태오(재무 담당 둘째).
 // 「클라우드 비용 점검(가상)」(server/scripts/costReviewDemo.mjs — 엔진이 남겼을 모양 그대로)과 「영업 관리(가상)」(salesBoardDemo.mjs).
-//   F-WI-01 (PC 1280) 「프로세스」 탭 → 보드 목록(진행 중 많은 순 · 최근 움직임 · 「process.description」 안 보임) → 비용 점검 보드 → 담당자 확인
+//   F-WI-01 (PC 1280) 「프로세스」 탭 → 보드 목록(최근에 움직인 순 · 보는 동안 자리 그대로 · 「process.description」 안 보임) → 비용 점검 보드 → 담당자 확인
 //           카드 → 지금 단계 업무 화면: 탭(지금 · 비용 분석 · 비용 수집 · 점검 요청) · 지시 · 에이전트 초안 · 완료 기준 · 출력 · 단추 줄
 //   F-WI-02 (PC) 앞 단계 탭 — 비용 분석 보고서 · 화살표 키 · 질문하기(답만, 아무것도 안 바뀜)
 //   F-WI-03 (휴대폰 390 · 어둡게 · PC 어둡게 · 영어) 업무 화면 · 넘침 없음
@@ -129,7 +129,7 @@ test('F-WI-01 프로세스 탭 → 보드 목록 → 카드 → 지금 단계 �
   await expect(p).toHaveURL(/\/boards$/)
   const items = p.getByTestId('board-hub-item')
   await expect(items.first()).toBeVisible({ timeout: 20_000 })
-  // the busiest first (the cases this person sees): 비용 점검 6 — 영업 관리 · the two small ones have none of theirs
+  // the last to move first (the cases this person sees): 비용 점검 — 영업 관리 · the two small ones have none of theirs
   await expect(items.nth(0)).toHaveAttribute('data-def', C.PID)
   await expect(items.nth(0)).toContainText('진행 중 6건 · 내 차례 1건')
   await expect(items.nth(0).getByTestId('board-hub-moved')).toContainText('최근 움직임')
@@ -137,10 +137,20 @@ test('F-WI-01 프로세스 탭 → 보드 목록 → 카드 → 지금 단계 �
   await expect(p.locator(`[data-def="${C.SMALL[1]}"]`)).toContainText('출장비를 영수증과 함께 정산한다(가상)')
   await expect(p.getByTestId('board-hub-list')).toBeVisible()
   await shot(p, 'wi01-hub-1280')
-  // the administrator sees every case: 영업 9 first
+  // the administrator sees every case: 비용 점검 moved after 영업, which has more open ones (9)
   const a = await open(browser, HAYUN, WIDE, '/boards')
-  await expect(a.getByTestId('board-hub-item').first()).toHaveAttribute('data-def', SD.PID, { timeout: 20_000 })
-  await expect(a.getByTestId('board-hub-item').nth(1)).toHaveAttribute('data-def', C.PID)
+  const all = a.getByTestId('board-hub-item'), order = () => all.evaluateAll((l) => l.map((x) => x.dataset.def))
+  await expect(all.first()).toHaveAttribute('data-def', C.PID, { timeout: 20_000 })
+  await expect(all.nth(1)).toHaveAttribute('data-def', SD.PID)
+  // a case of a small one finishes while the page is looked at: its card says so where it is; opened again, it is the first
+  const before = await order(), small = `${C.SMALL[0]}.${crypto.randomUUID()}`
+  await S.q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id, participants, current_activity_ids, start_date, end_date, updated_at)
+             values ($1,'키보드 신청(가상)',$2,'COMPLETED',$3,$4,'{}', now() at time zone 'Asia/Seoul', now() at time zone 'Asia/Seoul', now())`, [small, C.SMALL[0], TENANT, [HAYUN.id]])
+  await expect(a.locator(`[data-def="${C.SMALL[0]}"]`).getByTestId('board-hub-moved')).toBeVisible({ timeout: 45_000 })
+  expect(await order()).toEqual(before)
+  await a.reload()
+  await expect(all.first()).toHaveAttribute('data-def', C.SMALL[0], { timeout: 20_000 })
+  await S.q('delete from bpm_proc_inst where proc_inst_id=$1', [small])
   await items.nth(0).click()
   await expect(p.getByTestId('board')).toBeVisible()
   await col(p, 'a_review').getByTestId('board-card-item').filter({ hasText: '12월 3주 · 운영 계정' }).locator('button.cb').click()

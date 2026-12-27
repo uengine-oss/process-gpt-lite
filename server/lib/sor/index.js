@@ -12,6 +12,9 @@ import * as CK from './check.js'
 import * as B from './bind.js'
 import * as R from './rows.js'
 import * as S from './stats.js'
+import * as SV from './saved.js'
+import * as HI from './hints.js'
+import * as QU from './questions.js'
 import * as I from './issues.js'
 import * as TK from './talk.js'
 import * as OUT from './outside.js'
@@ -256,14 +259,15 @@ export async function installPack(procKey, pack) {
   return { ok: true }
 }
 // where a process's data is, for whoever draws a link to it → {id, state, title, url} | null
-// user: drawn for one person — whoever keeps the process goes to its settings, the others to the statistics when one of its own is theirs to see
+// The link opens this process's statistics (DG-01). user: drawn for one person — whoever keeps the process always has it, the others when one
+// of its statistics is theirs to see
 export async function linkFor(procKey, { kind = null, user = null } = {}) {
   try {
     const a = kind ? { kind, key: String(procKey) } : await B.kindOf(procKey), p = await B.processOf(a.kind, a.key)
     if (!p?.binding_version) return null
-    const at = { id: p.id, state: p.state, title: p.title, url: `/data?process=${p.id}` }
+    const at = { id: p.id, state: p.state, title: p.title, url: `/data?tab=stats&process=${p.id}` }
     if (!user || AC.keeps(await AC.who(user), p.proc_kind, p.proc_key)) return at
-    return (await S.saved(user, { kind: p.proc_kind, key: p.proc_key })).length ? { ...at, url: '/data?tab=stats' } : null
+    return (await SV.usedBy(user, { kind: p.proc_kind, key: p.proc_key })).length ? at : null
   } catch (e) { if (OB.missing(e)) return null; throw e }
 }
 export async function refsFor(user, x) { try { return await B.refsFor(user, x) } catch (e) { if (OB.missing(e)) return {}; throw e } }
@@ -283,5 +287,4 @@ export async function madeBy(user, { case: caseId, table }) {
   const row = (await DB.tx(a.conn, { readOnly: true }, (c) => c.query(`select row_id::text as id from ${quoted(DB.sysOf(a.conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [String(caseId), a.t.id]))).rows[0]
   return row ? { row: (await R.pick(user, null, table, { ids: [row.id] }, { w: a.w, cat: a.cat })).rows[0] || null } : { row: null }
 }
-export async function usual(user, tableId) { const a = await R.open(user, null, tableId); return a.may.sees === 'none' ? [] : S.usual(a.cat, a.t) }
-export { R as rows, S as stats, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }
+export { R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }

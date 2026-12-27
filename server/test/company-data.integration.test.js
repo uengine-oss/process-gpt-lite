@@ -44,7 +44,7 @@ t('고객사를 등록하고, 그 고객을 골라 접수한 건들이 고객별
   const lead = async (c, amount, currency) => { const i = await W.start(D.sales, { people: [P.sales] }); await W.step(i, D.sales, 'lead', { customer: c.id, subject: '증설' }, { by: P.sales, startedAgo: 8, endedAgo: 7 }); await W.step(i, D.sales, 'quote', { amount, currency }, { by: P.sales }) }
   await lead(a, '1,200,000', 'KRW'); await lead(a, 800000, 'KRW'); await lead(b, 300, 'USD'); await lead(b, '', 'KRW')
   await OB.drain(on.incident.id); await OB.drain(on.sales.id)
-  const [count, sum] = [(await S.stats.saved(P.ops)).find((s) => s.name === '고객별 인시던트 수'), (await S.stats.saved(P.ops)).find((s) => s.name === '영업 리드 예상 금액 합계')]
+  const [count, sum] = [(await S.saved.list(P.ops)).list.find((s) => s.name === '고객별 인시던트 수'), (await S.saved.list(P.ops)).list.find((s) => s.name === '영업 리드 예상 금액 합계')]
   const r = await S.stats.run(P.ops, null, count.plan)
   assert.deepEqual(r.rows.map((x) => [x.labels[0], x.values[0]]), [['가나정밀', '2'], ['다라물산', '1']]); assert.equal(r.measures[0].total, '3')
   const m = await S.stats.run(P.ops, null, sum.plan)
@@ -279,14 +279,14 @@ t('그 건에 함께한 사람만 보는 테이블은 다른 사람에게 행도
     await assert.rejects(S.assertPicked(P.ops, 't-customer', c.id), (e) => e.status === 422)
     await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-customer', see: 'managers' }] })
     await assert.rejects(S.rows.list(P.ops, null, 't-customer'), (e) => e.status === 404)
-    assert.ok(!(await S.model(P.ops)).places[0].tables.some((x) => x.id === 't-customer')); assert.ok(!(await S.stats.saved(P.ops)).some((s) => /고객/.test(s.explain || '') && s.plan.table === 't-customer'))
+    assert.ok(!(await S.model(P.ops)).places[0].tables.some((x) => x.id === 't-customer')); assert.ok(!(await S.saved.list(P.ops)).list.some((s) => /고객/.test(s.explain || '') && s.plan.table === 't-customer'))
     await assert.rejects(S.stats.run(P.ops, null, { table: 't-incident', group: [{ path: ['i-customer'], column: 'c-grade' }] }), (e) => e.status === 422 && !/고객|등급/.test(e.message)) // (as a relation that isn't there)
   } finally { await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-customer', see: 'team' }] }) }
   for (const f of [() => S.model(P.guest), () => S.rows.list(P.guest, null, 't-customer'), () => S.pick(P.guest, 't-customer', {}), () => S.stats.run(P.guest, null, { table: 't-customer' })]) await assert.rejects(f(), (e) => e.status === 404)
 })
 t('민감한 칸으로는 거르지도 묶지도 못하고, 적은 묶음의 숫자는 보이지 않는다', async () => {
-  const { id: kept } = await S.stats.save(P.boss, { name: '연락처로 거른 것', plan: { table: 't-customer', where: [{ column: 'c-contact', op: 'contains', value: '010-7777' }] } })
-  assert.ok((await S.stats.saved(P.boss)).some((x) => x.id === kept)); assert.ok(!JSON.stringify(await S.stats.saved(P.other)).includes('010-7777')); await S.stats.forget(P.boss, kept)
+  const { id: kept } = await S.saved.save(P.boss, { name: '연락처로 거른 것', plan: { table: 't-customer', where: [{ column: 'c-contact', op: 'contains', value: '010-7777' }] } })
+  assert.ok((await S.saved.list(P.boss)).list.some((x) => x.id === kept)); assert.ok(!JSON.stringify(await S.saved.list(P.other)).includes('010-7777')); await S.saved.putAway(P.boss, kept)
   const id = await shelf('급여', [{ id: 'n', name: 'n', label: '부서', kind: 'text' }, { id: 'pay', name: 'pay', label: '금액', kind: 'number', sensitive: true }], { see: 'team' })
   for (const [n, pay] of [['가', 10], ['가', 20], ['가', 30], ['나', 40]]) await add(id, { n, pay })
   for (const plan of [{ table: id, where: [{ column: 'pay', op: 'gt', value: 25 }] }, { table: id, group: [{ column: 'pay' }] }, { table: id, measures: [{ op: 'sum', column: 'pay' }], where: [{ column: 'n', op: 'is', value: '나' }] }]) await assert.rejects(S.stats.run(P.other, null, plan), (e) => e.code === 'sensitive')
@@ -511,10 +511,10 @@ t('이 서버의 망 안 주소는 설치판이 허용하지 않으면 연결하
   try { for (const h of ['127.0.0.1', '10.0.0.5', '169.254.169.254', 'localhost', '[::1]']) await assert.rejects(S.outside.look(P.boss, { address: `postgresql://a:b@${h}:5432/x` }), (e) => e.code === 'address', h) } finally { process.env.PRO_SOR_PRIVATE_HOSTS = '1' }
 })
 t('다른 회사에서는 이 회사의 연결 · 테이블 · 통계 · 변경에 닿지 못한다', async () => {
-  const { withTenant } = await import('../lib/tenant.js'), id = (await S.changes(P.boss))[0].id, st = (await S.stats.saved(P.boss))[0].id
+  const { withTenant } = await import('../lib/tenant.js'), id = (await S.changes(P.boss))[0].id, st = (await S.saved.list(P.boss)).list[0].id
   await q('insert into tenants (id) values ($1) on conflict do nothing', [OTHER])
   try {
-    const x = await withTenant(OTHER, async () => { const out = []; for (const f of [() => DB.connection(conn.id), () => S.rows.list(P.boss, conn.id, 't-customer'), () => S.rows.list(P.boss, null, 't-customer'), () => S.undo(P.boss, id, {}), () => S.stats.forget(P.boss, st), () => S.binding(P.boss, on.customer.id)]) out.push(await f().then(() => 'open', (e) => e.status)); return out })
+    const x = await withTenant(OTHER, async () => { const out = []; for (const f of [() => DB.connection(conn.id), () => S.rows.list(P.boss, conn.id, 't-customer'), () => S.rows.list(P.boss, null, 't-customer'), () => S.undo(P.boss, id, {}), () => S.saved.putAway(P.boss, st), () => S.binding(P.boss, on.customer.id)]) out.push(await f().then(() => 'open', (e) => e.status)); return out })
     assert.deepEqual(x, [404, 404, 404, 404, 404, 404])
   } finally { await q('delete from tenants where id=$1', [OTHER]).catch(() => {}) }
 })
@@ -595,8 +595,8 @@ t('찾기 · 저장한 통계 · 이음 확인도 가려진 것을 알려 주지
   await S.apply(P.boss, { ops: [{ op: 'set_column', table: 't-customer', column: 'c-name', sensitive: false }] })
   assert.equal((await S.rows.list(P.boss, null, tid, { search: '라마나바' })).total, 1); assert.equal((await S.rows.list(P.other, null, tid, { search: '라마나바' })).total, 0)
   // a filter's words, for someone who sees only their own cases
-  await S.apply(P.boss, { ops: [{ op: 'set_table', table: tid, see: 'case' }] }); const { id } = await S.stats.save(P.boss, { name: '찾기 통계', plan: { table: tid, where: [{ column: 'fa', op: 'contains', value: '아무 일' }] } })
-  assert.ok(!(await S.stats.saved(P.other)).some((x) => x.id === id)); await S.stats.forget(P.boss, id)
+  await S.apply(P.boss, { ops: [{ op: 'set_table', table: tid, see: 'case' }] }); const { id } = await S.saved.save(P.boss, { name: '찾기 통계', plan: { table: tid, where: [{ column: 'fa', op: 'contains', value: '아무 일' }] } })
+  assert.ok(!(await S.saved.list(P.other)).list.some((x) => x.id === id)); await S.saved.putAway(P.boss, id)
   // a new column pointing to a table its confirmer can't see: as if it weren't there
   const hidden = await shelf('숨긴 곳', [{ id: 'hz', label: '칸' }], { see: 'managers' }), base = { kind: 'def', key: D.customer, links: [{ step: 'register', source: 'name', table: 't-customer', column: 'c-name' }], tables: {}, owns: ['t-customer'], ignored: [], queries: [] }
   const why = (ref) => S.confirm(P.sales, { ...base, ops: [{ op: 'add_column', table: 't-customer', column: { label: '엿보기', ref } }] }).then(() => 'made', (e) => `${e.status} ${e.message.replaceAll(ref, '#')}`)

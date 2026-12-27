@@ -401,6 +401,7 @@ let dayAt = 0
 export async function days() {
   if (Date.now() - dayAt < 30 * 60_000) return
   dayAt = Date.now()
+  await import('./saved.js').then((x) => x.sweep()).catch((e) => console.warn('[company data] clearing', e.message)) // (statistics put away 30 days ago, questions of 90)
   const list = served(), CH = await import('./change.js'), CK = await import('./check.js'), { upgrade } = await import('./provision.js'), homes = []
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
     await withTenant(conn.tenant_id, async () => { await upgrade(conn); await CH.daily(conn, { copies: await CK.copies(conn) }); await CH.prune(conn); homes.push(conn); await (await import('./sheet.js')).clearCopies(); 

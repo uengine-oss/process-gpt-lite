@@ -36,7 +36,7 @@ const tabs = computed(() => [...(narrow.value ? [{ id: 'home', label: '홈' }] :
 function go(id) {
   if (id === 'project') return router.push('/projects')
   // 「프로세스」 opens the process boards (change process-board-first-workitem-view, PO 12-25 녹화 0:10 「프로세스 탭을 누르면 기본이 보드가 나오게」):
-  // the hub of the company's processes, the busiest first. The company's process map and the routine list (Lite's cases and the classic
+  // the hub of the company's processes, the last to move first. The company's process map and the routine list (Lite's cases and the classic
   // ones) are links on it.
   if (id === 'routine') return router.push('/boards')
   if (id === 'data') return router.push('/data')

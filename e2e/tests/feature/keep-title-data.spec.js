@@ -56,7 +56,9 @@ test('F-KTD-02 사람이 확인한 이음은 그대로 — 테이블에서 열�
   await ask.first().locator('input').first().fill('사무실 전등 수리'); await ask.first().getByTestId('data-issue-fill').click()
   await expect(ask).toHaveCount(3); await expect(p.getByTestId('data-row')).toHaveCount(1); await expect(p.getByTestId('data-row')).toContainText('사무실 전등 수리'); await expect(p.getByTestId('data-rows-waits')).toContainText('3건이'); await shot(p, 'b2-filled-1280')
   // the case's name can be chosen for the title: the rest come in by themselves
-  await p.goto(`/data?process=${kept.id}`); const line = p.locator('.ln').filter({ hasText: '건 이름' }).locator('select'); await expect(line).toHaveValue('-')
+  // (the old address opens this process's statistics, nothing over it: its settings are opened by hand, from the page)
+  await p.goto(`/data?process=${kept.id}`); await expect(p.getByTestId('data-tab-stats')).toHaveAttribute('aria-selected', 'true'); await expect(p.getByTestId('data-setup')).toHaveCount(0)
+  await p.goto('/data'); await p.getByTestId('data-process').filter({ hasText: '수리 요청 자료' }).click(); const line = p.locator('.ln').filter({ hasText: '건 이름' }).locator('select'); await expect(line).toHaveValue('-')
   await line.selectOption({ label: '수리 요청 자료 · 제목' }); await shot(p, 'b3-case-name-1280'); await p.getByTestId('data-setup-go').click(); await expect(p.getByTestId('data-setup')).toHaveCount(0)
   await p.goto(`/data/${kept.t}`); await expect(async () => { await p.reload(); await expect(p.getByTestId('data-row')).toHaveCount(4, { timeout: 3000 }) }).toPass({ timeout: 40_000 })
   await expect(p.getByTestId('data-row').filter({ hasText: '사무실 전등 수리' })).toHaveCount(1); await done(p)

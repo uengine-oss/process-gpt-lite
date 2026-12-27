@@ -96,7 +96,9 @@ test('SF-D-03 이미 만든 이음이 저절로 옮겨지고 지난 건이 한 �
   assert.equal(await SN.toProcess({ ...p }).then((x) => x.id), p.id, '이미 옮긴 것은 그대로')
   assert.equal(await OB.drain(p.id, { deep: true }), 0)
   assert.deepEqual((await rows(t)).map((r) => r['요청 내용']).sort(), ['사람이 고친 책상', '프린터'])
-  assert.equal((await S.linkFor('p:sf-c', { kind: 'map', user: me })).id, p.id); assert.equal((await S.model(me)).processes.find((x) => x.id === p.id).idle, false)
+  // (no statistic of it yet: whoever keeps the process still has the link, nobody else does — DG-01)
+  assert.equal((await S.linkFor('p:sf-c', { kind: 'map', user: me })).url, `/data?tab=stats&process=${p.id}`); assert.equal(await S.linkFor('p:sf-c', { kind: 'map', user: hayun }), null)
+  assert.equal((await S.model(me)).processes.find((x) => x.id === p.id).idle, false)
   // the text of the step that was never linked is asked about, not dropped
   assert.deepEqual((await S.issues.list(me, { process: p.id })).map((x) => [x.kind, x.step]), [['loose', B]])
 })

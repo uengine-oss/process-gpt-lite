@@ -82,7 +82,7 @@ const own = computed(() => [...(d.value?.tableList || []).filter((t) => t.own), 
         <template v-if="at.installed"><p v-if="!done" class="st" data-testid="package-installed"><b>설치됨</b> <span data-no-i18n>{{ at.installed.version }}</span></p>
           <div class="go"><router-link class="b press" :class="{ main: !up }" :to="at.installed.board" data-testid="package-board">보드 열기</router-link>
             <router-link class="b press" :to="at.installed.map" data-testid="package-map">{{ f.engine === 'map' ? '프로세스 지도 보기' : '흐름 그림 보기' }}</router-link>
-            <router-link v-if="done?.data" class="b press" to="/data" data-testid="package-data">회사 자료 보기</router-link></div></template>
+            <router-link v-if="done?.data" class="b press" :to="done.data" data-testid="package-data">회사 자료 보기</router-link></div></template>
 
         <template v-if="plan.do !== 'none'">
           <p v-if="up" class="st" data-testid="package-newer"><b>새 버전</b> <span data-no-i18n>{{ plan.from }} → {{ d.version }}</span></p>

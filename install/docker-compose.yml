@@ -452,6 +452,11 @@ services:
       PRO_FILE_SEND_TOTAL_MB: ${FILE_SEND_TOTAL_MB:-200}
       PRO_FILE_SEND_AT_ONCE: ${FILE_SEND_AT_ONCE:-2}
       PRO_FILE_SEND_PER_MIN: ${FILE_SEND_PER_MIN:-10}
+      # counts read straight from the work records, at once: one person · one company · this server · all servers (README 「데이터에 묻기 — 한 번에 세는 수」)
+      PRO_SOR_COUNT_PERSON: ${SOR_COUNT_PERSON:-2}
+      PRO_SOR_COUNT_COMPANY: ${SOR_COUNT_COMPANY:-3}
+      PRO_SOR_COUNT_SERVER: ${SOR_COUNT_SERVER:-4}
+      PRO_SOR_COUNT_ALL: ${SOR_COUNT_ALL:-8}
       # the file link page's 「내 회사로 시작하기」 button (README 「파일 바깥 링크」); empty = no button
       PRO_SHARE_LINK_START_URL: ${SHARE_LINK_START_URL:-}
       # a project's working copies (포크하기) open at once — one person's, the whole project's (README 「프로젝트 작업본(포크) 상한」)

@@ -5980,6 +5980,29 @@
   "연락처": "Phone or email",
   "등급": "Tier",
   "회차": "Instalment",
+  "무엇이 궁금하세요?": "What do you want to know?",
+  "이런 것을 물어보세요": "Try asking",
+  "회사 자료에 묻기": "Ask about the company data",
+  "답 치우기": "Dismiss the answer",
+  "차례를 기다리고 있어요": "Waiting for a turn",
+  "그만뒀어요.": "Stopped.",
+  "지금은 함께 묻는 것이 많아 아직 세지 못했어요": "Many people are asking right now, so this isn't counted yet",
+  "답을 받지 못했어요. 잠시 뒤 다시 해 주세요.": "No answer came back. Please try again in a moment.",
+  "통계로 저장": "Save as a statistic",
+  "내가 물은 것": "What I asked",
+  "나만 볼 수 있고, 90일이 지나면 지워져요.": "Only you can see these. They are deleted after 90 days.",
+  "아직 물은 것이 없어요.": "You haven't asked anything yet.",
+  "이 말 지우기": "Delete this question",
+  "모두 지우기": "Delete all",
+  "물은 말을 모두 지울까요? 저장한 통계는 그대로 있어요.": "Delete everything you asked? Saved statistics stay.",
+  "」의 통계만 보여요.": "」 statistics only.",
+  "이 프로세스의 통계만 보여요.": "Only this process's statistics.",
+  "이 프로세스로 저장한 통계가 없어요": "No statistics saved for this process",
+  "치웠어요. 30일 뒤에 지워져요.": "Put away. It will be deleted in 30 days.",
+  "치우기": "Put away",
+  "치운 지 30일이 지나면 지워져요. 그 전에는 되살릴 수 있어요.": "Statistics are deleted 30 days after being put away. Until then you can restore them.",
+  "맞는 것이 없어요.": "Nothing matches.",
+  "찾은 목록": "What was found",
   "회사 자료 · 통계 →": "Company data and statistics →",
   "민감한 칸": "Sensitive columns",
   "PO": "PO",
@@ -6113,6 +6136,38 @@
   "까닭 보기": "See why"
  },
  "patterns": [
+  [
+   "「{0}」 치우기",
+   "Put away “{0}”"
+  ],
+  [
+   "「{0}」 되살리기",
+   "Restore “{0}”"
+  ],
+  [
+   "치운 통계 ({0})",
+   "Put away ({0})"
+  ],
+  [
+   "{0}일 뒤에 지워져요",
+   "Deleted in {0} days"
+  ],
+  [
+   "모두 {0}건 가운데 {1}건을 보여 드려요.",
+   "Showing {1} of {0}."
+  ],
+  [
+   "건으로는 모두 {0}건이에요.",
+   "{0} cases in all."
+  ],
+  [
+   "사람이 뺀 것 {0}건",
+   "{0} left out by people"
+  ],
+  [
+   "이 가운데 {0}건을 보여 드려요.",
+   "Showing {0} of them."
+  ],
   [
    "{0}일 맞음",
    "{0} days match"
