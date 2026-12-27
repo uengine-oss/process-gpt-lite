@@ -448,6 +448,24 @@ it('RM-33 올린 등급이 바깥에 일을 하고 오류로 끝나면, 한 번 
   assert.ok((await a.p).content.raise.out.some((o) => o.tool === 'calendar_create_event'))
 })
 
+it('RM-34 이름이 할 일 목록처럼 시작하는 연결 도구도 끝나기를 기다리고, 한 일로 묻고 잠근다', async () => {
+  const t = await room()
+  await S.consent(T, me.id, t.id, 'OpenAI')
+  const a = await begin(t)
+  const over = a.h.tool('todoist_create_task', { content: '회의 준비' }, { connectors: ['todoist'] })
+  const n = streams.length
+  const r = await api(`/api/threads/${t.id}/raise`, { turnId: a.view.turnId })
+  await sleep(700)
+  assert.equal(a.h.closed, false) // 도는 동안에는 멈추지 않는다
+  over()
+  const c = await choose(r.id, 'keep')
+  assert.deepEqual(c.tools, [{ tool: 'todoist_create_task', state: 'done' }])
+  const h = await nextStream(n)
+  assert.ok(h.hidden.includes('todoist_create_task'))
+  h.answer('했어요.')
+  await a.p
+})
+
 it('RM-13 · 14 · 15 · 22 권한과 횟수: 좌석 밖 403, 하루 횟수, 남의 일, 읽지 못함 — 하던 일은 그대로', async () => {
   const t = await room()
   await S.consent(T, me.id, t.id, 'OpenAI')

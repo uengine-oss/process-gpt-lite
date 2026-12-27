@@ -8,10 +8,12 @@
 import { chatJson } from '../llm.js'
 import { config } from '../../config.js'
 import { isHiddenTool } from '../agentMeta.js'
-import { bookkeeping, asksPerson } from '../turnPlan.js'
+import { asksPerson } from '../turnPlan.js'
 
 // (the agent's own tools by their exact names, from no server: a connector's drive_write_file is not one of them)
-const OWN = new Set(['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'task', 'write_todos'])
+const OWN = new Set(['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'task', 'write_todos', 'think'])
+// (its to-do list and think steps, by exact name too: a connector's todoist_create_task is work like any other)
+export const ownNote = (tool) => tool === 'write_todos' || tool === 'think'
 const CARDS = ['send_mail_as_me', 'ask_teammate', 'project_principle_add', 'browser_task_wait', 'browser_task_say', 'chat_file_read', 'folder_read']
 export const BROWSER_WAITS = ['browser_task', 'browser_task_wait', 'browser_task_say']
 export const isBrowserWait = (tool) => isHiddenTool(tool, BROWSER_WAITS)
@@ -22,7 +24,7 @@ const excerpt = (x) => { try { return (typeof x === 'string' ? x : JSON.stringif
 export const ranEntry = (tool, j) => ({ tool: String(tool), server: (Array.isArray(j?.connectors) ? j.connectors : []).filter((x) => typeof x === 'string')[0] || '',
   ro: j?.read_only === true, input: excerpt(j?.input), done: false })
 // the calls nothing structural settles
-export const unsettled = (ran = []) => ran.filter((r) => r.tool && !r.ro && !bookkeeping(r.tool) && !asksPerson(r.tool) && !(OWN.has(r.tool) && !r.server) && !isHiddenTool(r.tool, CARDS))
+export const unsettled = (ran = []) => ran.filter((r) => r.tool && !r.ro && !asksPerson(r.tool) && !(OWN.has(r.tool) && !r.server) && !isHiddenTool(r.tool, CARDS))
 
 // → [{tool, state: 'done' | 'unknown'}], one per tool (unknown wins: a call that never answered may have gone through)
 export async function outwardOf(ran, { ask = chatJson, timeoutMs = 12_000 } = {}) {

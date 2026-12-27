@@ -3424,7 +3424,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         if (j.type === 'tool_end') TP.stage(turn, 'working', { text: TP.nextStepText(), detail: 'after_tool' })
         if (!TP.bookkeeping(tool)) guard?.result(raw, tool)
         if (j.type === 'tool_end') { const e = turn.ran.find((x) => !x.done && x.tool === tool); if (e) e.done = true }
-        if (j.type === 'tool_end' && !TP.bookkeeping(tool)) {
+        if (j.type === 'tool_end' && !RO2.ownNote(tool)) {
           const i = openTools.findIndex((x) => x.tool === tool)
           const was = i >= 0 ? openTools.splice(i, 1)[0] : null
           jot('tool_end', { tool, ...(was ? { ms: Date.now() - was.at } : {}), ...J.outputShape(raw, parseToolOutput) })
@@ -3447,7 +3447,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
         const ranNow = RO2.ranEntry(tool, j)
         turn.ran.push(ranNow)
         if (turn.raisedRow) RR.noteTools(turn.raisedRow, RO2.unsettled([ranNow]).map((x) => x.tool))
-        if (!TP.bookkeeping(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
+        if (!RO2.ownNote(tool)) { openTools.push({ tool, at: Date.now() }); jot('tool', { tool }) }
         const entry = trail.add(tool, j.input, toolPhase(tool))
         if (!TP.bookkeeping(tool)) guard?.tool(entry || { tool, phase: toolPhase(tool) })
         for (const p of workspacePaths(j.input)) seen.add(p)
