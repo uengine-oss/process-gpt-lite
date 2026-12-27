@@ -6259,4 +6259,4 @@ cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle
 | 목록의 금액에 줄마다 통화 | DG-21 | `data-ask` 10 | DB | ✅ |
 | 적힌 값을 읽는 두 규칙이 같음 | DG-08 | `data-calc.integration` | DB | ✅ |
 | 720 · 390 · 어둡게 · 영어 | — | F-DGU-06 · F-DGA-03 | feature | ✅ |
-| 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --after` | 재기 | ✗ 첫 번째 54번 중 42번(78%) · 절반 7.8초. 고친 뒤 아홉 물음만 27번 중 25번 · 절반 5.0초 · 95% 14.5초. 전체는 다시 재지 않음(record.md) |
+| 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --after` | 재기 | ✅ 54번 중 53번(98%) · 절반 2.7초 · 95% 7.9초. 고치기 전 42번(78%). 지어낸 자료, 묶음 1의 물음만(record.md) |
