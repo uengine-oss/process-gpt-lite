@@ -17,6 +17,7 @@ import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
 import { projectGoalRoutes } from './routes/projectGoals.js'
+import { startGoalJobs } from './lib/projectGoalJobs.js'
 import { projectChangeRoutes } from './routes/projectChanges.js'
 import { createProject } from './lib/projectStore.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
@@ -824,7 +825,7 @@ app.use('/api', turnRoutes(auth, { thread: PM.projectFor }))
 app.use('/api', projectNoteRoutes(auth))
 // 프로젝트 마일스톤(lib/projectMilestones.js): GET · POST /threads/:id/milestones, PATCH · DELETE /threads/:id/milestones/:item, POST /threads/:id/milestones/revert
 app.use('/api', projectMilestoneRoutes(auth))
-// 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, POST …/{interview, draft, checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
+// 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, GET · POST …/job, POST …/{checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
 app.use('/api', projectGoalRoutes(auth))
 // what a project's chips say (content.projectChange = { changeId } — lib/projectStore.js)
 app.use('/api', projectChangeRoutes(auth))
@@ -1693,6 +1694,8 @@ const server = app.listen(config.port, async () => {
   // picture-PDF page reads (lib/pdfPageJobs.js — change agent-ocr-transcribe): a single install takes its own jobs in this process; in production the
   // work pods do (server/workers/pdfPages.js, KEDA) and this server only puts them in — PRO_PDF_PAGES_WORKER=off. (A test stack too: its jobs.)
   if (pdfPageWorkerOn()) asJob('pdf_pages', () => startPdfPageWorker())
+  // the reading and the first draft of a project's goals (lib/projectGoalJobs.js): any number of servers, one at a time per project
+  startGoalJobs()
   // this server still holds the cards of its browser tasks under way: said every beat, with what each has done so far (lib/browserLease.js)
   repeatEvery(browserLease.LIMITS().beatMs, () => browser.beat(), { first: browserLease.LIMITS().beatMs })
   // (a development or test server sweeps the cards nobody holds too when asked — its own company's people only: PRO_BROWSER_SWEEP=1, e2e

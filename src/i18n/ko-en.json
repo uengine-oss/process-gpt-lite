@@ -5505,7 +5505,6 @@
   "이 프로젝트의 목표": "This project's goals",
   "목표": "Goals",
   "대화에서 목표 초안을 찾았어요": "I found draft goals in the conversation",
-  "질문에 답하며 정하기": "Set them by answering questions",
   "만족시켜야 할 사람": "People to satisfy",
   "이름 · 선택": "Name · optional",
   "바라는 것 · 선택": "What they want · optional",
@@ -5704,6 +5703,22 @@
   "바꿈": "Changed",
   "받지 않음": "Turned down",
   "되돌렸어요.": "Undone.",
+  "하루 사본과 다른 테이블이 있어요": "Some tables differ from the daily copy",
+  "하루 사본을 멈추고 변경 기록으로 지난날을 지켜요": "Daily copies are stopped; past days are kept by the change log",
+  "하루 사본을 멈춰도 돼요": "Daily copies can be stopped",
+  "지난날의 표가 맞는지 날마다 견주고 있어요": "Past tables are checked every day",
+  "하루 사본이 생기면 견주기 시작해요": "Checks start with the first daily copy",
+  "지금 자료와 되돌리기는 그대로예요. 하루 사본도 계속 떠요.": "Your data and undo are not affected, and daily copies go on.",
+  "변경 기록만으로 지난날의 표를 다시 만들어, 그날 뜬 사본과 한 칸씩 견줘요. 되돌리기는 지금까지처럼 사본으로 해요.": "Past tables are rebuilt from the change log alone and compared cell by cell with the copy taken that day. Undo still uses the copies, as before.",
+  "마지막 견줌": "Last checked",
+  "기준 사본": "Base copy",
+  "하루 사본": "Daily copies",
+  "변경 기록만으로는 지난날을 만들 수 없는 테이블": "Tables whose past days can't be rebuilt from the change log alone",
+  "행을 한꺼번에 비운 적이 있어요": "All rows were emptied at once",
+  "변경 기록이 꺼져 있던 적이 있어요": "The change log was off for a while",
+  "칸이나 테이블을 데이터베이스에서 바로 바꿨어요": "Columns or the table were changed directly in the database",
+  "구조를 바꾸기 앞의 사본이 보관 기한을 넘겼어요": "The copy from before a structure change is past its keeping",
+  "까닭을 알 수 없어요": "The reason is not known",
   "아직 바꾼 것이 없어요": "Nothing has been changed yet",
   "테이블을 바꾸면 여기에 남고, 30일 안에는 되돌릴 수 있어요.": "Changes to tables are kept here and can be undone for 30 days.",
   "받아들여 바꾸기": "Accept and change",
@@ -6079,9 +6094,37 @@
   "이번 글만 사용 · 낮은 등급부터 · 실제 작업은 실행하지 않아요.": "This text only · from the lowest level · nothing is actually run.",
   "첫 모델부터 이번 글을 회사 밖 모델에 보내기 (비용 발생 가능)": "Send this text to a model outside the company from the first step (may cost)",
   "이번에만 입력한 글을 첫 모델부터 회사 밖 모델에 전달합니다. 비용이 발생할 수 있어요.": "This time only, send the text to a model outside the company from the first step. It may cost.",
-  "이번에만 낮은 등급의 검증 실패 시 입력한 글을 허용된 외부 모델에 전달합니다. 비용이 발생할 수 있어요.": "This time only, send the text to an allowed outside model when the lower level fails its check. It may cost."
+  "이번에만 낮은 등급의 검증 실패 시 입력한 글을 허용된 외부 모델에 전달합니다. 비용이 발생할 수 있어요.": "This time only, send the text to an allowed outside model when the lower level fails its check. It may cost.",
+  "목표 초안을 준비하고 있어요…": "Preparing a draft of the goals…",
+  "목표 초안이 준비됐어요": "A draft of the goals is ready",
+  "읽은 내용으로 먼저 채웠어요": "Filled in from what we read",
+  "맞는지 보고 고쳐 주세요. 확인하기 전에는 아무것도 저장하지 않아요.": "Check it and change what is off. Nothing is saved until you confirm.",
+  "창을 닫아도 계속 준비해요. 다시 열면 이어서 볼 수 있어요.": "You can close this window — it keeps going, and is here when you come back.",
+  "성공 기준": "Reached when",
+  "단계로 정리하기": "Lay out the steps",
+  "초안을 만들지 못했어요. 다시 해 주세요.": "The draft couldn't be made. Try again.",
+  "처음부터 정하기": "Start over",
+  "정한 뒤에는 대화 · 메일 · 대화방 파일의 근거만 목표와 함께 남아요.": "Once set, only sources from the chat, its files and the mail stay with a goal.",
+  "목표 초안을 만들지 못했어요": "Couldn't draft the goals",
+  "까닭 보기": "See why"
  },
  "patterns": [
+  [
+   "{0}일 맞음",
+   "{0} days match"
+  ],
+  [
+   "{0}일 가운데 {1}일 맞음",
+   "{1} of {0} days match"
+  ],
+  [
+   "{0}개 행이 달라요",
+   "{0} rows differ"
+  ],
+  [
+   "{0}벌 · {1}",
+   "{0} sets · {1}"
+  ],
   [
    "{0} 전에 버렸어요. 앞 단계 산출물은 볼 수 있지만, 다시 진행 · 피드백은 하지 않아요.",
    "Discarded {0} ago. You can still see the earlier steps’ outputs, but it is not moved on and takes no feedback."

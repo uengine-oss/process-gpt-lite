@@ -6185,3 +6185,24 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --proje
 | 에이전트 서비스가 옛 판이면 단추가 없고 관리자에게 까닭 · 비밀이 없는 설치의 턴은 예전 그대로 | design | F-RM-06 · RM-08 | feature · DB | ✅ |
 | 고르는 동안 다른 구성원 · 다른 하위 대화의 메시지로는 닫히지 않음(RM-26) · 주인 서버가 사라진 뒤 다시 올리기(RM-29) · 에이전트 없이 처리된 메시지가 단추를 없애지 않음(RM-30) · 두 번 올린 뒤 실패하면 바로 앞 등급이 이음(RM-31 · 32) · 오류 뒤 한 번 더 할 때도 바깥에 한 일은 잠금(RM-33) · 이름이 todo로 시작하는 연결 도구도 판정(RM-34) · 바깥에 한 일은 20번 올려도 두 번 하지 않음 · 남의 일 · 겹쳐 누르기 · 서버가 둘일 때 | design | `raise.integration` | DB | ✅ |
 | 실제 모델이 다른 제공자의 대화를 이어받음 | design | — | 남은 일(tasks 0.3) | ✗ |
+
+### 217. 지난날의 표를 변경 기록으로 만들어 하루 사본과 견주기 (변경 `openspec/changes/restore-from-change-log`(ADR `design.md`), 스펙 델타 `company-data`)
+
+자기 스택(회사 `sor-test-rfcl`), 모델은 부르지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다(기준 사본은 비공개 저장소까지 쓴다). 회사 · 사람은 모두 지어낸 것. 날짜가 지나는 것은 앞선 날의 결과를 적어 넣어 앞당긴다.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/restore-from-log.integration.test.js       # RL-01~09 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-base-and-check.integration.test.js   # KB-01~12 (DB · 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --project=feature tests/feature/restore-from-change-log.spec.js --workers=1   # F-RFC-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 구조가 바뀐 날 · 지운 개인정보 · 합치기 · 시트와 SQL · 이레 · 다시 되돌리기 | design D1 · D3 | RL-01~08 | DB | ✅ |
+| 만들 수 없으면 까닭 · 기준 사본이 메움 | design D2 | RL-09 · KB-02 | DB | ✅ |
+| 기준 사본의 암호화 · 비공개 · 개인정보를 지우면 버림 · 한도 | design D4 | KB-01 · 03 · 04 · 12 | DB · 저장소 | ✅ |
+| 날마다 견주기 · 알림 하나 · 나누어 보기 · 서버 둘 | design D5 | KB-05 · 06 · F-RFC-02 | DB · feature | ✅ |
+| 사본을 멈추는 기준 · 어긋나면 다시 · 있던 사본은 그대로 | design D6 | KB-07 · F-RFC-01 | DB · feature | ✅ |
+| 옛 집을 서버가 올림 · 하루의 차례 · 지난날의 표 꺼내기 · 관리자만 · 회사가 가진 DB | design D4 · D7 · D8 | KB-08~11 | DB | ✅ |
+| 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-RFC-03 | feature | ✅ |
+| 실제 자료로 열나흘 | — | — | 남은 일 | ✗ |

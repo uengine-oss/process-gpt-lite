@@ -44,7 +44,7 @@ export const JOBS = {
   mail_poll: 'mail', mail_draft: 'mail',
   schedule_run: 'mission',
   away_reply: 'team', ask_teammate: 'team', team_feed: 'team',
-  push_answer: 'chat', pdf_pages: 'chat',
+  push_answer: 'chat', pdf_pages: 'chat', goals_draft: 'chat',
   browser_step: 'browser',
   local_agent_step: 'local_agent', pc_screen_read: 'local_agent',
   mining_scan: 'mining', skill_step: 'mining',

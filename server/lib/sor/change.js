@@ -3,15 +3,18 @@
 //   apply(conn, ops, {token})        잃을 것이 있으면 그 확인값이 있어야 한다. 그사이 잃을 것이 달라졌으면 거절
 //   undo(conn, id, {values, token})  행마다 맞춰 넣기. 그 뒤에 들어온 행은 남기고 센다. values: 그때의 값과 지워진 행까지 되살림
 //   daily(conn) · prune(conn)        하루 한 벌 · 보관 기한
+//   past(conn, {mark})               변경 기록으로 만든 지난날의 표(운영자가 꺼내 볼 때 — scripts/company-data-past.mjs)
 import crypto from 'node:crypto'
 import { L } from './say.js'
 import * as DB from './db.js'
 import { read, own, tableOf, at, tableComment, columnComment } from './catalog.js'
 import { compile } from './plan.js'
 import { trackSql } from './provision.js'
+import { kept } from './kept.js'
+import { mark, marks, way, rowsSql } from './past.js'
 import { err, quoted, literal, isNumeric } from './types.js'
 
-export const KEEP = { days: 30, changes: 20, daily: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
+export const KEEP = { days: 30, changes: 20, daily: 7, past: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
 const sha = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const example = (list, col) => { const eg = (list || []).filter((x) => x !== null).slice(0, 3).map((x) => String(x).slice(0, 30)); return eg.length && !col?.sensitive ? L(` (예: ${eg.join(', ')})`, ` (e.g. ${eg.join(', ')})`) : '' }
 const structureOf = (t) => ({ id: t.id, name: t.name, label: t.label, desc: t.desc, see: t.see, roles: t.roles, title: t.title, key: t.key, rows: t.rows, columns: t.columns, indexes: t.indexes, checks: t.checks, logged: t.logged })
@@ -35,7 +38,7 @@ async function run(c, cat, plan) {
   }
   return found
 }
-async function backUp(c, conn, cat, tables, { change = null, kind }) {
+async function backUp(c, conn, cat, tables, { change = null, kind }) { // (locked before by a change: every line up to seq is in the copy)
   const sys = quoted(DB.sysOf(conn)), out = []
   const { rows: [{ seq }] } = await c.query(`select coalesce(max(seq), 0)::text as seq from ${sys}.log`)
   for (const t of tables) {
@@ -245,32 +248,65 @@ export async function undo(conn, id, { user, values = false, token = null, dry =
 // ---------- keeping ----------
 // one set of every table a day, taken when something changed since the last. Kept in the company's own schema beside the tables: it brings back a
 // mistake, not a lost database (that is the database's own backup)
-export async function daily(conn) {
+// (every table and the day's mark are read at one moment. copies: false — the day is marked and no set is taken: check.js says when that may be)
+// a set read as of one moment and an erasing do not overlap: the first waits here, before its moment is chosen (a lock asked for first takes no snapshot),
+// and rows.js erase waits for the set, which it then sees and empties too
+const apart = (c, conn) => c.query(`lock table ${quoted(DB.sysOf(conn))}.erased in share mode`)
+export async function daily(conn, { copies = true, now = false } = {}) {
   if (conn.kind === 'outside') return null
-  return DB.tx(conn, OPTS, async (c) => {
+  return DB.patient(() => DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+    await apart(c, conn)
     const sys = quoted(DB.sysOf(conn))
     if (!(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as ok', [`sor-daily:${conn.schema_name}`])).rows[0].ok) return null
-    const { rows: [last] } = await c.query(`select (select max(at) from ${sys}.backups where kind = 'daily') as at, (select coalesce(max(log_seq), -1)::text from ${sys}.backups where kind = 'daily') as seq, (select coalesce(max(seq), 0)::text from ${sys}.log) as now`)
-    if (last.at && (Date.now() - new Date(last.at).getTime() < 20 * 3600_000 || last.seq === last.now)) return { made: 0 }
+    // (a day that was marked without a set counts as well, unless sets are to be taken again)
+    const { rows: [last] } = await c.query(`select greatest(b.at, m.at) as at, greatest(b.seq, m.seq, -1)::text as seq, (select coalesce(max(seq), 0)::text from ${sys}.log) as now
+      from (select max(at) as at, max(log_seq) as seq from ${sys}.backups where kind = 'daily') b, (select max(at) as at, max(seq) as seq from ${sys}.marks where not $1 and not copied) m`, [copies])
+    if (!now && last.at && (Date.now() - new Date(last.at).getTime() < 20 * 3600_000 || last.seq === last.now)) return { made: 0 }
+    const day = await mark(c, conn, { copied: copies })
+    if (!copies) return { made: 0, marked: day.id }
     const cat = await read(conn, c)
-    const { backups } = await backUp(c, conn, cat, cat.tables, { kind: 'daily', change: crypto.randomUUID() })
-    return { made: backups.length, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
-  })
+    const { backups } = await backUp(c, conn, cat, cat.tables.filter(kept), { kind: 'daily', change: day.id })
+    return { made: backups.length, marked: day.id, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
+  }))
 }
 export async function prune(conn, keep = {}) {
   const k = { ...KEEP, bytes: KEEP.bytes(), ...keep }
   return DB.tx(conn, OPTS, async (c) => {
     const sys = quoted(DB.sysOf(conn))
     const { rows } = await c.query(`select change_id, kind, min(at) as at, sum(bytes)::bigint::text as bytes, array_agg(copy) as copies from ${sys}.backups group by change_id, kind order by min(at) desc`)
-    const sets = { daily: rows.filter((r) => r.kind === 'daily'), change: rows.filter((r) => r.kind !== 'daily') }
-    const gone = new Set([...sets.daily.slice(k.daily), ...sets.change.filter((r, i) => i >= k.changes && Date.now() - new Date(r.at).getTime() > k.days * 86400_000)])
+    const sets = { daily: rows.filter((r) => r.kind === 'daily'), change: rows.filter((r) => !['daily', 'past'].includes(r.kind)) }
+    const gone = new Set([...rows.filter((r) => r.kind === 'past' && Date.now() - new Date(r.at).getTime() > k.past * 86400_000), ...sets.daily.slice(k.daily), ...sets.change.filter((r, i) => i >= k.changes && Date.now() - new Date(r.at).getTime() > k.days * 86400_000)])
     let bytes = rows.filter((r) => !gone.has(r)).reduce((a, r) => a + Number(r.bytes), 0)
-    const over = []
-    for (const r of [...rows].reverse()) { if (bytes <= k.bytes) break; if (gone.has(r) || r === rows[0]) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
+    const over = [], newest = rows.find((r) => r.kind !== 'past')
+    for (const r of [...rows].reverse().sort((a, b) => (b.kind === 'past') - (a.kind === 'past'))) { // (what an operator took out goes before what an undo needs)
+      if (bytes <= k.bytes) break; if (gone.has(r) || r === newest) continue; gone.add(r); over.push(r); bytes -= Number(r.bytes) }
     for (const r of gone) { for (const x of r.copies) await c.query(`drop table if exists ${sys}.${quoted(x)}`); await c.query(`delete from ${sys}.backups where copy = any($1)`, [r.copies]) }
     return { deleted: gone.size, over: over.length, bytes }
   })
 }
 export async function backups(conn) {
   return DB.tx(conn, { role: 'own', readOnly: true }, async (c) => (await c.query(`select change_id, kind, min(at) as at, count(*)::int as tables, sum(rows)::int as rows, sum(bytes)::bigint::text as bytes, array_agg(table_id) as ids from ${quoted(DB.sysOf(conn))}.backups group by change_id, kind order by min(at) desc limit 100`)).rows)
+}
+// a day of the past as tables, made from the log (or, where the log does not reach, the kept set). They lie beside the other copies: what is erased is
+// erased in them too, and they go after a week. Who took them is noted (checks, kind 'past') → [{table, label, copy, rows, from}] | {why}
+export async function past(conn, { mark: id, tables = null, by = null }) {
+  return DB.patient(() => DB.tx(conn, { ...OPTS, snapshot: true }, async (c) => {
+    await apart(c, conn)
+    const sys = quoted(DB.sysOf(conn)), [m] = await marks(c, conn, 'id = $1', [id]), out = [], change = crypto.randomUUID()
+    if (!m) throw err(404, L('그런 날이 없어요.', 'There is no such day.'), 'not_found')
+    const list = m.shape.filter((t) => !tables || tables.includes(t.id)), ways = new Map()
+    for (const t of list) ways.set(t.id, await way(c, conn, m, t))
+    const rest = list.filter((t) => !ways.get(t.id).from).map((t) => t.id)
+    if (rest.length) { const BA = await import('./base.js'), b = await BA.latest(c, conn); if (b && !b.stale) { const base = await BA.load(c, conn, b, { ids: rest }); for (const t of list) if (rest.includes(t.id)) ways.set(t.id, await way(c, conn, m, t, { base })) } }
+    for (const t of list) {
+      const w = ways.get(t.id), copy = `b_${crypto.randomBytes(6).toString('hex')}`
+      if (!w.from) { out.push({ table: t.id, label: t.label, why: w.why }); continue }
+      await c.query(`create table ${sys}.${quoted(copy)} as ${rowsSql(conn, m, t, w)}`)
+      const { rows: [b] } = await c.query(`insert into ${sys}.backups (change_id, kind, table_id, table_name, copy, rows, bytes, structure, log_seq) select $1, 'past', $2, $3, $4, (select count(*) from ${sys}.${quoted(copy)}), pg_total_relation_size(${literal(`${sys}.${quoted(copy)}`)}::regclass), $5, $6 returning rows::int as rows`,
+        [change, t.id, t.name, copy, JSON.stringify({ id: t.id, name: t.name, label: t.label, columns: t.columns }), m.seq])
+      await c.query(`insert into ${sys}.checks (kind, mark_id, table_id, label, result, why, rows) values ('past', $1, $2, $3, 'taken', $4, $5)`, [m.id, t.id, t.label, by, b.rows])
+      out.push({ table: t.id, label: t.label, copy, rows: b.rows, from: w.from })
+    }
+    return out
+  }))
 }
