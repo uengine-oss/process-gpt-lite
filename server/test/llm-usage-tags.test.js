@@ -105,8 +105,10 @@ test('UT-03 프로젝트 안의 일: project 꼬리표 — 그 일에만, 시작
   assert.match(src('agent.js'), /if \(room0\.kind === 'project'\) setUsage\(\{ project:/)
   assert.match(src('projectNote.js'), /call = forProject\(threadId, chatJson\)/)
   assert.match(src('projectMilestones.js'), /call = forProject\(threadId, chatJson\)/)
-  // the goals: every one of its model steps (interview · draft · fill · update · need and rank for the company's skills · rank for outside ones)
-  assert.equal(src('projectGoals.js').match(/call = forProject\(threadId, chatJson\)/g).length, 6)
+  // the goals: every one of its model steps (fill · update · need and rank for the company's skills · rank for outside ones); the first set and its draft are the job's (projectGoalJobs.js)
+  assert.equal(src('projectGoals.js').match(/call = forProject\(threadId, chatJson\)/g).length, 4)
+  assert.match(src('projectGoalJobs.js'), /forProject\(job\.project_id, chatJson\)/)
+  assert.doesNotMatch(src('projectGoalStart.js'), /chatJson\(/)
   assert.doesNotMatch(src('projectGoals.js').replaceAll('forProject(threadId, chatJson)', ''), /chatJson\(/)
 })
 

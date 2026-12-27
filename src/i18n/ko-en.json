@@ -5505,7 +5505,6 @@
   "이 프로젝트의 목표": "This project's goals",
   "목표": "Goals",
   "대화에서 목표 초안을 찾았어요": "I found draft goals in the conversation",
-  "질문에 답하며 정하기": "Set them by answering questions",
   "만족시켜야 할 사람": "People to satisfy",
   "이름 · 선택": "Name · optional",
   "바라는 것 · 선택": "What they want · optional",
@@ -6042,7 +6041,6 @@
   "그대로 내기": "Hand it in as it is",
   "내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.": "The content changed — press the decision again to check the new words.",
   "내용을 적어 주세요 — 적은 내용이 첫 단계의 결과가 돼요.": "Write something — it becomes the result of the first step.",
-  "첫 단계는 에이전트가 해요. 적은 내용을 읽고 시작해요.": "An agent does the first step. It reads what you write and starts.",
   "첫 단계에 적을 내용이에요. 시작하면 첫 단계가 이 내용을 담고 열려요.": "This is for the first step. It opens with what you write here.",
   "적은 내용이 첫 단계의 결과가 돼요. 시작하면 바로 다음 단계로 넘어가요.": "What you write becomes the result of the first step. Starting moves the case straight to the next one.",
   "낼 때 AI가 확인해요 — 직접 체크해도 돼요": "AI checks these when you hand it in — you can tick them yourself too",
@@ -6062,7 +6060,19 @@
   "— 아직 어느 건도 지나지 않았어요.": "— no case has passed here yet.",
   "이은 단계": "Linked step",
   "건이 지나간 단계": "Steps cases passed",
-  "」에서 끝난 단계의 값이 테이블에 들어오지 않고 있어요.": "” has finished steps whose values are not reaching a table."
+  "」에서 끝난 단계의 값이 테이블에 들어오지 않고 있어요.": "” has finished steps whose values are not reaching a table.",
+  "목표 초안을 준비하고 있어요…": "Preparing a draft of the goals…",
+  "목표 초안이 준비됐어요": "A draft of the goals is ready",
+  "읽은 내용으로 먼저 채웠어요": "Filled in from what we read",
+  "맞는지 보고 고쳐 주세요. 확인하기 전에는 아무것도 저장하지 않아요.": "Check it and change what is off. Nothing is saved until you confirm.",
+  "창을 닫아도 계속 준비해요. 다시 열면 이어서 볼 수 있어요.": "You can close this window — it keeps going, and is here when you come back.",
+  "성공 기준": "Reached when",
+  "단계로 정리하기": "Lay out the steps",
+  "초안을 만들지 못했어요. 다시 해 주세요.": "The draft couldn't be made. Try again.",
+  "처음부터 정하기": "Start over",
+  "정한 뒤에는 대화 · 메일 · 대화방 파일의 근거만 목표와 함께 남아요.": "Once set, only sources from the chat, its files and the mail stay with a goal.",
+  "목표 초안을 만들지 못했어요": "Couldn't draft the goals",
+  "까닭 보기": "See why"
  },
  "patterns": [
   [

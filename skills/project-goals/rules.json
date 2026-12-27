@@ -8,6 +8,7 @@
   "last": 40,
   "chars": 3000,
   "materialChars": 48000,
+  "start": { "timeoutMs": 120000, "draftTimeoutMs": 240000, "maxTokens": 6000, "first": 6, "last": 24, "chars": 1200, "materialChars": 18000, "topics": 12, "topicChars": 320, "files": 10, "fileChars": 1600, "fileMb": 20, "fileMs": 8000, "thinMessages": 4 },
   "sinceMessages": 24,
   "mailChars": 4000,
   "everyTurns": 5,
@@ -38,10 +39,10 @@
   "trustedOwners": ["anthropics"],
   "licenses": ["MIT", "MIT License", "Apache-2.0", "Apache License 2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "CC0-1.0", "CC-BY-4.0", "0BSD", "Unlicense"],
   "interview": [
-    { "id": "goal", "ko": "이 프로젝트가 끝났을 때 무엇이 이루어져 있어야 하고, 그것을 무엇으로(어떤 숫자로) 알 수 있는지", "en": "What must be true when this project ends, and how (by which number) people will know" },
-    { "id": "decider", "ko": "누가 결정하는지, 가장 중요한 이해관계자는 어떤 역할이고 무엇이 되면 만족하는지", "en": "Who decides, which role is the key stakeholder, and what would satisfy them" },
-    { "id": "milestone", "ko": "가장 가까운 마일스톤까지 무엇에 이르러야 하는지", "en": "What must be reached by the nearest milestone" },
-    { "id": "way", "ko": "팀이 어떻게 일할지(역할 · 만나는 주기 · 지킬 것)", "en": "How the team will work (roles, rhythm, rules)" }
+    { "id": "goal", "label": { "ko": "이루려는 것", "en": "What we want to reach" }, "ko": "이 프로젝트가 끝났을 때 무엇이 이루어져 있어야 하고, 그것을 무엇으로(어떤 숫자로) 알 수 있는지", "en": "What must be true when this project ends, and how (by which number) people will know" },
+    { "id": "decider", "label": { "ko": "결정하는 사람", "en": "Who decides" }, "ko": "누가 결정하는지, 가장 중요한 이해관계자는 어떤 역할이고 무엇이 되면 만족하는지", "en": "Who decides, which role is the key stakeholder, and what would satisfy them" },
+    { "id": "milestone", "label": { "ko": "가장 가까운 마일스톤까지", "en": "By the nearest milestone" }, "ko": "가장 가까운 마일스톤까지 무엇에 이르러야 하는지", "en": "What must be reached by the nearest milestone" },
+    { "id": "way", "label": { "ko": "일하는 방법", "en": "How the team works" }, "ko": "팀이 어떻게 일할지(역할 · 만나는 주기 · 지킬 것)", "en": "How the team will work (roles, rhythm, rules)" }
   ],
   "views": [
     { "key": "customer", "ko": "고객", "en": "Customer" },
