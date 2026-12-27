@@ -74,7 +74,12 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
       const { values, filled } = await saysOf(r, step, links, went)
       const had = r.had_rev != null, sameOut = had && r.had_fp === r.fp
       let only = null
-      if (sameOut) {
+      const wasNamed = sameOut && r.had_version === p.binding_version && r.case_name && r.src_text === r.had_src
+      if (wasNamed && ['held', 'wait'].includes(r.had_state)) { // (not in yet: it goes by the name the case has now)
+        await c.query(`update pro_sor_outbox set payload=jsonb_set(payload, '{values,$case}', to_jsonb($4::text)) where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, r.todo_id, r.had_rev, r.case_name]); continue
+      }
+      if (wasNamed) only = links.filter((l) => l.source === SRC.CASE).map((l) => `${l.source} ${l.table} ${l.column}`)
+      else if (sameOut) {
         if (r.had_version !== p.binding_version) {
           // the same hand-in under a new linking: only what is newly linked is sent
           if (!kept.has(r.had_version)) kept.set(r.had_version, await bindingOf(p, r.had_version, c))
@@ -84,9 +89,13 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
           only = links.filter((l) => (!was.has(`${l.source} ${l.table} ${l.column}`) || (late && filled.has(l.source))) && l.source in values).map((l) => `${l.source} ${l.table} ${l.column}`)
         }
         if (!only?.length) { await c.query('update pro_sor_outbox set src_at=$4::text::timestamptz, version=$5 where process_id=$1 and todo_id=$2 and rev=$3', [p.id, r.todo_id, r.had_rev, r.src_text, p.binding_version]); continue }
-      } else {
+      }
+      if (wasNamed && !only.length) continue
+      if (!sameOut) {
         const known = new Set([...links.map((l) => l.source), ...now.ignored.filter((l) => l.step === r.activity_id).map((l) => l.source)]), named = new Set((step?.fields || []).map((f) => f.key))
-        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !blank(v) && !((SRC.PLAIN_WORDS.has(k) || (values.skipped === true && SKIPPED.has(k))) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !blank(v) && !((SRC.PLAIN_WORDS.has(k) || (values.skipped === true && SRC.SKIPPED.has(k))) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+        // (a text under no field's name, at a step whose fields it could be any of: not guessed, and not left out unsaid)
+        if (links.length && !filled.size && named.size && !named.has('result') && values.skipped !== true && !blank(values.result) && [...named].every((k) => k === SRC.CASE || blank(values[k]))) loose.set(`${r.activity_id} result`, { step: r.activity_id, stepName: r.activity_name, source: 'result', name: L('칸을 나누지 않고 낸 글', 'A text handed in under no field') })
       }
       const rev = (r.had_rev || 0) + 1, sent = Object.fromEntries(Object.entries(values).filter(([k]) => links.some((l) => l.source === k)))
       const carries = links.length || now.links.some((l) => l.step === r.activity_id && l.source.startsWith('$row:'))
@@ -141,8 +150,6 @@ async function about(c, cat, t, e, vals) {
   const cols = own(t).filter((x) => by.includes(x.name) && x.kind !== 'other')
   return cols.length ? cols : [...vals.keys()].filter((x) => vals.get(x) !== null).slice(0, 12)
 }
-// what the engine writes in place of a step's items when it was skipped (ontology/steprule.js)
-const SKIPPED = new Set(['skipped', 'reason', 'by', 'at'])
 const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 
 // the links a case's 「요청 접수」 was sent by, of these tables, and the text its request filled the first step with (read from what was sent, not kept beside the values: a step sent again after a restore is
@@ -233,6 +240,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
           // (filled in by a person because it was missing: a link added since, or the case's name, does not write over it)
           if (cur !== null && byHand.has(`${tid} ${col.id}`) && (item.payload?.only || src === SRC.CASE)) { vals.delete(col); continue }
           if (from && asked(tid, col.id, from)) { if (from !== SRC.CASE && String(v).trim() !== was.text) say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
+          if (src === SRC.CASE && item.payload?.only && w && HAND.has(w.via) && cur !== null) { vals.delete(col); continue } // (a case named later asks nobody about a title a person wrote)
           // what a person wrote after this step began is not written over: both values are shown and somebody chooses
           if (w && HAND.has(w.via) && cur !== null && new Date(w.at) > new Date(item.started_at || item.ended_at)) { say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           if (w && w.via === 'step' && item.ended_at && new Date(w.at) > new Date(item.ended_at)) vals.delete(col) // a step that finished earlier came later
@@ -259,7 +267,8 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         for (const x of told) if (x.table === tid && !x.row) x.row = row // (what did not fit is asked about the row it belongs to)
         for (const e of before) { joined.push([e, tid]); await c.query(`select ${sys}.receive($1, $2), ${sys}.received($1, $3)`, [`${e.key}:${tid}`, item.case_id, [tid]]) }
         const title = titleOf(t), text = title && vals.get(title)
-        if (text && title.kind === 'text') {
+        // (two cases may well be named alike: only a name a step wrote is asked about)
+        if (text && title.kind === 'text' && all.get(title.id)?.source !== SRC.CASE) {
           const names = (await c.query(`select id::text as id, ${show(title)} as name from ${at(cat, t)} where id <> $1 and ${quoted(title.name)} is not null order by created_at desc limit 2000`, [row])).rows
           for (const x of lookAlikes(text, names)) say('same', tid, `same:${x}`, { with: x }, row)
         }
@@ -273,7 +282,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
     if (hooks.beforeCommit) await hooks.beforeCommit(c)
   })
   if (hooks.afterCommit) await hooks.afterCommit()
-  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
+  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload when payload->'values'->>'$case' is not null then jsonb_build_object('named', md5(payload->'values'->>'$case')) end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
   for (const [e, tid] of joined) { await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and process_id=$2 and key like $3 and table_id=$4 and state='open'`, [p.tenant_id, e.process_id, `${e.key}:%`, tid]); await leave(e.process_id, e.key, tid) }
   return { held: held.length, told: told.length }
 }

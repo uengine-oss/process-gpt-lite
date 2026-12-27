@@ -270,9 +270,9 @@ export async function checkDefinition(p) {
   if (SRC.isSnapshot(p.proc_kind, p.proc_key)) change = { missing: true } // (nobody knows whose definition it was: a person links the process again)
   else try { change = changeOf(b?.steps, snapshot((await SRC.stepsOf(p.proc_kind, p.proc_key)).steps), b?.links) } catch (e) { change = e.status === 404 ? { missing: true } : p.def_change }
   await q('update pro_sor_processes set def_change=$2, def_checked_at=now() where id=$1', [p.id, change ? JSON.stringify(change) : null])
-  // (asked before of a word the step writes beside its items: there is no column to choose for it, so nobody is asked any more)
+  // (asked before of a word the engine writes beside a step's items: there is no column to choose for it, so nobody is asked any more)
   const named = (b?.steps || []).flatMap((s) => s.fields.map((f) => `${s.id} ${f.key}`))
-  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open' and detail->>'source' = any($2) and not ((detail->>'step') || ' ' || (detail->>'source') = any($3))`, [p.id, [...SRC.PLAIN_WORDS], named])
+  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open' and detail->>'source' = any($2) and not ((detail->>'step') || ' ' || (detail->>'source') = any($3))`, [p.id, SRC.ENGINE_WORDS, named])
   return change
 }
 

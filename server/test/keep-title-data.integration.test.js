@@ -165,3 +165,28 @@ test('KT-07 자료 쪽이 느리거나 실패해도 단계는 끝나고, 되살�
   for (let i = 0; i < 3; i++) await run(c.id)
   assert.deepEqual((await rows(t)).map((r) => r['요청 기록']).sort(), ['느린 동안 둘', '느린 동안 하나']); assert.equal((await now(c.id)).last_error, null)
 })
+test('KT-08 건 이름이 첫 단계 뒤에 지어져도 제목이 따라가고, 사람이 고친 제목은 그대로다', async () => {
+  const [{ id }] = await q(`select id from pro_sor_processes where tenant_id=$1 and proc_key='p:kt-f'`, [TENANT]), t = 't-kt-new', title = async (text) => (await rows(t)).find((r) => r['요청 내용'] === text)?.['제목']
+  const rename = (r, name) => q('update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1', [r.instId, name])
+  const a = await begin('p:kt-f', '멀티탭 둘'), b = await begin('p:kt-f', '문서함 하나'); await run(id)
+  await rename(a, '멀티탭 구매'); await run(id); assert.equal(await title('멀티탭 둘'), '멀티탭 구매')
+  assert.equal((await OB.fill(id)).read, 0, '이름이 그대로면 다시 보내지 않는다')
+  const list = await S.rows.list(me, null, t), one = list.rows.find((r) => r.vals[`${t}-b`] === '문서함 하나'); await S.rows.edit(me, null, t, one.id, { vals: { [`${t}-s`]: '사람이 적은 문서함' }, was: one.vals })
+  await rename(b, '문서함 구매'); for (let i = 0; i < 2; i++) await run(id)
+  assert.equal(await title('문서함 하나'), '사람이 적은 문서함'); assert.deepEqual((await S.issues.list(me, { process: id })).filter((x) => x.kind !== 'loose'), [])
+  // one that waits for another column: it comes in by the name the case has then
+  const [w] = await q(`select id from pro_sor_processes where tenant_id=$1 and proc_key='p:kt-a'`, [TENANT]), h = await ran('p:kt-a', { body: '', first: { [FIELD]: '' }, ago: 0.6 }); await run(w.id)
+  const need = (await S.issues.list(me, { process: w.id })).find((x) => x.kind === 'need'); assert.deepEqual(need.missing.map((c) => c.label), ['요청 내용'])
+  await q('update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1', [h.inst, '나중에 지은 이름']); await run(w.id)
+  await S.issues.answer(me, need.id, { take: 'fill', vals: { 't-onto_kta000000001-b': '사람이 채운 내용' } }); await run(w.id)
+  assert.ok((await said('t-onto_kta000000001')).some((r) => r[0] === '나중에 지은 이름' && r[1] === '사람이 채운 내용'))
+})
+test('KT-09 글 칸이 둘인 단계에서 칸 없이 낸 글은 짐작해 넣지 않고 알린다', async () => {
+  const id = await W.define('two', { id: `kt_two_${W.stamp}`, name: '두 칸 물품(가상)', steps: [['ask', '적기', '총무']], forms: { ask: [{ key: 'what', text: '무엇', type: 'textarea' }, { key: 'why', text: '까닭', type: 'textarea' }] } })
+  const c = await S.confirm(me, await S.propose(me, { kind: 'def', key: id })), inst = await W.start(id, { people: [garam], name: '두 칸 건' })
+  await W.step(inst, id, 'ask', { result: '칸을 나누지 않은 글' }, { by: garam, name: '적기' }); await run(c.id)
+  assert.equal((await rows(c.tables[0])).length, 0)
+  const said_ = async () => (await S.issues.list(me, { process: c.id })).map((x) => [x.kind, x.source, x.step])
+  assert.deepEqual(await said_(), [['loose', 'result', '적기']])
+  await (await import('../lib/sor/bind.js')).checkDefinition(await now(c.id)); assert.equal((await said_()).length, 1, '정의를 다시 견주어도 닫히지 않는다')
+})
