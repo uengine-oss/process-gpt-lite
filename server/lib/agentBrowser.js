@@ -535,6 +535,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
         ...(accountMode !== 'auto' ? { as_person: accountMode } : {}), ...(rec.askedSites ? { asks_first: rec.askedSites } : {}),
         ...(sitesRead ? { sites_read: sitesRead } : {}), ...(fails.length ? { sites_read_failed: fails.slice(0, 3) } : {}), ...(ruleSaid ? { room_rule: ruleSaid } : {}),
         ...(plan.sites.length ? { plan_sites: plan.sites.length, ...(planOnly ? { sites_from: byNow ? 'schedule' : plan.from === 'ways' ? 'ways' : 'plan' } : {}) } : {}), skill: rec.skill || null, host: hostOf(startUrl) || null,
+        // (what came of the files the agent named — how many, never which: a task that starts with none says why)
+        files_named: files?.length || 0, ...(files?.length ? { files_given: given.length, files_missing: (named.missing || []).length, files_ambiguous: (named.ambiguous || []).length } : {}),
         ...(sched ? { schedule: String(sched.id).slice(0, 8), ...(byNow ? { run_now: true } : {}), ...(consent ? { consent: consented ? 'used' : consentKind(consent.why) } : {}) } : {}) } })
     uncount()
   }

@@ -100,7 +100,9 @@ const join = (...parts) => parts.filter((p) => p !== '' && p != null && p !== fa
 // why the agent judged words a principle (server lib/projectPrinciple.js WHY)
 const PRINCIPLE_WHY = { asked: ['넣으라고 함', 'asked to'], standing: ['앞으로 늘 지킬 것', 'a standing rule'], recurring: ['되풀이할 뜻', 'meant to recur'] }
 // what covered an action of an agent's task (server lib/browser.js coveredBy): [ko, en]
-const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['브라우저 습관', 'browser habits'], schedule: ['예약의 할 일', "the schedule's work"], approval: ['기억된 승인', 'a remembered approval'], look: ['보기만', 'only looking'] }
+const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['브라우저 습관', 'browser habits'], schedule: ['예약의 할 일', "the schedule's work"], approval: ['기억된 승인', 'a remembered approval'], look: ['보기만', 'only looking'], sign_in: ['정해 둔 로그인 자리', "the service's own sign-in place"] }
+// which model answered when the first one gave no judgment (server: 'fast' · 'working')
+const stoodIn = (by) => (by === 'working' ? L('일하는 모델이 받침', 'working model stood in') : L('빠른 모델이 받침', 'fast model stood in'))
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
@@ -149,7 +151,7 @@ const LINES = {
       // (the effect gate's judgments of the action, inside its time — server lib/browser.js effectGate: on which model the first came, and
       // whether the fast model stood in after the front model gave none)
       d.gate && num(d.gate.ms) != null ? L(`동작 판정 ${dur(d.gate.ms)}`, `action check ${dur(d.gate.ms)}`) + (d.gate.model ? ` · ${d.gate.model}` : '')
-        + (d.gate.fallback ? L(' · 빠른 모델이 받침', ' · fast model stood in') : '') : '', d.out)
+        + (d.gate.fallback ? ` · ${stoodIn(d.gate.fallback)}` : '') : '', d.out)
   },
   finish: (d) => join(L('답을 내고 마침', 'Finished with an answer'), num(d.n) != null ? L(`${d.n}번째 동작`, `action ${d.n}`) : ''),
   stall: (d) => join(L('움직임 없음', 'Nothing moving'), d.what, num(d.for_ms) != null ? L(`${dur(d.for_ms)} 동안`, `for ${dur(d.for_ms)}`) : ''),
@@ -188,7 +190,7 @@ const LINES = {
   // declined_before: they declined this action before on a card of this task, so it was not asked)
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
     Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
-    d.judge_model ? `${d.judge_model}${num(d.judge_ms) != null ? ` ${dur(d.judge_ms)}` : ''}` : '', d.judge_fallback ? L('빠른 모델이 받침', 'fast model stood in') : '',
+    d.judge_model ? `${d.judge_model}${num(d.judge_ms) != null ? ` ${dur(d.judge_ms)}` : ''}` : '', d.judge_fallback ? stoodIn(d.judge_fallback) : '',
     d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
       : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',

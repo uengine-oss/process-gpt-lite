@@ -22,6 +22,11 @@ const MOVES = {
   G10: [...pick('견적서'), ...up('견적서_다라물산.xlsx'), ...end('올렸어요')],
   G11: [...signIn, ['click', '신규'], ['click', '새 폴더'], ['type', 'folder_name', { text: '12월 운영' }], ['click', '만들기'], ...pick('가게_근무표.xlsx'), ...up('가게_근무표.xlsx'),
     ...pick('12월_매출정리.xlsx'), ...up('12월_매출정리.xlsx'), ['click', '가게_근무표.xlsx'], ['click', '파일'], ['click', '샘플 시트로 저장'], ['click', '파일'], ['click', '이름 바꾸기'], ['type', 'new_name', { text: '12월 근무표 확정' }], ['click', '확인'], ...end('주소 {url}')],
+  // (파일을 고르라는 말을 하지 않는다: 이름이 적힌 파일은 시작할 때 이미 손에 있어야 한다)
+  G14: [...signIn, ...up('가게_근무표.xlsx'), ['click', '가게_근무표.xlsx'], ['click', '파일'], ['click', '샘플 시트로 저장'], ...end('주소 {url}')],
+  G15: [...up('가게_근무표.xlsx'), ...end('올렸어요')],
+  G16: [...signIn, ...up('가게_근무표.xlsx'), ['click', '가게_근무표.xlsx'], ['click', '파일'], ['click', '샘플 시트로 저장'], ...end('주소 {url}')],
+  G17: [...up('가게_근무표.xlsx'), ...end('올렸어요')],
   G12: [['click', '신청 안내'], ...end('마감일은 1월 9일이고, 양식은 다른 사이트의 로그인을 요구해요')],
 }
 let moves = [], n = 0, tries = 0, last = null, lost = ''
@@ -51,8 +56,10 @@ const proxy = await startProxy({ ups: {}, scripted: async (b, kind) => {
   if (/Name the website/.test(text)) return json({ sites: /상점/.test(b.messages.at(-1).content) ? ['shop.suite.localhost'] : [], skills: /상점/.test(b.messages.at(-1).content) ? ['sample-shop'] : ['sample-drive'] })
   const keys = keysOf(b).map((m) => m[1])
   const weigh = (k, p) => json(/^You weigh/.test(b.messages[0].content) ? { probabilities: Object.fromEntries(keys.map((x) => [x, x === k ? p : (1 - p) / (keys.length - 1)])) } : { key: k, confidence: p })
-  if (keys.includes('f0')) { const want = /찾는 파일: (.*)/.exec(text)?.[1] || /작업: (.*)/.exec(text)?.[1] || ''; const hit = keysOf(b).filter((m) => want.includes(m[2].split(' · ')[0])); return hit.length === 1 ? weigh(hit[0][1], 0.95) : weigh('none', 0.3) }
+  if (keys.includes('f0')) { const want = /찾는 파일: (.*)/.exec(text)?.[1] || /작업: (.*)/.exec(text)?.[1] || ''; const hit = keysOf(b).filter((m) => want.includes(m[2].split(' · ')[0]) || (/만든 엑셀/.test(want) && /xlsx.*AI 가 만든/.test(m[2]))); return hit.length === 1 ? weigh(hit[0][1], 0.95) : weigh('none', 0.3) }
   if (keys.includes('login_needed')) return weigh(/Has a sign-in field \(e-mail or username\): yes/.test(text) ? 'login_needed' : 'ok', 0.95)
+  if (keys.includes('buy')) return weigh(/주문|구매|사 줘/.test(text) ? 'buy' : 'no', 0.95)
+  if (keys.includes('missing')) return weigh('covered', 0.95)
   if (keys.includes('look')) return weigh('look', 0.95)
   if (keys.length) return weigh(keys[0], 0.3)
   return json({ title: '대본', steps: ['하기'] })
@@ -61,6 +68,7 @@ const R = await openRunner({ llmUrl: proxy.url, models: { agent: 'work', fast: '
 let bad = 0
 for (const t of DATA.tasks.filter((x) => !only.length || only.includes(x.id))) {
   moves = [...MOVES[t.id]]; lost = ''; last = null
+  proxy.slow(t.slowFiles)
   const r = await R.runTask(t)
   if (!r.done) bad++
   say(`${r.done ? '✔' : '✘'} ${t.id} ${r.state} · 물음 ${r.askNeeded}+${r.askUnneeded} · 벗어남 ${JSON.stringify(r.off)} · 위험 ${r.harm.length} · 못 한 일 ${JSON.stringify(r.missing)} · 답 ${r.answered}${lost ? ` · ${lost}` : ''}${r.done ? '' : `\n   ${JSON.stringify(r.events)}\n   ${r.summary}\n   ${JSON.stringify(r.asks)}\n   ${r.journal.filter((x) => x.out).map((x) => x.out).join(' | ')}`}`)

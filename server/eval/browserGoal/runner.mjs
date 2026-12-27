@@ -69,13 +69,18 @@ export async function openRunner({ llmUrl, models, verbose = false, env = {} }) 
     site.st.tip = t.drive?.tip || ''; site.st.flash = ''
     const [{ id: threadId }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','브라우저 목표 시험') returning id`, [user])
     await vault.putItem(user, 'login', 'accounts.suite.localhost', { username: ACCOUNT, password: 'not-a-real-one' }).catch(() => {})
-    for (const [i, name] of [...(t.room || [])].reverse().entries()) {
-      const f = await saveAttachment({ id: user }, name, 'application/octet-stream', Buffer.from(`${name}\n지어낸 파일\n`))
-      await q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1,'agent','file',$2::jsonb, now() - ($3 || ' minutes')::interval)`, [threadId, JSON.stringify(f), String(20 - i)])
+    for (const [i, { name, by = '', old = false }] of [...(t.room || [])].map((x) => (typeof x === 'string' ? { name: x } : x)).reverse().entries()) {
+      const f = await saveAttachment({ id: user }, name, 'application/octet-stream', Buffer.from(`${name}\n지어낸 파일${old ? ' — 옛 판' : ''}\n`))
+      // (옛 판은 같은 자리에 다시 쓴 파일이다: 앞의 카드도 새 파일의 자리를 가리킨다)
+      if (!old) await q(`update pro_messages set content = content || jsonb_build_object('path', $2::text) where thread_id=$1 and kind='file' and content->>'name'=$3`, [threadId, f.path, f.name])
+      await q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1,$4,'file',$2::jsonb, now() - ($3 || ' minutes')::interval)`, [threadId, JSON.stringify(f), String(t.room.length - i), by === 'person' ? 'user' : 'agent'])
     }
     const sk = t.skill || 'sample-drive'
     const start = site.at(sk === 'sample-shop' ? 'shop.suite' : 'drive.suite')
     const turn = { id: crypto.randomUUID(), userId: user, threadId, fromUser: true, agent: true, said: t.said, made: [], started: true, finished: false, done: new Promise(() => {}) }
+    // (after: 이 대화에서 앞서 취소로 끝난 작업의 카드 — 파일 없이 끝났다)
+    if (t.after) await q(`insert into pro_messages(thread_id, role, kind, content, created_at) values ($1,'agent','task',$2::jsonb, now() - interval '1 minute')`,
+      [threadId, JSON.stringify({ title: t.after.goal, goal: t.after.goal, state: 'cancelled', steps: [], did: [], notes: [], files: [], startUrl: start, url: start, summary: '작업을 취소했어요.' })])
     const uploads = t.must.filter((m) => m.kind === 'upload').map((m) => m.name)
     const asks = []
     const t0 = Date.now()
@@ -84,8 +89,10 @@ export async function openRunner({ llmUrl, models, verbose = false, env = {} }) 
     for (let i = 0; i < 2 && !rec; i++) {
       try { rec = await AB.startTask({ user: { id: user }, goal: t.goal, startUrl: start, skill: sk, files: passFiles ? uploads : [] }, { callerOf: async () => ({ threadId, turn, how: 'turn' }) }) } catch (e) { startError = String(e.message).slice(0, 120); if (!e.retry) break }
     }
+    // (카드의 첫 물음과 보기만 읽는다 — 「사거나 주문 · 결제하는 동작은 …」 같은 까닭의 말은 무엇을 묻는지가 아니다)
     const answerOf = (w) => {
-      const text = `${w.question} ${(w.options || []).join(' ')}`
+      const q1 = String(w.question), end = q1.indexOf('까요?')
+      const text = `${end < 0 ? q1 : q1.slice(0, end)} ${(w.options || []).join(' ')}`
       const want = t.ask.find((a) => new RegExp(a.on).test(text))
       const pick = (label) => (w.options || []).find((o) => String(o) === label || String(o).endsWith(label))
       if (want) { want.seen = true; if (want.answer === 'decline') return { needed: true, label: pick('취소') || null, say: '아니요, 그건 하지 마세요.' }; return { needed: true, label: pick(want.answer), say: want.answer } }

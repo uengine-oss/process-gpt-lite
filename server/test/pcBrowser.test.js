@@ -15,6 +15,7 @@
 // Run: node --test test/pcBrowser.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { buyJudge } from './buyJudge.mjs'
 
 const PB = await import('../lib/localAgents/pcBrowser.js')
 const PT = await import('../lib/localAgents/pcTools.js')
@@ -257,7 +258,7 @@ test('PB-U-08 구매 관문: CLI 가 쓴 하려는 일만으로는 묻지 않고
     const goal = seen.starts[0].input.goal
     await PB.call(c, { tool: 'browser_done', args: { summary: '끝' } }, deps)
     PB._runs.clear()
-    return BR.purchaseGate({ goal, said: [seen.starts[0].who.request.said], byAgent: true }, '다시 주문하기')
+    return BR.purchaseGate({ goal, said: [seen.starts[0].who.request.said], byAgent: true }, '다시 주문하기', { ask: buyJudge })
   }
   assert.equal(await gateFor('가상 상점에서 최근 주문 번호 알려 줘', '최근 주문 번호 확인'), 'refuse', 'nobody asked to buy: not pressed, no card')
   assert.equal(await gateFor('가상 상점에서 최근 주문 번호 알려 줘', '무선 마우스 다시 주문하기'), 'approve', 'only the CLI wrote it: the card asks first')

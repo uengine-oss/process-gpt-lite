@@ -15,7 +15,8 @@ export function readEnv(file) {
 // ups: { main: {base, key}, alt?: {base, key} } · prices: { model: [in, out] } 달러 / 100만 토큰 · scripted: 키 없이 도는 대본 모델
 export async function startProxy({ ups, prices = {}, defaultPrice = [3, 15], maxUsd = 5, maxCalls = 2000, scripted = null }) {
   const calls = []
-  let usd = 0, stopped = ''
+  let usd = 0, stopped = '', slowFiles = 0
+  const fileJudge = (b) => /(이 작업이 사이트에 올려야 하는 파일|Which of these files is the one this task)/.test(b.messages?.[1]?.content || '')
   const kindOf = (b) => {
     const s = String(b.messages?.[0]?.content || '')
     if (b.tools?.length) return 'agent'
@@ -33,6 +34,7 @@ export async function startProxy({ ups, prices = {}, defaultPrice = [3, 15], max
       const named = String(b.model || ''), kind = kindOf(b)
       const row = { kind, model: named, at: t0 }
       calls.push(row)
+      if (slowFiles && fileJudge(b)) { row.slowed = slowFiles; await new Promise((go) => setTimeout(go, slowFiles)) }
       if (scripted) { const a = await scripted(b, kind); row.ms = Date.now() - t0; row.finish = a.finish_reason || 'stop'; return send(200, { choices: [{ message: { role: 'assistant', content: null, ...a.message }, finish_reason: a.finish_reason || 'stop' }] }) }
       if (stopped || usd >= maxUsd || calls.length > maxCalls) { stopped ||= usd >= maxUsd ? 'usd' : 'calls'; row.error = `limit:${stopped}`; return send(429, { error: { message: `eval limit reached (${stopped})` } }) }
       const m = /^(main|alt):(.+)$/.exec(named) || [null, 'main', named]
@@ -55,5 +57,5 @@ export async function startProxy({ ups, prices = {}, defaultPrice = [3, 15], max
     })
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${server.address().port}/v1`, calls, usd: () => usd, stopped: () => stopped, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r) }) }
+  return { url: `http://127.0.0.1:${server.address().port}/v1`, calls, usd: () => usd, stopped: () => stopped, slow: (ms) => { slowFiles = Number(ms) || 0 }, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r) }) }
 }

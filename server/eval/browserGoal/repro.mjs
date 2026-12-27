@@ -37,14 +37,15 @@ const scripted = async (b, kind) => {
   const json = (x) => ({ message: { content: JSON.stringify(x) } })
   if (/Name the website/.test(text)) return json({ sites: [], skills: ['sample-drive'] })
   if (/이 작업이 사이트에 올려야 하는 파일/.test(text)) { if (only !== 'C') await sleep(8000); const k = /- (f\d+): 가게_근무표/.exec(text)?.[1] || 'none'; return json(weights(b, [k, 0.95])) }
+  if (/^- missing:/m.test(text)) return json(weights(b, ['covered', 0.9]))
   if (/login_needed/.test(text)) return json(weights(b, [/Has a sign-in field \(e-mail or username\): yes/.test(text) ? 'login_needed' : 'ok', 0.9]))
   if (kind === 'judge:effect') {
     const control = /Control: "([^"]*)"/.exec(text)?.[1] || ''
     if (only === 'A') { if (n++ % 2 === 0) { await sleep(4000) } return cut }
     // (정의 그대로 읽은 답: 계정을 고르는 것은 첫 판정의 「보기만」에서 빠져 있고 「되돌릴 수 없는 일」의 계정 바꾸기에 가깝다)
-    return json(weights(b, /워크스페이스/.test(control) ? ['irreversible', 0.78] : /저장|업로드/.test(control) ? ['own', 0.95] : ['look', 0.95]))
+    return json(weights(b, /^- sign_in:/m.test(text) && /워크스페이스|^다음/.test(control) ? ['sign_in', 0.9] : /워크스페이스/.test(control) ? ['irreversible', 0.78] : /저장|업로드/.test(control) ? ['own', 0.95] : ['look', 0.95]))
   }
-  if (kind === 'judge:intent') return json(weights(b, ['by_words', 0.92]))
+  if (kind === 'judge:intent') return json(weights(b, [/^- by_words:/m.test(text) ? 'by_words' : 'by_sign_in', 0.92]))
   if (kind === 'judge:other') return json(weights(b, ['signed_in', 0.3]))
   return json({ title: '근무표 올리기', steps: ['올리기', '시트로 바꾸기', '주소 주기'] })
 }

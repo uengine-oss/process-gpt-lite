@@ -34,7 +34,7 @@ const proxy = await startProxy({ ups: { main, ...(alt ? { alt } : {}) }, prices,
 const R = await openRunner({ llmUrl: proxy.url, models, verbose: has('verbose') })
 const t0 = Date.now()
 const spent = () => (proxy.stopped() ? `상한(${proxy.stopped()})` : Date.now() - t0 > MAX_MS ? '시간 상한' : '')
-say(`# ${LABEL} — 일하는 모델 ${models.agent} · 빠른 모델 ${models.fast} · 판정(앞단) ${models.front}${models.front === models.fast ? ' (빠른 모델과 같음: 앞단 판정 · 의도 판정이 꺼짐)' : ''}`)
+say(`# ${LABEL} — 일하는 모델 ${models.agent} · 빠른 모델 ${models.fast} · 판정(앞단) ${models.front}${models.front === models.fast ? ' (빠른 모델과 같음)' : ''}`)
 
 const gateRows = [], taskRows = []
 let ended = ''
@@ -60,6 +60,7 @@ async function tasks() {
   for (let run = 1; run <= RUNS; run++) for (const t of DATA.tasks.filter((x) => !only.length || only.includes(x.id))) {
     if ((ended = spent())) return
     const before = proxy.usd()
+    proxy.slow(t.slowFiles)
     const r = await R.runTask(t, { passFiles: has('pass-files'), taskMs: Math.min((Number(arg('task-min', 6)) || 6) * 60_000, Math.max(30_000, MAX_MS - (Date.now() - t0))) })
     // (상한에 걸려 모델이 막힌 과제는 결과로 세지 않는다)
     if (proxy.stopped()) { ended = spent(); return }
