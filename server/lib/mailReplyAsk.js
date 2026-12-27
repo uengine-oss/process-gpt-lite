@@ -149,7 +149,7 @@ export async function planReply(input, { id, sk, chatFn = chatJson, odds = choos
   sk ||= await replySkill()
   const R = sk.rules
   if (!R.enabled) return { draft: await writeDraft(input, { sk, chatFn }), why: 'off' }
-  const r = await chatFn(planPrompt(sk), JSON.stringify(input), { timeoutMs: R.timeoutMs, prompt: fromSkill(sk, 'plan') })
+  const r = await chatFn(planPrompt(sk), JSON.stringify(input), { timeoutMs: R.timeoutMs, prompt: fromSkill(sk, 'plan', { template: planPrompt(sk) }) })
   const shaped = r?.ask ? shapeAsk(r, R) : null
   if (shaped) {
     const surface = askSurface({ id, intro: shaped.intro, questions: shaped.questions, words: wordsOf(R, input.lang) })

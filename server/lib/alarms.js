@@ -94,7 +94,8 @@ export async function decideAlarm({ text = '', name = '', prompt = '', lang = ''
     if (!available()) return { level: 'normal', p: 0, via: 'none' }
     const skill = pack || await alarmSkill()
     const rules = { ...DEFAULTS, ...skill.rules }
-    const j = await judgeFn({ ...judgeInput({ text, name, prompt, lang }, skill), timeoutMs: rules.timeoutMs, prompt: fromSkill(skill, 'judge'), words: true })
+    const asked = judgeInput({ text, name, prompt, lang }, skill)
+    const j = await judgeFn({ ...asked, timeoutMs: rules.timeoutMs, prompt: fromSkill(skill, 'judge', { template: [skill.prompts?.judge, asked.question, ...asked.options.map((o) => o.label)].join('\n') }), words: true })
     return { ...levelOf(j?.probabilities, rules), via: j?.via || 'judge' }
   } catch (e) {
     console.warn('[alarm] judge', e.message)
@@ -143,7 +144,7 @@ export async function confirmChange({ text, task, level = '', recent = false, la
       `그 예약의 지금 세기: ${LEVEL_WORD[alarmOf(task)] || '보통'}`, level ? `라우터가 읽은 바꿀 세기: ${LEVEL_WORD[level] || level}` : '',
       `이 대화에서 그 예약을 방금 만들었거나 돌렸다: ${recent ? '예' : '아니오'}`, lang ? `사람의 언어: ${lang}` : ''].filter(Boolean).join('\n')
     const options = [{ key: 'change', label: clip(P['change-option-change'] || 'change', 400) }, { key: 'new', label: clip(P['change-option-new'] || 'new', 400) }]
-    const r = await pick(state, clip(P['change-question'] || '', 300), options, { timeoutMs: rules.changeTimeoutMs, jsonTimeoutMs: rules.changeJsonTimeoutMs, prompt: fromSkill(skill, 'change-judge'), words: true })
+    const r = await pick(state, clip(P['change-question'] || '', 300), options, { timeoutMs: rules.changeTimeoutMs, jsonTimeoutMs: rules.changeJsonTimeoutMs, prompt: fromSkill(skill, 'change-judge', { template: [P['change-judge'], P['change-question'], ...options.map((o) => o.label)].join('\n') }), words: true })
     const p = !r ? 0 : Number.isFinite(Number(r.probabilities?.change)) ? Number(r.probabilities.change) : r.choice === 'new' ? 1 - Number(r.confidence ?? 1) : Number(r.confidence ?? 0)
     const out = !r ? { change: null, p: 0, via: 'none' } : { change: p >= rules.changeMin, p, via: r.strategy || 'judge' }
     console.log(`[alarm] change 「${clip(task?.name, 30)}」? ${out.change === null ? 'no reading' : out.change ? 'yes' : 'no'} ${p.toFixed(2)} (min ${rules.changeMin}) via ${out.via}`)
