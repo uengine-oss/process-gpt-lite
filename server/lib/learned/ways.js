@@ -46,12 +46,15 @@ export async function turnNote(user, { called = null } = {}) {
       join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and ${S.notTrashed('f')}
       where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3)
       order by (w.skill = coalesce($3,'')) desc, w.last_used_at desc nulls last, w.created_at desc limit $4`, [T(), String(user.id), called, IN_TURN])
-  if (!rows.length) return none
+  return rows.length ? { text: noteOf(rows, called), ways: rows.map(({ skill, slug, version }) => ({ skill, slug, version })) } : none
+}
+// the words the model gets (eval/learnedWays measures these same words)
+export function noteOf(rows, called = null) {
   const lines = rows.map((r) => L(`- '${r.skill}': ${r.description} — folder_read 도구로 folder "${r.slug}", path "SKILL.md"`, `- '${r.skill}': ${r.description} — folder_read tool, folder "${r.slug}", path "SKILL.md"`))
   const head = L('[배운 방식] 이 사람이 전에 배워 둔 일하는 순서예요. 이번 요청이 설명과 같은 종류의 일일 때만 먼저 읽고 그 순서로 하세요. 낱말만 비슷하면 쓰지 마세요. 순서만 알려 주는 글이라 도구 권한 · 승인 · 이번 요청의 말이 늘 앞서요:',
     '[Learned ways] Ways of working this person kept earlier. Only when this request is the same kind of job as a description, read that one first and work in its order. Do not use one because some words look alike. They only say the order of work: tool permissions, approvals and the words of this request always come first:')
   const hit = called && rows.some((r) => r.skill === called) ? `\n${L(`사람이 '${called}' 을(를) 불렀어요 — 이것을 읽고 하세요.`, `The person called '${called}' — read and use this one.`)}` : ''
-  return { text: `\n\n${head}\n${lines.join('\n')}${hit}`, ways: rows.map(({ skill, slug, version }) => ({ skill, slug, version })) }
+  return `\n\n${head}\n${lines.join('\n')}${hit}`
 }
 // which way a finished tool call read: folder_read of its SKILL.md that gave the file back (its own first lines) — never the words
 export function wayRead(ways, tool, input, output) {
