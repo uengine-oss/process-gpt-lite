@@ -78,7 +78,7 @@ async function post(payload, signal, singleAttempt = false) {
     const text = await res.text()
     // (or a call running at the same time already learned it: the same refusal, nothing new, and it is worth one more try)
     if (!singleAttempt && tries < 6 && (learn(payload.model, res.status, text) || JSON.stringify(adapt(payload)) !== asked)) continue
-    throw Object.assign(new Error(`LLM ${res.status}: ${text.slice(0, 300)}`), { llm: 'refused' })
+    throw Object.assign(new Error(`LLM ${res.status}: ${text.slice(0, 300)}`), { llm: 'refused', http: res.status })
   }
 }
 

@@ -254,6 +254,11 @@ test('PG-P-07 스키마를 받지 않는 모델에서도 온다', { skip }, asyn
     const answered = model.seen.filter((c) => !c.refused)
     assert.ok(answered.length === 9 && answered.every((c) => c.format === 'json_object' && c.user.includes('"additionalProperties":false')), '모양은 글로 간다')
   }
+  // the draft found in the talk: the same, though nothing else is asked twice there
+  const tid = await room()
+  model.answer = null; model.refuse = 'this argument is not supported here'
+  const s = await PG.fill({ user: me, threadId: tid })
+  assert.deepEqual([s.doc.draft.goals.length, s.doc.draft.wires.length], [1, 8])
 })
 
 test('PG-P-08 부르는 수에는 상한이 있고, 실패한 까닭은 숫자와 종류만 남는다', { skip }, async () => {

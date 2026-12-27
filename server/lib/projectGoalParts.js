@@ -79,7 +79,9 @@ export function asker({ sk, call, max, used = 0, again = true, alive = () => tru
   const say = async (o) => {
     const x = { ms: R.parts.callMs, ...o }
     try { return await once(x, true) } catch (e) {
-      if (!again || e.over || !e.quick || !['refused', 'unread'].includes(e.llm)) throw e
+      // (the shape itself may be what was refused: asked without it, also where nobody waits)
+      const shape = e.llm === 'refused' && [400, 422].includes(e.http), gone = e.name === 'TypeError' && !!e.cause
+      if (e.over || !e.quick || !(shape || (again && (gone || ['refused', 'unread'].includes(e.llm))))) throw e
       return once(x, e.llm !== 'refused')
     }
   }
