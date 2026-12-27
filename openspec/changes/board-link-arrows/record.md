@@ -43,5 +43,17 @@
 - 단위 11개 통과(영어 사전 · 링크 색 · 검색 아이콘). vite build 됨.
 - `top-tabs.spec.js` F-NAV-01~06 통과. F-NAV-06 이 이번 회귀 시험이다.
 - 사진: `openspec/specs/top-tabs/e2e/results/f-nav-06-*.png`(390 · 768 · 1280, 밝게 · 어둡게, 영어). 직접 보았다.
+- 이 링크를 누르는 기존 시험: `left-list-width.spec.js` 8개 · `process-board-workitem.spec.js` 9개 통과.
+- 돌리지 못한 것: `company-process-examples.spec.js`(10개). 이 시험은 서버 설정 파일이 작업 트리에 있어야 서버가 뜨는데 여기에는 없다. 「패키지 가져오기」의 이름 · 가는 곳 · 모양은 F-NAV-06 이 확인한다. `process-ontology.spec.js` 는 문구만 맞추고 돌리지 않았다.
 - 시험하지 않은 것: 실제 화면 읽기 도구로 듣기(아이콘이 `aria-hidden` 인 것만 확인).
+- 검증 · 2026-12-28 07:22 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
+- 검증 · 2026-12-28 07:32 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
 
+## 영상
+
+- 데모: https://youtu.be/kpww67Ld3uw (0:26 · 일부 공개 · 실제 앱 화면, 회사 지도 저장소만 시험용 대역)
+- 구현 설명: https://youtu.be/wHFPq7YgWGU (0:35 · 일부 공개)
+
+## 남은 일
+
+- PC 1280 에서 관리자에게 링크 네 개가 다 보이면 「프로세스 지도」가 다음 줄 왼쪽으로 내려간다. 이 change 의 범위(화살표 모양)가 아니어서 배치는 고치지 않았다.

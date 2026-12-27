@@ -218,6 +218,9 @@ test('F-NAV-06 나란히 놓인 링크는 순서로 읽히지 않는다 — 「�
       }
       await shot(p, `f-nav-06-${url.slice(1)}-${w}-${theme}`)
     }
+    // 「클래식 개선 분석」 had no arrow and has none
+    await expect(p.getByTestId('routine-classic-improve')).toHaveText('클래식 개선 분석')
+    await expect(p.getByTestId('routine-classic-improve').locator('svg')).toHaveCount(0)
     // it opens in this window, as before
     await p.goto('/boards')
     await p.getByTestId('board-hub-list').click()
@@ -241,4 +244,8 @@ test('F-NAV-06 나란히 놓인 링크는 순서로 읽히지 않는다 — 「�
   expect((await drawn(n.getByTestId('routine-classic-improve'))).angle).toBe(45)
   await expect(n.getByTestId('routine-map-link')).toHaveCount(0)
   await n.context().close()
+  const ne = await open(browser, PC, { lang: 'en' })
+  await ne.goto('/routines')
+  await expect(ne.getByTestId('routine-classic-improve')).toHaveText('Improvement analysis', { timeout: 30000 })
+  await ne.context().close()
 })
