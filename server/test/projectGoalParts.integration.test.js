@@ -193,6 +193,7 @@ test('PG-P-05 다시 하기가 어떻게 끝나도 초안은 그대로다', { sk
   model.think = (label) => (label === 'wire_team' ? 1e6 : 0)
   let j = await go(tid, SET)
   const team = line(j, 'team').id, was = j.result.draft
+  await assert.rejects(J.enqueue(crypto.randomUUID(), tid, { kind: 'redo', wires: [team] }), (e) => [403, 404].includes(e.status), '주인만')
   let free; model.hold = () => new Promise((ok) => { free = ok })
   await J.enqueue(me.id, tid, { kind: 'redo', wires: [team] })
   j = await look(tid)
@@ -226,7 +227,7 @@ test('PG-P-06 멈춘 서버가 받은 줄 다음부터 잇는다', { skip }, asy
   const early = ['frame', 'wire_opportunity', 'wire_stakeholders']
   model.hold = (label) => (early.includes(label) ? null : new Promise((ok) => { frees.push(ok) }))
   await J.enqueue(me.id, tid, SET)
-  for (let i = 0; i < 300 && (await look(tid)).progress?.done !== 2; i++) await new Promise((ok) => { setTimeout(ok, 20) })
+  for (let i = 0; i < 300 && ((await look(tid)).progress?.done !== 2 || frees.length < P.parallel); i++) await new Promise((ok) => { setTimeout(ok, 20) })
   const at = await look(tid)
   assert.equal(Object.keys((await row(tid)).result.parts.lines).length, 2)
   assert.deepEqual([at.progress.step, at.progress.done, at.progress.total, at.result], ['lines', 2, 8, undefined])

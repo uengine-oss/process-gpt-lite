@@ -228,7 +228,7 @@ test('PG-U-13 함께하는 사람에게 메일의 구절은 가지 않는다', (
 })
 
 test('PG-U-12 규칙은 스킬에, 판단은 모델에', async () => {
-  for (const f of ['projectGoals.js', 'skillFinder.js']) {
+  for (const f of ['projectGoals.js', 'projectGoalParts.js', 'projectGoalStart.js', 'projectGoalJobs.js', 'skillFinder.js']) {
     const src = fs.readFileSync(new URL(`../lib/${f}`, import.meta.url), 'utf8')
     const patterns = [...src.matchAll(/\/\^?\(?[^/\n]{2,}\/[gimsuy]*\.(?:test|exec)|\/\^[^/\n]+\$\/[gimsuy]*/g)].map((m) => m[0])
     for (const p of patterns) assert.ok(!/[가-힣]/.test(p), `낱말을 맞히는 정규식: ${p}`)

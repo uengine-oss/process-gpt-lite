@@ -64,7 +64,7 @@ export function asker({ sk, call, max, used = 0, again = true, alive = () => tru
     let t0 = Date.now()
     try {
       const shape = `${L('답의 꼴(JSON 스키마) — 여기 있는 칸만, 모두 쓴다', "The answer's shape (JSON schema) — write these fields only, and all of them")}:\n${JSON.stringify(schema)}`
-      const j = await lane(() => { t0 = Date.now(); return call(promptOf(sk, prompt), [...blocks, shape].join('\n\n'), { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: tokens, effort: 'low', timeoutMs: ms, ...(strict ? { schema: { name: `goals_${label}`, schema } } : {}) }) })
+      const j = await lane(() => { t0 = Date.now(); return call(promptOf(sk, prompt), [...blocks, shape].join('\n\n'), { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: tokens, effort: 'low', timeoutMs: Math.min(ms, Math.max(1000, late - Date.now())), ...(strict ? { schema: { name: `goals_${label}`, schema } } : {}) }) })
       const v = isObj(j) ? read(j) : null
       if (!v) throw unread()
       return v
