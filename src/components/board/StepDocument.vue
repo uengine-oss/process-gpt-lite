@@ -28,7 +28,8 @@ watch(big, (on) => {
 // (the address the editor opened: its own saves change the server's file, not what is open)
 const url = ref('')
 const mineUrls = new Set()
-watch(() => props.doc?.file?.url, (u) => { if (u && !mineUrls.has(u)) url.value = u; if (!u) url.value = '' }, { immediate: true })
+let latest = '' // the file put in from here that the page has not read back yet
+watch(() => props.doc?.file?.url, (u) => { if (u === latest || !mineUrls.has(u)) latest = '';  if (u && !mineUrls.has(u)) url.value = u; if (!u) url.value = '' }, { immediate: true })
 const path = computed(() => `/work/todos/${encodeURIComponent(props.todoId)}/document`)
 const what = computed(() => props.doc.label || '문서')
 
@@ -36,6 +37,7 @@ let keeping = Promise.resolve()
 function saved(e) {
   if (!e?.url || !can.value) return
   mineUrls.add(e.url)
+  latest = e.url
   keeping = keeping.catch(() => {}).then(() => call(path.value, { method: 'PUT', body: { url: e.url } })).then(() => { err.value = '' })
   keeping.catch((x) => { err.value = `고친 문서를 이 단계에 두지 못했어요. ${String(x.message || '').slice(0, 140)}` })
 }
@@ -68,11 +70,14 @@ async function upload(e) {
     const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('파일을 읽지 못했어요.')); r.readAsDataURL(f) })
     const up = await api('/files', { method: 'POST', body: { name: f.name, type: f.type, data } })
     await call(path.value, { method: 'PUT', body: { url: up.url, name: f.name, uploaded: true } })
+    latest = up.url
     emit('changed')
   } catch (x) { err.value = `파일을 올리지 못했어요. ${String(x.message || '').slice(0, 140)}` } finally { busy.value = '' }
 }
 const accept = computed(() => (props.doc.format ? `.${props.doc.format}` : undefined))
-defineExpose({ flush })
+// the step's file as it is now, by its field (handInCheck.js: a document changed since is looked at again)
+const file = () => { const u = latest || props.doc.file?.url; return u && props.doc.key ? { [props.doc.key]: { url: u } } : null }
+defineExpose({ flush, file })
 </script>
 
 <template>

@@ -105,8 +105,8 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const project = linked && mine.has(linked) ? { id: linked, title: mine.get(linked) } : null
   const base = { board: isMap ? null : def.id, mapBoard: mc?.proc || null, map: isMap ? { caseId: mc?.id || null, engine: mc?.engine || (v.def ? 'bpm' : 'map') } : null,
     project, linkedElsewhere: !!linked && !project, parallel: where.closed ? [] : where.stages.map((k) => ({ key: k, name: columns.find((c) => c.key === k)?.name || k, mine: mineAt.has(k) })) }
-  // (a map case's request — on its row, no 요청 접수 step carries it: the oldest input)
-  const historyAll = (opts) => { const h = W.historyOf(todos, forms, { ...opts, outputs: Object.fromEntries((def.steps || []).map((x) => [x.id, x.outputs || []])) }); const r = mc && !v.def && !saidOnce(mc) ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
+  // (a map case's request — on its row, no 요청 접수 step carries it: the oldest input · a snapshot case whose start handed the first step in has none either)
+  const historyAll = (opts) => { const h = W.historyOf(todos, forms, { ...opts, outputs: Object.fromEntries((def.steps || []).map((x) => [x.id, x.outputs || []])) }); const r = mc && (!v.def || !todos.some((t) => t.activity_id === 'intake')) && !saidOnce(mc) ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
   // a discarded case (버림 — Classic is_deleted; its trash can bring it back): read only — nothing is moved on, sent, handed in or told
   if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
   if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null, ...W.rejectedOf(mc?.history) }, actions: [], history: historyAll(), canDiscard: false } }

@@ -78,12 +78,14 @@ const allFilled = (first, values) => first.free || first.fields.every((f) => !bl
 // what a request says of the first step's items, read by the model — only what is written there ({} when it can't be read)
 const READ_MS = 15_000
 const ASK = '들어온 요청 글에서 업무의 첫 단계가 남길 칸마다 적혀 있는 값을 찾아 옮깁니다. 글에 적혀 있는 것만 옮기고 짐작하지 않습니다. 적혀 있지 않으면 null 로 둡니다. ' +
-  '숫자 칸은 숫자만, 날짜 칸은 YYYY-MM-DD, 고르는 칸은 options 의 value 가운데 하나로 답합니다. JSON {"values":{"칸의 key":값}} 로만 답하세요.'
+  '숫자 칸은 숫자만, 날짜 칸은 YYYY-MM-DD, 고르는 칸은 options 의 value 가운데 하나로 답합니다. 「다음 주 목요일」 같은 말은 calendar 에서 날짜를 찾고, 날짜와 요일이 다르면 날짜를 따릅니다. JSON {"values":{"칸의 key":값}} 로만 답하세요.'
 export async function readRequest(first, text, { chatFn = null } = {}) {
   if (first.free) return { result: text }
   try {
     const ask = chatFn || (await import('./llm.js')).chatJson
-    const r = await ask(ASK, JSON.stringify({ step: first.task, fields: first.fields, request: text.slice(0, 6000) }), { temperature: 0, timeoutMs: READ_MS })
+    const DC = await import('./dayCalendar.js')
+    const input = { today: new Date().toLocaleDateString('sv-SE', { timeZone: process.env.PRO_TZ || 'Asia/Seoul' }), calendar: await DC.readCalendarSafe(), step: first.task, fields: first.fields, request: text.slice(0, 6000) }
+    const r = await ask(ASK, JSON.stringify(input), { temperature: 0, timeoutMs: READ_MS })
     const out = {}
     for (const f of first.fields) { const v = fits(f, r?.values?.[f.key]); if (!blank(v)) out[f.key] = v }
     return out
@@ -137,9 +139,12 @@ export async function beginning(me, { view, entry, lanes = null, how, body = '',
   const seen = { met: c.met, unmet: c.unmet, notes: c.notes }
   return { first, values: c.unmet.length ? { ...said, checkpointCheck: seen } : SC.withCheck(said, seen, first.checkpoints), close: !c.unmet.length, check: seen }
 }
+// the case's request: a text as it came (3,000), or the first step's items said together — each up to 3,000 already, so never cut without a word
+export const requestBody = (body, begin, typed) => (body ? String(body).slice(0, 3000) : typed ? String(begin.values?.result || '').slice(0, 60_000) : '')
 // what the case keeps of it (pro_po_cases.trigger): the first step was handed in with the start · what it opens with instead
 // (the values are kept either way: a server that stops between making the first step and handing it in leaves it open with them)
-export const keptOf = (b) => ({ ...(b.close ? { first: 'done' } : {}), ...(b.values ? { filled: b.values } : {}) })
+// (atOnce: the engine takes the case and its first step in one call — nothing to keep them for)
+export const keptOf = (b, { atOnce = false } = {}) => ({ ...(b.close ? { first: 'done' } : {}), ...(b.values && !(b.close && atOnce) ? { filled: b.values } : {}) })
 const asked = (first) => `요청 글이 「${first.task}」 단계에서 할 일의 결과를 이미 담고 있어, 이 단계에서 더 할 일이 없다${first.what ? ` (이 단계가 하는 일: ${first.what})` : ''}`
 export const startAt = (key, step) => `start:${key}|${step}`
 
@@ -150,7 +155,10 @@ export async function checkMapStart(me, { proc, entry, body = '', values = null 
   // (one that does not start now is refused as its start is — run.js startCase)
   const why = (await import('./ontology/events.js')).notStartable(view.proc)
   if (why) throw err(409, why)
-  const first = await ofMap(view, entry)
+  // (with the lanes, as the form and the start read it: a lane may make an agent's step a person's)
+  const Ln = await import('./ontology/lanes.js')
+  const lanes = await Ln.freezeLanes(view.proc.key, [...view.tasks.values()].map(Ln.laneRoleOf)).catch(() => null)
+  const first = await ofMap(view, entry, { lanes })
   if (!first.closes || !first.checkpoints.length) return null
   const said = await written(me, view.proc.key, first, { body, values })
   if (!said) throw err(400, L('첫 단계의 내용을 적어 주세요.', 'Write what the first step takes.'))

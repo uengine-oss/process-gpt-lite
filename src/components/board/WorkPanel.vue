@@ -93,7 +93,7 @@ const opened = computed(() => !!screen.value.uiPlain && !w.value?.screen?.waysFa
 const items = computed(() => w.value?.checkpoints || [])
 // what the agent judged of each checkpoint (the instance page's TodoCard reads the same: the values the form opens with, else the draft's)
 const check = computed(() => checkResultOf(w.value?.values) || checkResultOf(w.value?.draft?.check))
-const hic = useHandInCheck(items, async (body) => (await call(`/todos/${encodeURIComponent(w.value.todoId)}/check`, { method: 'POST', body })).check)
+const hic = useHandInCheck(items, async (body) => (await call(`/todos/${encodeURIComponent(w.value.todoId)}/check`, { method: 'POST', body })).check, () => w.value?.values)
 const { checked, verdict, checking, blocked } = hic
 let last = null // what was pressed, to hand in as it is
 const busy = ref('')
@@ -153,7 +153,7 @@ onBeforeUnmount(() => clearTimeout(waitTimer))
 async function decide({ values, a2ui, way, reason = '' }, asIs = false) {
   if (busy.value) return
   const typedNow = JSON.stringify(typed())
-  if (asIs && last?.typed !== typedNow) { note.value = '내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.'; hic.reset(checked.value); return }
+  if (asIs && last?.typed !== typedNow) { note.value = '내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.'; hic.stale(); return }
   last = { values, a2ui, way, reason, typed: typedNow }
   err.value = ''
   busy.value = 'decide'
@@ -162,7 +162,7 @@ async function decide({ values, a2ui, way, reason = '' }, asIs = false) {
     const kept = await docEl.value?.flush()
     if (kept && !kept.ok) { err.value = kept.why; return }
     const look = items.value.length && !['reject', 'back'].includes(way?.kind)
-    const ok = look ? await hic.pass({ values, a2ui }, { asIs }) : { check: null }
+    const ok = look ? await hic.pass({ values, a2ui }, { asIs, file: docEl.value?.file(), touched: !!scr.value?.touched?.() }) : { check: null }
     if (w.value?.todoId !== todoId) return
     if (!ok) { nextTick(() => listEl.value?.$el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })); return }
     await call(`/todos/${encodeURIComponent(todoId)}/submit`, { method: 'POST', body: { values: withChecked(values, items.value, checked.value), a2ui, ...(ok.check ? { check: ok.check } : {}), ...(reason ? { decision: { reason } } : {}) } })
@@ -182,7 +182,7 @@ const helpAt = (a) => help.value?.open(a)
 function take(r) {
   scr.value?.fill(r.values || {})
   changed.value = r.changed || []
-  if (r.met?.length) checked.value = [...new Set([...checked.value, ...r.met])]
+  hic.rewritten(r.met || [], r.values || {})
   tab.value = 'now'
 }
 const LABELS = computed(() => { const m = new Map((w.value?.form?.fields || []).map((f) => [f.key, f.text || f.key])); for (const s of [screen.value.uiPlain, screen.value.ui]) for (const c of s?.createSurface?.components || []) { const k = /^\/form\/(\w+)$/.exec(c.value?.['@path'] || '')?.[1]; if (k && typeof c.label === 'string') m.set(k, c.label) } return m })
@@ -551,6 +551,8 @@ h5 small { font-weight: 400; color: var(--text-tertiary); font-size: 12px; }
 .doc { border-radius: 20px; padding: 6px 14px 14px; background: var(--bubble-agent-bg); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dv { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; min-width: 0; }
 .dl { font-size: 12px; color: var(--text-tertiary); }
+/* (the completion criteria's own box is a .dl too: read as any text of the step) */
+.cps.dl { font-size: inherit; color: var(--text-primary); }
 .dv .md { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .more { position: absolute; right: 8px; bottom: 6px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--regular-solid-bg); box-shadow: 0 1px 6px rgba(0 0 0 / .12); }
 .none { margin: 0 6px; font-size: 13.5px; color: var(--text-secondary); }

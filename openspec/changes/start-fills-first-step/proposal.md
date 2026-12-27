@@ -36,6 +36,17 @@
 
 - 본판(Process GPT) 화면의 변경, 외부 데이터베이스 연결.
 
+## Capabilities
+
+- 바뀜: `process-board` · `map-case-view` · `process-map-formal` · `company-data` · `instance-naming` · `date-weekday` · `mail-thread-flow`
+- 새 capability 는 없다.
+
+## Impact
+
+- 서버: 건의 시작 · 완료 기준 확인 · 할 일 제출 · 지도 엔진 · 자료 쌓기
+- 화면: 새 건 · 업무 화면 · 할 일 카드 · 채팅의 프로세스 카드 · 데이터
+- 엔진(completion) · 본판 · 운영 SQL · 배포 설정은 바뀌지 않는다.
+
 ## 확인할 것
 
 - 녹화와 같은 차례: 「새 건」 → 시작 → 다음 단계가 바로 열림 → 「데이터」 테이블에 한 줄.

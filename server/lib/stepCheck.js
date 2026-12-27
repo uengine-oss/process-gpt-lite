@@ -22,14 +22,15 @@ const isFile = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof 
 const word = (v) => (Array.isArray(v) ? v.map(word).filter(Boolean).join(', ') : v && typeof v === 'object' ? String(v.name ?? v.label ?? '') : typeof v === 'boolean' ? (v ? '예' : '아니요') : String(v ?? '')).trim()
 // (what is kept beside the values — the press, the ticks, an earlier check — is not what was written)
 const BESIDE = new Set(['a2ui', 'checkpointsChecked', 'checkpointCheck', 'doneCheck', 'checkpoints', 'documentVersions'])
-// what a step is handed in with, as words: each field by its name, once; the files by name. fields: [{key, name|text}]
+// what a step is handed in with, as words: each field by its name, once; the files by name, and where they are (an edited document is a new copy at
+// a new address — the seal of the one before does not fit it). fields: [{key, name|text}]
 export function saidOf(values = {}, fields = []) {
   const names = new Map(fields.map((f) => [f.key, f.name || f.text || f.key]))
   const whole = String(values.result ?? '').trim()
   const lines = [], files = []
   for (const [k, v] of Object.entries(values || {})) {
     if (BESIDE.has(k) || k === 'result' || blank(v)) continue
-    for (const x of Array.isArray(v) ? v : [v]) if (isFile(x)) files.push({ name: String(x.name || 'file'), size: x.size })
+    for (const x of Array.isArray(v) ? v : [v]) if (isFile(x)) files.push({ name: String(x.name || 'file'), size: x.size, url: x.url })
     if (isFile(v) || (Array.isArray(v) && v.every(isFile))) continue
     const line = `${names.get(k) || k}: ${word(v)}`
     // (「result」 of a step with items of its own already says each — index.js handIn)
@@ -46,7 +47,10 @@ export async function checkOf({ at, checkpoints, values, fields = [], judge = nu
   const { text, files } = saidOf(values, fields)
   const read = judge || (await import('./ontology/run.js')).checkCheckpoints
   const file = open ? Object.values(values || {}).flat().find((v) => isFile(v)) || null : null
-  const r = await read(items, { result: text, ...(file ? { document: file } : {}) }, { files: files.length ? files : null, timeoutMs })
+  // (the limit holds for the whole look — reading the file too)
+  let timer
+  const late = new Promise((ok) => { timer = setTimeout(ok, timeoutMs + 500, { failed: true }) })
+  const r = await Promise.race([read(items, { result: text, ...(file ? { document: file } : {}) }, { files: files.length ? files : null, timeoutMs }), late]).finally(() => clearTimeout(timer))
   if (r?.failed) return { met: [], unmet: items, notes: {}, failed: true }
   const out = { met: r.met, unmet: r.unmet, notes: r.notes }
   return { ...out, seal: seal(at, { text, files }, out) }
@@ -57,7 +61,7 @@ function seal(at, said, check) {
 }
 // the check a hand-in brings back → {met, unmet, notes} | null (none · altered · of another step · of other words than the ones handed in)
 export function opened(token, { at, values, fields = [] }) {
-  const m = /^sc1\.([A-Za-z0-9_-]{10,40000})\.([A-Za-z0-9_-]{43})$/.exec(String(token || ''))
+  const m = /^sc1\.([A-Za-z0-9_-]{10,200000})\.([A-Za-z0-9_-]{43})$/.exec(String(token || ''))
   if (!m) return null
   try {
     if (!crypto.timingSafeEqual(Buffer.from(mac(m[1])), Buffer.from(m[2]))) return null

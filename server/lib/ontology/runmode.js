@@ -435,9 +435,13 @@ export async function gateStep(row) {
       .catch((e) => { console.warn('[runmode] requirement', e.message); return null })
   const band = (await skillRules()).stepRules?.need || {}
   // (a snapshot case started on a board: its first step after 요청 접수, whose content the starter has just typed — run.js startCase typed)
-  // (or, when that step was handed in with the start, the one after it — change start-fills-first-step)
-  const typed = c.engine !== 'map' && (c.trigger?.first === 'done' || c.trigger?.typed === true && row.activity_name === c.entry_task) && String(row.user_id || '').split(',').map((x) => x.trim()).includes(String(c.started_by))
-    && !(await q(`select 1 from pro_case_steps where case_id=$1 and todo_id <> $2 limit 1`, [c.id, row.id])).length
+  // (or, when that step was handed in with the start, the ones right after it — two side by side both — until one of them is done or the case is
+  // moved: change start-fills-first-step)
+  const after = c.trigger?.first === 'done'
+  const typed = c.engine !== 'map' && (after || c.trigger?.typed === true && row.activity_name === c.entry_task) && String(row.user_id || '').split(',').map((x) => x.trim()).includes(String(c.started_by))
+    && (!after || (c.instances || []).length === 1) && !(await (after
+      ? q(`select 1 from todolist where proc_inst_id=$1 and id <> $2 and status::text in ('DONE','SUBMITTED') and activity_name <> $3 limit 1`, [row.proc_inst_id, row.id, c.entry_task])
+      : q(`select 1 from pro_case_steps where case_id=$1 and todo_id <> $2 limit 1`, [c.id, row.id]))).length
   const own = typed || !!via?.by && via.by === String(c.started_by || '') && String(row.user_id || '').split(',').map((x) => x.trim()).includes(via.by)
   const d = decideStep({ mode, kind, own, responsible: !!facts?.responsible.on, irreversible: !!facts?.irreversible.on, policy: facts?.policy || null, paused, approved,
     requirement: req?.requirement || null, need: req?.need?.p ?? null, band })

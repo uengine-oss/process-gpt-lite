@@ -414,16 +414,16 @@ export async function startCase(me, { procKey, entry, subject = '', body = '', f
   // does from any definition's start form. 요청 접수, the snapshot's own opening, is for a start that leaves the first step to be done)
   const FS = await import('../firstStep.js')
   const b0 = await FS.beginning(me, { view, entry, lanes, how: typed ? 'typed' : unattended ? 'alone' : 'request', subject, body, values: given, check })
-  const values = { subject, body: String(body || (typed && b0.values?.result) || '').slice(0, 3000), customer, sender: from }
+  const values = { subject, body: FS.requestBody(body, b0, typed), customer, sender: from }
   const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, entry_odds, snapshots, history, engine, request, run_mode, bindings)
-                       values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, { ...triggerOf({ kind, subject, from, customer, file }), ...(typed ? { typed: true } : {}), ...FS.keptOf(b0) }, odds, [snap.procDefId],
+                       values ($1,$2,$3,$4,$5,$6,$7,$8,'bpm',$9,$10,$11) returning *, bundle as proc`, [T(), procKey, entry, me.id, { ...triggerOf({ kind, subject, from, customer, file }), ...(typed ? { typed: true } : {}), ...FS.keptOf(b0, { atOnce: true }) }, odds, [snap.procDefId],
     JSON.stringify(snap.skipped.map((t) => ({ task: t, state: 'skipped', at: isoDay() }))), values, modeOfStage(view.proc.status), JSON.stringify(bindings)])
   await keepLanes(c.id, lanes)
   // (a role nobody could be found for goes as the engine would send it — to the starter: the snapshot path has no step that waits for it)
   const roles = Object.fromEntries(bindings.filter((b) => b.userId && b.from !== 'agent').map((b) => [b.role, b.userId]))
   const { instId, instName } = await startProcess({ me, defId: snap.procDefId, roles, ...(b0.close ? { activity: b0.first.id, values: b0.values } : { values }) })
   await q(`update pro_po_cases set instances = array_append(instances, $2), updated_at=now() where id=$1`, [c.id, instId])
-  return { caseId: c.id, instId, instName, snapshot: snap, bindings: B.bindingsView(bindings), runMode: c.run_mode }
+  return { caseId: c.id, instId, instName, snapshot: snap, bindings: B.bindingsView(bindings), runMode: c.run_mode, first: c.trigger?.first || null }
 }
 
 export async function getCase(id) {
@@ -474,7 +474,7 @@ export async function moveCase(me, id, { task, reason = '', state = 'moved', lea
   const intake = await caseIntake(c)
   const { startProcess } = await import('../engine.js')
   const { instId, instName } = await startProcess({ me, defId: snap.procDefId, values: { subject: c.trigger?.subject || intake.subject || '', customer: c.trigger?.customer || intake.customer || '',
-    sender: c.trigger?.from || intake.sender || '', body: `${reason ? `옮긴 이유: ${reason}\n` : ''}${intake.body || ''}`.slice(0, 3000) },
+    sender: c.trigger?.from || intake.sender || '', body: `${reason ? `옮긴 이유: ${reason}\n` : ''}${intake.body || ''}`.slice(0, 60_000) },
     // (the new instance keeps who does each role of this case — bindings.js)
     roles: Object.fromEntries((Array.isArray(c.bindings) ? c.bindings : []).filter((b) => b.userId && b.from !== 'agent').map((b) => [b.role, b.userId])) })
   await q(`update pro_po_cases set instances = array_append(instances, $2), snapshots = array_append(snapshots, $3), status='running',

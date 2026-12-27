@@ -6149,8 +6149,10 @@ cd e2e && PKG_GITHUB=1 ~/.claude/tools/lite/reclock.sh run cpe -- npx playwright
 자기 스택(회사 `sor-test-sff`) · 그래프 · 엔진 · GitHub 저장소 · 모델은 대역. 모델은 시험이 정한 답을 하거나 답하지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람은 모두 지어낸 것. 사진은 change 의 `e2e/`(`SFF_SHOTS` 로 바꿈).
 
 ```bash
-cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/start-first-step.integration.test.js   # SF-S-01~08 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/start-first-step.integration.test.js   # SF-S-01~09 (DB)
 cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/start-fills-data.integration.test.js   # SF-D-01~07 (DB)
+cd server && node --test test/hand-in-check.test.js   # AI 가 체크한 것과 사람이 체크한 것
+# 맞춘 화면의 칸을 고치면 다시 확인하는 것은 process-board-step-screen 의 F-PSS-08
 cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --project=feature tests/feature/start-fills-first-step.spec.js --workers=1   # F-SFF-01~07
 ```
 

@@ -248,7 +248,8 @@ export async function startFromCard(user, actionId, { proc, task } = {}, deps = 
     const c = await start({ id: user.id, email: user.email }, { procKey: m.proc, entry, subject: mail.subject, body: mail.text, from: mail.from,
       customer: nameOf(mail.from) || L('고객', 'Customer'), odds: m.choice ? { ...m.choice, task: entry } : null, kind: 'mail' })
     const inst = { instId: c.instId, caseId: c.caseId || null, name: c.instName || m.name, proc: m.proc, procName: m.name, via: 'start' }
-    const link = await linkCards(user.id, a, inst, { mail, task: entry })
+    // (the mail's words finished the start task: the work goes on from the next one — lib/firstStep.js)
+    const link = await linkCards(user.id, a, c.first === 'done' ? { ...inst, did: entry } : inst, { mail, task: c.first === 'done' ? null : entry })
     return { instId: c.instId, inst: link }
   } catch (e) { await unclaim(a); throw e }
 }
@@ -290,8 +291,8 @@ async function repoint(userId, actionIds, link) {
 }
 
 const SAYS = {
-  start: (who, s, proc, task) => L(`${who}님의 메일 「${s}」${jo(s, '으로/로')} ‘${proc}’${jo(proc, '을/를')} 시작했어요.${task ? ` 「${task}」부터 해요.` : ''}`,
-    `Started '${proc}' from ${who}'s mail "${s}".${task ? ` It begins with "${task}".` : ''}`),
+  start: (who, s, proc, task, did) => L(`${who}님의 메일 「${s}」${jo(s, '으로/로')} ‘${proc}’${jo(proc, '을/를')} 시작했어요.${task ? ` 「${task}」부터 해요.` : did ? ` 「${did}」${jo(did, '은/는')} 메일의 내용으로 끝냈어요.` : ''}`,
+    `Started '${proc}' from ${who}'s mail "${s}".${task ? ` It begins with "${task}".` : did ? ` "${did}" is done with what the mail says.` : ''}`),
   auto: (who, s, proc, task) => L(`${who}님의 메일 「${s}」${jo(s, '이/가')} 와서 ‘${proc}’${jo(proc, '이/가')} 저절로 시작됐어요(자동 단계).${task ? ` 「${task}」부터 해요.` : ''}`,
     `${who}'s mail "${s}" started '${proc}' by itself (automatic stage).${task ? ` It begins with "${task}".` : ''}`),
   join: (who, s) => L(`${who}님의 메일 「${s}」${jo(s, '을/를')} 이 일에 이었어요.`, `${who}'s mail "${s}" is now part of this work.`),
@@ -306,7 +307,7 @@ export async function intoInstance(userId, inst, { mail = {}, task = null, card 
   const subj = clean(mail.subject) || L('(제목 없음)', '(no subject)')
   const proc = inst.procName || inst.name || L('프로세스', 'the process')
   await addMessage(userId, th, 'system', 'divider', { text: L(`메일 · ${subj}`, `Mail · ${subj}`) })
-  const text = (SAYS[inst.via] || SAYS.join)(who, subj, proc, task)
+  const text = (SAYS[inst.via] || SAYS.join)(who, subj, proc, task, inst.did)
   await addMessage(userId, th, 'agent', 'text', { text, mail: { from: mail.from || '', subject: mail.subject || '', ...(card ? { actionId: card.id, mailId: card.source?.mail_id || null } : {}) }, mailEvent: inst.via })
   if (notify) {
     await notifyInstance(userId, inst.instId, inst.via === 'thread'

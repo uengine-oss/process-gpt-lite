@@ -630,8 +630,8 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
   // what was written for the first step: handed in with the start, or what it opens with (lib/firstStep.js)
   const FS = await import('../firstStep.js')
   const begin = await FS.beginning(me, { view, entry, lanes, how: typed ? 'typed' : unattended ? 'alone' : 'request', subject, body, values, check })
-  if (typed && !body && begin.values?.result) body = begin.values.result
-  const request = { subject, body: String(body).slice(0, 3000), customer, sender: from }
+  body = FS.requestBody(body, begin, typed)
+  const request = { subject, body, customer, sender: from }
   const B = await import('./bindings.js')
   const bindings = await B.resolveBindings(view, entry, { starter: me.id, picks })
   const { modeOfStage } = await import('./runmode.js')
@@ -662,11 +662,13 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
     why: odds?.p != null ? `이 요청은 「${entry}」부터 하면 돼요(${odds.measured === false ? '모델이 고름' : pct(odds.p)})` : `「${entry}」부터 시작해요` }, mapAt: pin || now, view }))
   // the start is the first step's hand-in: its item is the starter's, done with what they wrote, and the case is at the step after it
   const closed = begin.close && await handFirst(me, made, begin.values)
+  // (the values are the first step's output now: the copy kept for a stop in between goes)
+  if (closed) await q(`update pro_po_cases set trigger = trigger - 'filled' where id=$1`, [c.id])
   if (!closed) await afterMade(c, made)
   await syncInst(c)
   emit(me.id, 'process', { instId, type: 'started' })
   const th = view.proc.theta ?? 0.05
-  return { caseId: c.id, instId, instName, engine: 'map', bindings: B.bindingsView(c.bindings), runMode: c.run_mode,
+  return { caseId: c.id, instId, instName, engine: 'map', bindings: B.bindingsView(c.bindings), runMode: c.run_mode, first: c.trigger?.first || null,
     snapshot: { skipped, nodes: unfold(view, entry, th).nodes, procDefId: null, engine: 'map', mapPin: pin } }
 }
 

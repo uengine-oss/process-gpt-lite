@@ -141,11 +141,9 @@ export async function changedSteps(c, p, { limit, deep = false }) {
   const done = `t.tenant_id = $1 and t.status::text = 'DONE' and t.output is not null and ${notCancelledSql('t.')}`
   const order = 'order by t.end_date nulls last, t.id limit $6'
   if (map) {
-    // (began: this case's 「요청 접수」 was sent under an earlier linking of the process — lib/sor/snapshots.js)
     return (await c.query(`with k as materialized (select p.id::text as case_id, u.inst, coalesce(nullif(p.request->>'subject', ''), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = p.instances[1] limit 1)) as case_name
-        from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2),
-      b as materialized (select distinct o.case_id from pro_sor_outbox o where o.tenant_id = $1 and o.step_id = 'intake' and o.state = 'sent')
-      select ${cols}, k.case_id, k.case_name, exists (select 1 from b where b.case_id = k.case_id) as began from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} ${order}`,
+        from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2)
+      select ${cols}, k.case_id, k.case_name from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} ${order}`,
     [p.tenant_id, p.proc_key, p.id, p.binding_version, p.since, limit])).rows
   }
   return (await c.query(`select ${cols}, t.proc_inst_id as case_id, (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1) as case_name from todolist t ${last} where ${done} and t.proc_def_id = any($2) and ${moved} and ${since} ${order}`,

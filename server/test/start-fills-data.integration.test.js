@@ -24,9 +24,9 @@ const garam = await W.person('윤가람', 'garam'), hayun = await W.person('정�
 const A = '요청 받기', B = '처리하기', role = { [A]: '영업', [B]: '영업', '접수': '영업' }
 const proc = (key, name, tasks) => ({ key, name, tasks, entries: [tasks[0]], status: 'suggested', cases: 9 })
 G.seed(TENANT, {
-  tasks: [...[A, B].map((key) => ({ key, role: role[key], n: 9, definition_md: `---\nrole: 영업\n---\n${key}(가상)` })), { key: '접수', role: '영업', n: 9, definition_md: '---\nrole: 영업\noutputs:\n  - name: 물품\n  - name: 까닭\n---\n접수(가상)' }],
-  processes: [proc('p:sf-a', '비품 요청(가상)', [A, B]), proc('p:sf-b', '장비 요청(가상)', [A, B]), proc('p:sf-c', '수리 요청(가상)', [A, B]), proc('p:sf-d', '두 칸 접수(가상)', ['접수'])],
-  next: [{ from: A, to: B, p: 1, n: 9 }, { from: B, to: '__end__', p: 1, n: 9 }, { from: '접수', to: '__end__', p: 1, n: 9 }],
+  tasks: [...[A, B].map((key) => ({ key, role: role[key], n: 9, definition_md: `---\nrole: 영업\n---\n${key}(가상)` })), { key: '접수', role: '영업', n: 9, definition_md: '---\nrole: 영업\noutputs:\n  - name: 물품\n  - name: 까닭\n---\n접수(가상)' }, { key: '한 칸', role: '영업', n: 9, definition_md: '---\nrole: 영업\noutputs:\n  - name: 물품\n---\n한 칸(가상)' }],
+  processes: [proc('p:sf-a', '비품 요청(가상)', [A, B]), proc('p:sf-b', '장비 요청(가상)', [A, B]), proc('p:sf-c', '수리 요청(가상)', [A, B]), proc('p:sf-d', '두 칸 접수(가상)', ['접수']), proc('p:sf-e', '한 칸 접수(가상)', ['한 칸'])],
+  next: [{ from: A, to: B, p: 1, n: 9 }, { from: B, to: '__end__', p: 1, n: 9 }, { from: '접수', to: '__end__', p: 1, n: 9 }, { from: '한 칸', to: '__end__', p: 1, n: 9 }],
 })
 after(async () => { for (const t of ['pro_case_steps', 'pro_case_runs', 'pro_case_lanes']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {}); await W.clean(); setTimeout(() => process.exit(), 300).unref() })
 
@@ -42,6 +42,9 @@ async function ran(p, { said, did, snap = null, by = garam, ago = 5 }) {
   return { id, inst }
 }
 const snapshotDef = async (id, entry = A) => { await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type) values ($1,$2,$3,'',$4,false,'bpmn')`, [id, '비품 요청(가상) · 요청 받기부터', { activities: [{ id: 'intake', name: '요청 접수', type: 'userTask', tool: `formHandler:${id}_intake_form` }, { id: actId(entry), name: entry, type: 'userTask' }], sequences: [{ source: 'start', target: 'intake' }, { source: 'intake', target: actId(entry) }] }, TENANT]); W.made.defs.push(id); return id }
+// a finished 「요청 접수」 as it was sent before: by the definition, each case under its instance's id
+const old = (p, t, todo, inst, values) => q(`insert into pro_sor_outbox (process_id, todo_id, rev, tenant_id, key, case_id, step_id, step_name, actor, started_at, ended_at, fp, src_at, version, tables, payload, state) values ($1,$2,1,$3,$4,$5,'intake','요청 접수',$6,now()-interval '6 hours',now()-interval '6 hours','x',now(),1,$7,$8,'wait') returning *`,
+  [p.id, todo, TENANT, `step:${todo}:1`, inst, garam.id, [t], JSON.stringify({ values })])
 // what was made before this change: a table, and links from the definition's own 「요청 접수」
 async function oldLink(defId, label) {
   const conn = await (await import('../lib/sor/provision.js')).ensureHome(me), t = `t-${defId}`
@@ -102,16 +105,72 @@ test('SF-D-04 이미 들어간 행이 있는 건은 행이 하나로 남고 요�
   const c = await ran('p:sf-b', { said: '카메라', did: '빌려 줌', snap: d })
   // (as it was sent before: by the definition, each case under its instance's id)
   const step = { ...(await q('select * from todolist where proc_inst_id=$1 and activity_id=$2', [c.inst, 'intake']))[0] }
-  const [ob] = await q(`insert into pro_sor_outbox (process_id, todo_id, rev, tenant_id, key, case_id, step_id, step_name, actor, started_at, ended_at, fp, src_at, version, tables, payload, state) values ($1,$2,1,$3,$4,$5,'intake','요청 접수',$6,now()-interval '6 hours',now()-interval '6 hours','x',now(),1,$7,$8,'wait') returning *`, [p.id, step.id, TENANT, `step:${step.id}:1`, c.inst, garam.id, [t], JSON.stringify({ values: { subject: '제목 카메라', body: '카메라' } })])
+  const [ob] = await old(p, t, step.id, c.inst, { subject: '제목 카메라', body: '카메라' })
   assert.ok(ob); await OB.deliver(p.id); assert.deepEqual(await rows(t), [{ '제목': '제목 카메라', '요청 내용': '카메라' }])
   // (the process itself keeps its data already — SF-D-02 — so the two become one linking)
+  // (someone turned that one off: the old linking was keeping data, so it goes on)
+  await q(`update pro_sor_processes set state='off' where tenant_id=$1 and proc_kind='map' and proc_key='p:sf-b'`, [TENANT])
   await run(p.id)
   const [there] = await q(`select * from pro_sor_processes where tenant_id=$1 and proc_kind='map' and proc_key='p:sf-b'`, [TENANT]), [was] = await q('select state, binding_version from pro_sor_processes where id=$1', [p.id])
-  assert.deepEqual(was, { state: 'off', binding_version: 0 })
+  assert.deepEqual(was, { state: 'off', binding_version: 0 }); assert.equal(there.state, 'on')
   await run(there.id); await run(there.id)
   assert.deepEqual(await rows(t).then((r) => r.filter((x) => x['제목'] === '제목 카메라')), [{ '제목': '제목 카메라', '요청 내용': '카메라' }])
   assert.equal((await rows(t)).length, 2, '노트북 건도 한 줄, 카메라 건도 한 줄')
+  assert.deepEqual((await S.issues.list(me)).filter((x) => x.kind === 'two').map((x) => [x.now, x.sent]), [['카메라', '카메라 — 확인함']], '첫 단계에서 고쳐 낸 글은 버리지 않고 묻는다')
   assert.equal((await S.issues.list(me)).filter((x) => x.kind === 'not_owner').length, 0)
+})
+test('SF-D-04 제목만 있는 요청을 이미 보낸 건 — 첫 단계의 글이 빈 열에 들어가고, 다시 낸 글은 사람이 고른다', async () => {
+  const d = await snapshotDef('onto_sfh000000001'), { p, t } = await oldLink(d, '제목만 접수')
+  const c = await ran('p:sf-b', { said: '삼각대', snap: d })
+  const [first] = await q('select id::text as id, output from todolist where proc_inst_id=$1 and activity_id=$2', [c.inst, actId(A)])
+  await old(p, t, (await q(`select id from todolist where proc_inst_id=$1 and activity_id='intake'`, [c.inst]))[0].id, c.inst, { subject: '제목 삼각대', body: '' })
+  await OB.deliver(p.id); assert.deepEqual(await rows(t), [{ '제목': '제목 삼각대', '요청 내용': null }])
+  await run(p.id)
+  const [there] = await q(`select id from pro_sor_processes where tenant_id=$1 and proc_kind='map' and proc_key='p:sf-b'`, [TENANT])
+  for (let i = 0; i < 2; i++) await run(there.id)
+  const mine = async () => (await rows(t)).filter((r) => r['제목'] === '제목 삼각대')
+  assert.deepEqual(await mine(), [{ '제목': '제목 삼각대', '요청 내용': '삼각대 — 확인함' }])
+  await q('update todolist set output=$2, end_date=now() at time zone \'Asia/Seoul\', updated_at=now() where id::text=$1', [first.id, JSON.stringify(first.output).replace('삼각대 — 확인함', '삼각대 두 개')])
+  await run(there.id)
+  assert.deepEqual(await mine(), [{ '제목': '제목 삼각대', '요청 내용': '삼각대 — 확인함' }])
+  assert.equal((await S.issues.list(me)).filter((x) => x.kind === 'two' && x.sent === '삼각대 두 개').length, 1, '요청이 이어진 적 없는 다른 테이블은 보통대로 바뀐다')
+})
+test('SF-D-04 첫 단계로 되감아 두 번 돈 건 — 행 둘 가운데 새것이 이어지고, 옮기기가 멈추지 않는다', async () => {
+  const d = await snapshotDef('onto_sfg000000001'), { p, t } = await oldLink(d, '되감은 접수')
+  const c = await ran('p:sf-c', { said: '처음', snap: d }), again = `${c.inst}-again`
+  await q(`insert into bpm_proc_inst select (jsonb_populate_record(null::bpm_proc_inst, to_jsonb(i) || jsonb_build_object('proc_inst_id', $2::text))).* from bpm_proc_inst i where proc_inst_id=$1`, [c.inst, again])
+  await q(`update pro_po_cases set instances = instances || $2::text[] where $1 = any(instances)`, [c.inst, [again]])
+  const [todo] = await q(`select id::text as id from todolist where proc_inst_id=$1 and activity_id='intake'`, [c.inst])
+  const other = crypto.randomUUID()
+  await q(`insert into todolist select (jsonb_populate_record(null::todolist, to_jsonb(t) || jsonb_build_object('id', $2::text, 'proc_inst_id', $3::text))).* from todolist t where id::text=$1`, [todo.id, other, again])
+  for (const [id, inst, said] of [[todo.id, c.inst, '처음'], [other, again, '다시']]) { await old(p, t, id, inst, { subject: `제목 ${said}`, body: said }); await OB.deliver(p.id) }
+  assert.equal((await rows(t)).length, 2)
+  await run(p.id)
+  const [was] = await q('select state, last_error from pro_sor_processes where id=$1', [p.id]), [there] = await q(`select id, state from pro_sor_processes where tenant_id=$1 and proc_kind='map' and proc_key='p:sf-c'`, [TENANT])
+  assert.deepEqual([was, there.state], [{ state: 'off', last_error: null }, 'on'], '프로세스의 이음 하나로 합쳐졌다')
+  for (let i = 0; i < 3; i++) await run(there.id)
+  assert.equal((await q('select last_error from pro_sor_processes where id=$1', [there.id]))[0].last_error, null)
+  assert.equal((await rows(t)).filter((r) => /제목 (처음|다시)/.test(r['제목'])).length, 2, '있던 행은 지우지도 늘리지도 않는다')
+})
+test('SF-D-04 첫 단계의 글 칸에 이름이 있어도 시작 요청의 값을 덮지 않고 묻는다', async () => {
+  const d = await snapshotDef('onto_sfi000000001', '한 칸'), { p, t } = await oldLink(d, '이름 있는 칸')
+  const c = await ran('p:sf-e', { said: '공구 셋', snap: d }), as = await ran('p:sf-e', { said: '망치 하나', snap: d }), id = actId('한 칸'), [f] = (await SRC.stepsOf('map', 'p:sf-e')).steps[0].fields.filter((x) => x.name === '물품')
+  await W.step(c.inst, d, id, { [f.key]: '공구 넷' }, { by: garam, startedAgo: 2, endedAgo: 1, name: '한 칸', formId: `${d}_${id}_form` })
+  await old(p, t, (await q(`select id from todolist where proc_inst_id=$1 and activity_id='intake'`, [c.inst]))[0].id, c.inst, { subject: '제목 공구', body: '공구 셋' })
+  // (handed in as the request filled it — its title and words together: nothing to ask)
+  await q(`update pro_po_cases set request=$2 where id=$1`, [as.id, { subject: '제목 망치', body: '망치 하나' }])
+  await W.step(as.inst, d, id, { [f.key]: '제목 망치\n\n망치 하나' }, { by: garam, startedAgo: 2, endedAgo: 1, name: '한 칸', formId: `${d}_${id}_form` })
+  await old(p, t, (await q(`select id from todolist where proc_inst_id=$1 and activity_id='intake'`, [as.inst]))[0].id, as.inst, { subject: '제목 망치', body: '망치 하나' })
+  await OB.deliver(p.id)
+  for (let i = 0; i < 3; i++) await run(p.id)
+  const kept = [{ '제목': '제목 공구', '요청 내용': '공구 셋' }, { '제목': '제목 망치', '요청 내용': '망치 하나' }], sorted = async () => (await rows(t)).sort((a, b) => (a['제목'] < b['제목'] ? -1 : 1))
+  assert.deepEqual(await sorted(), kept)
+  assert.deepEqual((await S.issues.list(me, { process: p.id })).filter((x) => x.kind === 'two').map((x) => [x.now, x.sent]), [['공구 셋', '공구 넷']])
+  // (the company's tables put back as they were before the step came: it is sent once more, and looked at the same way)
+  const DB = await import('../lib/sor/db.js'), conn = await (await import('../lib/sor/provision.js')).ensureHome(me)
+  await DB.tx(conn, { role: 'own' }, (x) => x.query(`delete from "${DB.sysOf(conn)}".inbox where key like 'step:%' and case_id = $1`, [c.id]))
+  assert.ok((await OB.reopen(conn, [t])) > 0 || (await q(`select 1 from pro_sor_outbox where process_id=$1 and state='wait'`, [p.id])).length); await run(p.id); await run(p.id)
+  assert.deepEqual(await sorted(), kept, '되돌린 뒤 다시 보내도 덮지 않는다')
 })
 test('SF-D-05 짝이 하나가 아닌 칸은 만들지 않고 알린다', async () => {
   const d = await snapshotDef('onto_sfd000000001', '접수'), { p } = await oldLink(d, '두 칸')

@@ -18,6 +18,7 @@ import { quoted, valueOf, same, UUID } from './types.js'
 import { insertRow, updateRow } from './rows.js'
 import { names } from './was.js'
 import { lookAlikes } from './merge.js'
+import { requestText } from '../boards/workRules.js'
 
 export const WHO = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`
 export const BATCH = 200
@@ -50,9 +51,7 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
     const loose = new Map()
     for (const r of rows) {
       const step = now.steps.find((x) => x.id === r.activity_id), { values } = SRC.readOutput(r.output, step?.formId)
-      let links = now.links.filter((l) => l.step === r.activity_id && !l.source.startsWith('$row:'))
-      // (what the case's request put in a column already is not written over by the first step's own text)
-      if (r.began && r.activity_id === now.steps[0]?.id) links = links.filter((l) => !['result', SRC.CASE].includes(l.source))
+      const links = now.links.filter((l) => l.step === r.activity_id && !l.source.startsWith('$row:'))
       if (r.case_name && links.some((l) => l.source === SRC.CASE)) values[SRC.CASE] = r.case_name
       const had = r.had_rev != null, sameOut = had && r.had_fp === r.fp
       let only = null
@@ -66,7 +65,7 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
         if (!only?.length) { await c.query('update pro_sor_outbox set src_at=$4::text::timestamptz, version=$5 where process_id=$1 and todo_id=$2 and rev=$3', [p.id, r.todo_id, r.had_rev, r.src_text, p.binding_version]); continue }
       } else {
         const known = new Set([...links.map((l) => l.source), ...now.ignored.filter((l) => l.step === r.activity_id).map((l) => l.source)]), named = new Set((step?.fields || []).map((f) => f.key))
-        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !(r.began && k === 'result' && r.activity_id === now.steps[0]?.id) && !blank(v) && !(SRC.PLAIN_WORDS.has(k) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !blank(v) && !(SRC.PLAIN_WORDS.has(k) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
       }
       const rev = (r.had_rev || 0) + 1, sent = Object.fromEntries(Object.entries(values).filter(([k]) => links.some((l) => l.source === k)))
       const carries = links.length || now.links.some((l) => l.step === r.activity_id && l.source.startsWith('$row:'))
@@ -123,6 +122,17 @@ async function about(c, cat, t, e, vals) {
 }
 const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 
+// the links a case's 「요청 접수」 was sent by, of these tables, and the text its request filled the first step with (read from what was sent, not kept beside the values: a step sent again after a restore is
+// looked at the same way). A company whose processes were never linked that way has none — one small query
+async function linkedBefore(tenant, caseId, tables) {
+  const old = await q(`select b.process_id, b.version, b.links from pro_sor_bindings b join pro_sor_processes p on p.id = b.process_id where p.tenant_id=$1 and b.links @> '[{"step":"intake"}]'
+    and exists (select 1 from jsonb_array_elements(b.links) l where l->>'step' = 'intake' and l->>'table' = any($2))`, [tenant, tables])
+  if (!old.length) return null
+  const rows = await q(`select o.process_id::text || ' ' || o.version as k, c.request from pro_po_cases c join todolist t on t.proc_inst_id = any(c.instances) and t.activity_id = 'intake'
+    join pro_sor_outbox o on o.process_id = any($3) and o.todo_id = t.id where c.tenant_id=$1 and c.id=$2::uuid`, [tenant, caseId, old.map((b) => b.process_id)]), sent = new Set(rows.map((r) => r.k))
+  const links = old.filter((b) => sent.has(`${b.process_id} ${b.version}`)).flatMap((b) => b.links)
+  return links.length ? { links, text: requestText(rows[0].request) } : null
+}
 export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null } = {}) {
   const binding = await bindingOf(p, item.version), owns = await owners(conn)
   const told = [], parts = split(item, binding), slotOf = (t, x) => (binding.tables?.[t]?.rows === 'step' ? x.todo_id : '')
@@ -132,6 +142,11 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   const early = (await q(`select * from pro_sor_outbox where process_id=$1 and case_id=$2 and state='held' and seq < $3 order by seq`, [p.id, item.case_id, item.seq]))
   // (somebody said it is not to be made of this step: it stays so, also when the step is sent again after a restore)
   const no = new Set((await q(`select table_id from pro_sor_issues where process_id=$1 and kind='need' and state='done' and answer->>'take'='keep' and key like $2`, [p.id, `${item.key}:%`])).map((r) => r.table_id))
+  // a case whose request was sent under an earlier linking (lib/sor/snapshots.js): into a column that request was linked to, a field linked since goes only
+  // while the column is empty. Other words than the ones there: a person chooses, nothing is dropped unsaid
+  // — but the request's own text, handed in as the step was filled with it, says nothing new
+  const was = p.proc_kind === 'map' && UUID.test(item.case_id) ? await linkedBefore(p.tenant_id, item.case_id, [...parts.keys()]) : null
+  const asked = (tid, col, source) => was.links.some((l) => l.table === tid && l.column === col && l.step === 'intake') && !was.links.some((l) => l.table === tid && l.column === col && l.step === item.step_id && l.source === source)
   const sys = quoted(DB.sysOf(conn)), held = [], joined = []
   await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
     const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
@@ -182,6 +197,8 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         for (const [col, v] of [...vals]) {
           const w = by.get(col.id), cur = now[col.name]
           if (same(cur, v) || (v === null && cur !== null)) { vals.delete(col); continue }
+          const from = was && cur !== null ? parts.get(tid).get(col.id)?.source : null
+          if (from && asked(tid, col.id, from)) { if (from !== SRC.CASE && String(v).trim() !== was.text) say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           // what a person wrote after this step began is not written over: both values are shown and somebody chooses
           if (w && HAND.has(w.via) && cur !== null && new Date(w.at) > new Date(item.started_at || item.ended_at)) { say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           if (w && w.via === 'step' && item.ended_at && new Date(w.at) > new Date(item.ended_at)) vals.delete(col) // a step that finished earlier came later

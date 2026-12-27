@@ -46,7 +46,7 @@ const readonlyValues = computed(() => handed.value || data.value?.uiValues || nu
 // doneCheck)은 처음부터 체크, 못 채운 것(unmet)은 위에 알린다. 제출 values 에 checkpointsChecked
 const items = computed(() => data.value?.step?.checkpoints || [])
 const check = computed(() => checkResultOf(data.value?.values))
-const hic = useHandInCheck(items, async (body) => (await call(`/todos/${props.todoId}/check`, { method: 'POST', body })).check)
+const hic = useHandInCheck(items, async (body) => (await call(`/todos/${props.todoId}/check`, { method: 'POST', body })).check, () => data.value?.values)
 const { checked, verdict, checking, blocked } = hic
 const scr = ref(null)
 let last = null // what was pressed, to hand in as it is
@@ -62,8 +62,8 @@ async function load() {
   // (the agent's judgement may arrive after the card was opened — while its draft was being made: what it met is ticked then, what the
   // person ticked meanwhile stays)
   const judged = (x) => { const r = checkResultOf(x?.values); return !!(r && (r.met?.length || r.unmet?.length)) }
-  if (!was) checked.value = checkInitial(d.step?.checkpoints || [], checkResultOf(d.values))
-  else if (!judged(was) && judged(d)) checked.value = [...new Set([...(checked.value || []), ...checkInitial(d.step?.checkpoints || [], checkResultOf(d.values))])]
+  if (!was) hic.reset(checkInitial(d.step?.checkpoints || [], checkResultOf(d.values)))
+  else if (!judged(was) && judged(d)) hic.add(checkInitial(d.step?.checkpoints || [], checkResultOf(d.values)))
   if (['DONE', 'SUBMITTED'].includes(d.todo.status)) sent.value = true
   // the screen is being made: look again shortly; past its wait, the form
   clearTimeout(timer)
@@ -81,7 +81,7 @@ function decided() { sent.value = true; emit('submitted') }
 async function submit(values, a2ui = null, reason = '', way = null, asIs = false) {
   if (busy.value) return
   const typed = JSON.stringify(scr.value?.typed?.() || {})
-  if (asIs && last?.typed !== typed) { err.value = '내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.'; hic.reset(checked.value); return }
+  if (asIs && last?.typed !== typed) { err.value = '내용이 바뀌었어요 — 결정 단추를 다시 누르면 새 내용으로 확인해요.'; hic.stale(); return }
   busy.value = true
   err.value = ''
   last = { values, a2ui, reason, way, typed }
@@ -90,7 +90,7 @@ async function submit(values, a2ui = null, reason = '', way = null, asIs = false
     if (kept && !kept.ok) { err.value = kept.why; return }
     // (완료 기준은 앞으로 보낼 때만 — 거부 · 되돌리기는 모자라서 하는 결정이다)
     const look = items.value.length && !['reject', 'back'].includes(way?.kind)
-    const ok = look ? await hic.pass({ values, a2ui }, { asIs }) : { check: null }
+    const ok = look ? await hic.pass({ values, a2ui }, { asIs, file: docEl.value?.file(), touched: !!scr.value?.touched?.() }) : { check: null }
     if (!ok) { nextTick(() => listEl.value?.$el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })); return }
     await call(`/todos/${props.todoId}/submit`, { method: 'POST', body: { values: withChecked(values, items.value, checked.value), messageId: props.msgId, ...(ok.check ? { check: ok.check } : {}), ...(a2ui ? { a2ui } : {}), ...(reason ? { decision: { reason } } : {}) } })
     if (a2ui && a2ui.action.surfaceId === data.value.ui?.createSurface?.surfaceId) handed.value = values

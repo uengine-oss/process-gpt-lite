@@ -53,11 +53,14 @@ export async function toProcess(p) {
   const [d] = await q('select definition from proc_def where tenant_id=$1 and id=$2', [T(), p.proc_key])
   const to = moved(b?.links, now.steps, (d?.definition?.sequences || []).find((s) => s.source === 'intake')?.target)
   const { snapshot, changeOf } = await import('./bind.js'), steps = snapshot(now.steps)
-  // the rows it already made belong to the same cases, which the process knows by another id
+  // the rows it already made belong to the same cases, which the process knows by another id (a case taken back to its first step ran twice and may
+  // have made two: the newest goes on as the case's, the other stays in the table as it is)
   const same = await q(`select distinct o.case_id as was, c.id::text as id from pro_sor_outbox o join pro_po_cases c on c.tenant_id=o.tenant_id and o.case_id = any(c.instances) where o.process_id=$1`, [p.id])
   const conn = same.length ? await DB.home(p.tenant_id) : null
-  if (conn) await DB.tx(conn, { role: 'own' }, (c) => c.query(`update ${quoted(DB.sysOf(conn))}.cases k set case_id = m.id from unnest($1::text[], $2::text[]) m(was, id)
-    where k.case_id = m.was and not exists (select 1 from ${quoted(DB.sysOf(conn))}.cases x where x.case_id = m.id and x.table_id = k.table_id and x.slot = k.slot)`, [same.map((x) => x.was), same.map((x) => x.id)]))
+  if (conn) await DB.tx(conn, { role: 'own' }, (c) => c.query(`update ${quoted(DB.sysOf(conn))}.cases k set case_id = m.id from (
+      select distinct on (i.id, c.table_id, c.slot) c.case_id as was, c.table_id, c.slot, i.id from ${quoted(DB.sysOf(conn))}.cases c join unnest($1::text[], $2::text[]) i(was, id) on c.case_id = i.was
+      where not exists (select 1 from ${quoted(DB.sysOf(conn))}.cases x where x.case_id = i.id and x.table_id = c.table_id and x.slot = c.slot) order by i.id, c.table_id, c.slot, c.at desc) m
+    where k.case_id = m.was and k.table_id = m.table_id and k.slot = m.slot`, [same.map((x) => x.was), same.map((x) => x.id)]))
   const c = await pool.connect()
   try {
     await c.query('begin')
@@ -78,7 +81,8 @@ export async function toProcess(p) {
     if (there) {
       const { rows: [had] } = await c.query('select * from pro_sor_bindings where process_id=$1 and version=$2', [there.id, there.binding_version])
       out = await keep(there.id, there.binding_version + 1, had)
-      await c.query(`update pro_sor_processes set next_run_at=now() where id=$1`, [there.id])
+      // (this one was keeping data: it goes on, though the process's own was turned off)
+      await c.query(`update pro_sor_processes set next_run_at=now(), state=case when $2='on' then 'on' else state end where id=$1`, [there.id, mine.state])
       await c.query(`update pro_sor_processes set state='off', binding_version=0 where id=$1`, [p.id])
       out = mine.id === out.id ? out : { ...out, elsewhere: true }
     } else out = await keep(p.id, mine.binding_version + 1)
