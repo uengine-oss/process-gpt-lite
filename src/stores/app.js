@@ -759,9 +759,10 @@ export const useApp = defineStore('app', {
     // (who: null — a new one; body: null — taken out)
     goalStakeholder(threadId, who, body) { return this.goalsChange(threadId, `/stakeholders${who ? `/${encodeURIComponent(who)}` : ''}`, who ? (body ? 'PATCH' : 'DELETE') : 'POST', body || undefined) },
     revertGoals(threadId, body) { return this.goalsChange(threadId, '/revert', 'POST', body) },
-    // (these three change nothing: the questions, a first set to look over, the skills for a wire)
-    goalsInterview(threadId) { return api(`/threads/${threadId}/goals/interview`, { method: 'POST', body: {} }) },
-    goalsDraft(threadId, answers) { return api(`/threads/${threadId}/goals/draft`, { method: 'POST', body: { answers } }) },
+    // (these change nothing: a first set to look over, the skills for a wire)
+    // 「목표 정하기」: the reading goes on behind (server lib/projectGoalJobs.js) — put in (or the one there is), and how it goes → its job or null
+    startGoalsJob(threadId, body = { kind: 'start' }) { return api(`/threads/${threadId}/goals/job`, { method: 'POST', body }).then((r) => r.job) },
+    goalsJob(threadId) { return api(`/threads/${threadId}/goals/job`).then((r) => r.job) },
     goalSkills(threadId, wireId) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/skills`, { method: 'POST', body: {} }) },
     // (kept for the record only: that it could not be kept stops nothing)
     goalPractice(threadId, wireId, body) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/practices`, { method: 'POST', body }).catch(() => null) },

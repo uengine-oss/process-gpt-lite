@@ -33,6 +33,7 @@ const ST = await import('../lib/projectNoteStore.js')
 const PMS = await import('../lib/projectMilestones.js')
 const MS = await import('../lib/projectMilestoneStore.js')
 const PG = await import('../lib/projectGoals.js')
+const J = await import('../lib/projectGoalJobs.js')
 const [there] = await q(`select to_regclass('public.pro_projects') as t`).catch(() => [null])
 const skip = !there ? 'no database' : !there.t && '096_project_goals is not applied here'
 const TENANTS = [TENANT, OTHER, THIRD]
@@ -177,7 +178,7 @@ test('PCT-I-03 이전 스크립트가 앞 · 뒤 · 함께', { skip }, async () 
 test('PCT-I-04 권한이 먼저다', { skip }, async () => {
   const u = await person('윤가람', [TENANT, OTHER]), m = await person('정하윤'), x = await person('모르는 사람', [TENANT, OTHER])
   const tid = await oldProject(u)
-  const tries = (who) => [() => PG.put(who.id, tid, { doc: GOAL }), () => PG.interview(who.id, tid, { call: noModel }), () => PG.practice(who, tid, crypto.randomUUID(), {}), () => N.editNote(who.id, tid, { note: { intent: '가로챔' } }),
+  const tries = (who) => [() => PG.put(who.id, tid, { doc: GOAL }), () => J.enqueue(who.id, tid, { kind: 'start' }), () => PG.practice(who, tid, crypto.randomUUID(), {}), () => N.editNote(who.id, tid, { note: { intent: '가로챔' } }),
     () => N.revertChange(who.id, tid, crypto.randomUUID()), () => PMS.removeItem(who.id, tid, 'a1b2c3d4'), () => PMS.editItem(who.id, tid, 'a1b2c3d4', { title: '가로챔' })]
   for (const tenant of [TENANT, OTHER]) await withTenant(tenant, async () => {
     for (const f of [...tries(x), () => PMS.addItem(x.id, tid, { title: '가로챔', date: D(5) })]) await assert.rejects(f(), (e) => e.status === 404)

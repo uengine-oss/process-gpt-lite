@@ -80,12 +80,17 @@ const QUESTIONS = { questions: [
   { id: 'milestone', text: '시범 운영을 시작하는 날까지 무엇이 되어 있어야 하나요?', hint: '', suggestion: '부품 3종의 견적이 맞게 나와야 해요.', from: null, quote: '' },
   { id: 'way', text: '팀은 어떻게 함께 일할까요?', hint: '역할이나 만나는 주기를 적어 주세요.', suggestion: '', from: null, quote: '' },
 ] }
+// a project with principles is filled in first (project-goals-draft.spec.js tells that story); here only on the way to 「이대로 정하기」
+const FIRST = { purpose: { text: '견적 회신을 하루 안에 끝낸다', from: 'plan', quote: '견적 회신을 하루 안에 끝낸다' },
+  goals: DRAFT.goals.map((g) => ({ title: g.title, from: g.from, quote: g.quote, kpi: g.kpi, success: { text: '', from: null, quote: '', question: '무엇을 보면 알 수 있나요?' } })),
+  asks: QUESTIONS.questions.slice(1).map((q) => ({ id: q.id, answer: '', from: null, quote: '', question: q.text, hint: q.hint })) }
 const NEED = { need: '이득을 보여 줄 숫자와 사내에 설명할 자료가 없어요', query: 'one pager value proposition' }
 const calls = { interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [] }
 const fillFinds = new Set()      // project titles whose material holds goals
 const idOf = (text, words) => text.split('\n').find((l) => l.includes(words))?.split(' · ')[0]
 function goalsAnswer(sys, user) {
   if (sys.includes('프로젝트 주인에게 물을 질문')) { calls.interview += 1; return QUESTIONS }
+  if (sys.includes('한 프로젝트에 쌓인 자료를 읽고')) { calls.interview += 1; return FIRST }
   if (sys.includes('인터뷰에서 한 답을 읽고')) { calls.draft.push(user); return DRAFT }
   if (sys.includes('목표가 자료에 분명히 나와 있는지')) { calls.fill += 1; return [...fillFinds].some((t) => user.includes(t)) ? { found: true, ...DRAFT, targets: [], evidence: [] } : { found: false } }
   if (sys.includes('사람에게 확인을 부탁할 것을')) {
@@ -839,8 +844,9 @@ for (const [name, size, title] of [['pc', DESK, '예전 견적 프로젝트'], [
     expect(await rowsOf(id), '보기만 해서는 아무것도 쓰지 않는다').toEqual([])
     await panel(p, id)
     await g.locator('[data-test="goals-start"]').click()
-    for (let i = 0; i < 3; i++) { await expect(T(p, 'goals-question-text')).toHaveText(QUESTIONS.questions[i].text); await T(p, 'goals-next-q').click() }
-    await T(p, 'goals-skip').click()
+    await expect(T(p, 'first-goal')).toHaveCount(2)
+    await expect(T(p, 'first-purpose-text')).toHaveValue('견적 회신을 하루 안에 끝낸다')
+    await T(p, 'goals-make').click()
     await expect(T(p, 'recap-goal')).toHaveCount(2)
     await T(p, 'goals-keep').click()
     await expect(T(p, 'goals-abacus')).toBeVisible()

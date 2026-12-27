@@ -1,0 +1,250 @@
+// 「목표 정하기」의 첫 화면 — 쌓인 대화 · 파일을 읽어 채운 초안 (change openspec/changes/goals-draft-from-history, 스펙 project-goals; 서버 lib/projectGoalJobs.js ·
+// lib/projectGoalStart.js, 화면 goals/GoalsInterview.vue · SourceLine.vue).
+//   F-PGO-16 모델이 앞단의 한도보다 오래 걸려도: 무엇을 읽는지 보이고 → 근거가 붙은 목적 · 목표 · 성공 기준 → 빈 칸만 물음 → 고쳐서 정리 → 정하기
+//            (고치기 전 코드에서는 「서버가 응답하지 못했어요 (504)」로 실패한다)
+//   F-PGO-17 실패: 까닭을 말하고 「다시 하기」로 이어짐
+//   F-PGO-18 창을 닫고 새로 고쳐도 이어짐: 패널에 「준비하고 있어요」 → 「준비됐어요」 → 그대로 열림, 적던 글도 남음(같은 화면 안에서)
+//   F-PGO-19 휴대폰 390 · 밤 테마 · 영어: 옆으로 넘치지 않음 · 한국어 화면 글자가 남지 않음
+// 자기 스택(lib/localStack.js)과 그 앞의 대역 앞단: FRONT_MS 안에 답이 시작되지 않으면 504, 서버의 502 는 몸을 제 오류 페이지로 바꾼다(실제 앞단이 하는 일, 시간만 짧게).
+// 대역: 앞단 · 모델 · deepagents. 진짜: BFF · DB · 저장소의 파일 읽기 · Vite · 화면. 자료는 server/eval/goalsStart/room.mjs 의 지어낸 프로젝트.
+//   cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js
+import { test, expect as expectAt } from '@playwright/test'
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { startStack, REPO, SERVER, freePort } from '../../lib/localStack.js'
+
+test.describe.configure({ mode: 'serial' })
+const expect = expectAt.configure({ timeout: 20_000 })
+const SHOTS = process.env.GOALS_SHOTS || path.join(REPO, 'openspec/specs/project-goals/e2e/results')
+const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
+const TENANT = 'project-goals-draft-ui', FRONT_MS = 4000
+const KEYS = ['opportunity', 'stakeholders', 'requirements', 'result', 'work', 'team', 'way']
+
+// ---- the stand-in model: quotes what it was shown, by the number it was shown under ----
+const model = { ms: 0, fail: 0, calls: [] }
+const refOf = (text, words) => { const at = text.indexOf(words); return at < 0 ? null : [...text.slice(0, at).matchAll(/\[(plan|card|mail|[mtf]\d+)\b/g)].at(-1)?.[1] || null }
+const from = (user, quote) => ({ from: refOf(user, quote), quote })
+const first = (u) => ({ purpose: { text: '고객이 견적을 기다리지 않게 한다', ...from(u, '평균 3일이 걸려요') },
+  goals: [{ title: '견적을 하루 안에 회신한다', ...from(u, '시범이 끝나면 하루 안에 나가야 합니다'), kpi: { name: '회신 시간', unit: '일', base: 3, target: 1, now: null }, success: { text: '접수한 다음 날까지 견적이 나간다', ...from(u, '하루 안에 나가야 합니다') } },
+    { title: '단가 오류를 줄인다', ...from(u, '단가 오류를 월 12건에서 3건 이하로 줄인다'), success: { text: '단가 오류가 한 달에 3건 이하다', ...from(u, '월 12건에서 3건 이하로') } },
+    { title: '영업팀이 초안을 직접 고쳐 내보낸다', ...from(u, '견적 초안을 직접 고쳐서 내보낼 수 있어야 한다'), success: { text: '자료에 없는 기준', from: 'm1', quote: '이런 말은 없어요', question: '영업팀이 무엇을 하면 이루어졌다고 볼까요?' } }],
+  asks: [{ id: 'decider', answer: '구매팀장이 정해요. 단가 오류가 줄어야 넓혀요.', ...from(u, '최종 결정은 구매팀장이 해요') }, { id: 'milestone', answer: '', question: '시범을 시작하는 날까지 무엇이 되어 있어야 하나요?', hint: '' }, { id: 'way', answer: '', question: '얼마나 자주 함께 살펴볼까요?', hint: '예: 매주 월요일' }] })
+const draft = () => ({ goals: ['g1', 'g2', 'g3'].map((id) => ({ id, title: 'x', wire: 'result', milestone: null, kpi: null })), custom: null, targets: [], evidence: [],
+  wires: Object.fromEntries(KEYS.map((k) => [k, { about: '', levels: Array.from({ length: 6 }, (_, i) => [`할 일을 적었어요 ${i + 1}`, `함께 확인했어요 ${i + 1}`]) }])) })
+const ask4 = () => ({ questions: ['goal', 'decider', 'milestone', 'way'].map((id) => ({ id, text: `${id}?` })) })
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
+async function answer(b) {
+  const [sys = '', user = ''] = (b.messages || []).map((m) => (typeof m.content === 'string' ? m.content : ''))
+  const kind = [['start', '한 프로젝트에 쌓인 자료를 읽고', first], ['start', 'Read the material gathered in one project', first], ['draft', '인터뷰에서 한 답을 읽고', draft], ['interview', '프로젝트 주인에게 물을 질문', ask4]].find(([, w]) => sys.includes(w))
+  if (!kind) return b.response_format ? '{"found": false}' : 'OK'
+  model.calls.push(kind[0])
+  await sleep(model.ms)
+  if (model.fail > 0) { model.fail -= 1; return null }
+  return JSON.stringify(kind[2](user))
+}
+
+const servers = []
+const listen = (srv, port = 0) => new Promise((ok, no) => srv.once('error', no).listen(port, '127.0.0.1', () => { servers.push(srv); ok(srv.address().port) }))
+let S, OWNER, admin, keys = [], apiPort = 0
+const page = (res, code) => { res.writeHead(code, { 'content-type': 'text/html' }); res.end(`<html><body><h1>${code}</h1></body></html>`) }
+const front = http.createServer((req, res) => {
+  const up = http.request({ host: '127.0.0.1', port: apiPort, path: req.url, method: req.method, headers: req.headers }, (r) => {
+    clearTimeout(late)
+    if (res.headersSent) return r.resume()
+    if (r.statusCode === 502) { r.resume(); return page(res, 502) }
+    res.writeHead(r.statusCode, r.headers); r.pipe(res)
+  })
+  const late = setTimeout(() => { if (!res.headersSent) page(res, 504); up.destroy() }, FRONT_MS)
+  up.on('error', () => { clearTimeout(late); if (!res.headersSent) page(res, 502) })
+  res.on('close', () => { clearTimeout(late); up.destroy() })
+  req.pipe(up)
+})
+const { seed } = await import(path.join(REPO, 'server/eval/goalsStart/room.mjs')).catch(() => ({}))
+const room = async (title) => { const r = await seed({ q: S.q, admin, userId: OWNER.id, n: 60, title }); keys.push(...r.keys); return r.threadId }
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(420_000)
+  fs.mkdirSync(SHOTS, { recursive: true })
+  const llm = await listen(http.createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => { raw += c }).on('end', async () => {
+      const content = await answer(JSON.parse(raw || '{}'))
+      res.writeHead(content === null ? 500 : 200, { 'content-type': 'application/json' })
+      res.end(content === null ? '{"error":"busy"}' : JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }))
+    })
+  }))
+  const agent = await listen(http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('[]') }))
+  const frontPort = await listen(front, freePort(8860, 10))
+  const NO = 'http://127.0.0.1:9'
+  S = await startStack({ tenant: TENANT, apiFrom: Number(process.env.RT_API_FROM) || 8790, webFrom: Number(process.env.RT_WEB_FROM) || 5190, apiTarget: `http://127.0.0.1:${frontPort}`, env: {
+    PRO_LLM_BASE_URL: `http://127.0.0.1:${llm}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_LLM_MODEL: 'fake', PRO_LLM_FAST_MODEL: 'fake', PRO_LLM_FRONT_MODEL: 'fake', PRO_LLM_ODDS_MODEL: 'fake',
+    PRO_DEEPAGENTS_URL: `http://127.0.0.1:${agent}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NO, PRO_MCP_HUB_URL: NO, PRO_JUDGE_URL: `${NO}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_TZ: 'Asia/Seoul' } })
+  apiPort = S.apiPort
+  admin = (await import(path.join(SERVER, 'lib/supa.js'))).admin
+  OWNER = await S.person(`pro-rt-pgo-${TENANT}@uengine.org`, '정하윤')
+  await S.join(OWNER)
+  await S.api(OWNER.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
+  const w = await open(browser, DESK)
+  await w.goto('/chat', { timeout: 300_000 })
+  await w.locator('[data-test="chat-composer"]').first().waitFor({ timeout: 300_000 }).catch(() => {})
+  await w.context().close()
+})
+test.beforeEach(() => { Object.assign(model, { ms: 0, fail: 0 }) })
+test.afterAll(async () => {
+  for (const s of servers) { s.closeAllConnections?.(); await new Promise((ok) => s.close(ok)) }
+  if (!S) return
+  fs.mkdirSync(path.join(REPO, 'e2e/reports'), { recursive: true })
+  fs.writeFileSync(path.join(REPO, 'e2e/reports', `bff-${TENANT}.log`), S.logs.join(''))
+  if (keys.length) await admin.storage.from('files').remove(keys).catch(() => {})
+  await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT]).catch(() => {})
+  if (OWNER) {
+    await S.q('delete from pro_messages where thread_id in (select id from pro_threads where user_id=$1)', [OWNER.id]).catch(() => {})
+    for (const t of ['pro_threads', 'pro_actions', 'pro_profile']) await S.q(`delete from ${t} where user_id=$1`, [OWNER.id]).catch(() => {})
+  }
+  for (const t of ['notifications', 'pro_team_members', 'users']) await S.q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+  await S.stop()
+})
+
+async function open(browser, opts, { theme = 'light', lang = 'ko' } = {}) {
+  const ctx = await browser.newContext({ ...opts, baseURL: S.web })
+  await ctx.addInitScript(([s, th, l]) => {
+    if (window.top !== window) return
+    for (const [k, v] of [['pgpt-pro-session', s], ['pgpt-pro-theme', th], ['pgl-lang', l], ['pgl-install', '{"never":true}']]) localStorage.setItem(k, v)
+  }, [JSON.stringify(OWNER.session), theme, lang])
+  const p = await ctx.newPage()
+  p.errors = []
+  p.on('pageerror', (e) => p.errors.push(String(e?.message || e)))
+  return p
+}
+const T = (p, name) => p.locator(`[data-test="${name}"]`)
+const shot = async (p, name) => { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, `${name}.png`), timeout: 60_000 }) }
+const noSideScroll = async (p) => expect(await p.evaluate(() => [...document.querySelectorAll('[role="dialog"], [role="dialog"] *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 1).length + (document.scrollingElement.scrollWidth > window.innerWidth + 1 ? 1 : 0))).toBe(0)
+async function panel(p, id) {
+  await p.goto(`/projects/${id}`)
+  await p.locator('[data-test="pile"], [data-testid="artifact-list"]').first().waitFor({ timeout: 90_000 })
+  const list = p.locator('[data-testid="artifact-list"]')
+  if (!(await list.count()) && (await T(p, 'pile').getAttribute('aria-expanded')) !== 'true') await T(p, 'pile').click({ force: true })
+  const g = p.locator('[data-test="project-goals"]:visible').first()
+  await g.waitFor({ timeout: 20_000 })
+  return g
+}
+// the group again, in the same page (the pile's box puts itself away when the sheet opens)
+const group = async (p) => { await p.waitForTimeout(700); const g = p.locator('[data-test="project-goals"]:visible').first(); if (!(await g.count())) await T(p, 'pile').click({ force: true }); await g.waitFor(); return g }
+const begin = async (g) => g.locator('[data-test="goals-start"]').click()
+const goals = async (id) => S.api(OWNER.token, `/threads/${id}/goals`)
+
+test('F-PGO-16 모델이 오래 걸려도 근거가 붙은 첫 초안이 온다 → 빈 칸만 묻고 → 정한다', async ({ browser }) => {
+  const id = await room('견적 회신 자동화 시범'), p = await open(browser, DESK)
+  model.ms = 7000
+  await begin(await panel(p, id))
+  await expect(T(p, 'goals-wait')).toBeVisible()
+  await expect(p.locator('[data-test="goals-step"][data-state="now"]')).toContainText('근거를 붙여 초안 쓰기')
+  await expect(T(p, 'goals-step').nth(1)).toContainText('산출물 9개를 읽었어요')
+  await shot(p, 'f-pgo-16-reading')
+  await expect(T(p, 'goals-first')).toBeVisible({ timeout: 30_000 })
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  await expect(T(p, 'first-purpose-text')).toHaveValue('고객이 견적을 기다리지 않게 한다')
+  await expect(T(p, 'first-purpose').locator('[data-test="goals-source"]')).toContainText('대화에서“평균 3일이 걸려요”')
+  await expect(T(p, 'first-goal').nth(1).locator('[data-test="goals-source"]').first()).toContainText('파일에서 · 시범_추진계획.docx')
+  // what is not in the material is not made up: empty, and only that is asked
+  const blank = T(p, 'first-goal').nth(2)
+  await expect(blank.locator('[data-test="first-success"]')).toHaveValue('')
+  await expect(blank.locator('[data-test="first-blank"]')).toHaveText('영업팀이 무엇을 하면 이루어졌다고 볼까요?')
+  await expect(T(p, 'first-blanks')).toHaveText('자료에서 찾지 못한 것 3개')
+  await expect(T(p, 'first-blank')).toHaveCount(3)
+  await shot(p, 'f-pgo-16-first')
+  expect((await goals(id)).goals || []).toEqual([])
+  // changed words no longer carry the source they were read from
+  await T(p, 'first-purpose-text').fill('고객이 하루 안에 견적을 받게 한다')
+  await expect(T(p, 'first-purpose').locator('[data-test="goals-source"]')).toHaveCount(0)
+  await blank.locator('[data-test="first-success"]').fill('영업팀이 열 건 가운데 여덟 건을 스스로 내보낸다')
+  await T(p, 'goals-make').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
+  await expect(T(p, 'recap-goal').first()).toContainText('견적을 하루 안에 회신한다')
+  await shot(p, 'f-pgo-16-recap')
+  await T(p, 'goals-prev').click()
+  await expect(T(p, 'first-purpose-text')).toHaveValue('고객이 하루 안에 견적을 받게 한다')
+  await T(p, 'goals-make').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
+  await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  expect((await goals(id)).goals.map((g) => g.title)).toEqual(['견적을 하루 안에 회신한다', '단가 오류를 줄인다', '영업팀이 초안을 직접 고쳐 내보낸다'])
+  expect((await S.api(OWNER.token, `/threads/${id}/goals/job`)).job).toBe(null)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-17 실패하면 까닭을 말하고 다시 할 수 있다', async ({ browser }) => {
+  const id = await room('까닭을 말하는 프로젝트'), p = await open(browser, DESK)
+  model.fail = 9
+  await begin(await panel(p, id))
+  await expect(T(p, 'goals-fail')).toHaveText('AI가 지금 답하지 못했어요.')
+  await shot(p, 'f-pgo-17-fail')
+  model.fail = 0
+  await T(p, 'goals-again').click()
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  // the putting in order fails too: what was written stays
+  await T(p, 'first-ask-text').last().fill('매주 월요일에 봐요')
+  model.fail = 9
+  await T(p, 'goals-make').click()
+  await expect(T(p, 'goals-fail')).toBeVisible()
+  await T(p, 'goals-back').click()
+  await expect(T(p, 'first-ask-text').last()).toHaveValue('매주 월요일에 봐요')
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-18 창을 닫고 새로 고쳐도 이어진다', async ({ browser }) => {
+  const id = await room('이어지는 프로젝트'), p = await open(browser, DESK)
+  model.ms = 9000
+  const n = model.calls.length
+  await begin(await panel(p, id))
+  await expect(T(p, 'goals-wait')).toBeVisible()
+  await T(p, 'goals-stop').click()
+  await expect((await group(p)).locator('[data-test="goals-job"]')).toContainText('목표 초안을 준비하고 있어요')
+  await shot(p, 'f-pgo-18-going')
+  const g = await panel(p, id)
+  await expect(g.locator('[data-test="goals-job"]')).toHaveAttribute('data-status', 'done', { timeout: 30_000 })
+  await expect(g.locator('[data-test="goals-job"]')).toContainText('목표 초안이 준비됐어요')
+  await shot(p, 'f-pgo-18-ready')
+  await g.locator('[data-test="goals-job"]').click()
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  expect(model.calls.length - n).toBe(1)
+  await T(p, 'first-ask-text').last().fill('매주 봐요')
+  await p.keyboard.press('Escape')
+  await expect(T(p, 'goals-first')).toHaveCount(0)
+  await (await group(p)).locator('[data-test="goals-job"]').click()
+  await expect(T(p, 'first-ask-text').last()).toHaveValue('매주 봐요')
+  // read again: asked anew
+  await T(p, 'goals-reread').click()
+  await expect(T(p, 'goals-wait')).toBeVisible()
+  await expect(T(p, 'goals-first')).toBeVisible({ timeout: 30_000 })
+  await expect(T(p, 'first-ask-text').last()).toHaveValue('')
+  expect(model.calls.length - n).toBe(2)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-19 휴대폰 · 밤 테마 · 영어', async ({ browser }) => {
+  const id = await room('휴대폰 프로젝트')
+  const p = await open(browser, PHONE)
+  await begin(await panel(p, id))
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  await noSideScroll(p)
+  await shot(p, 'f-pgo-19-phone')
+  await T(p, 'first-goal').last().scrollIntoViewIfNeeded()
+  await shot(p, 'f-pgo-19-phone-blank')
+  const d = await open(browser, DESK, { theme: 'dark' })
+  await (await panel(d, id)).locator('[data-test="goals-job"]').click()
+  await expect(T(d, 'first-goal')).toHaveCount(3)
+  await shot(d, 'f-pgo-19-night')
+  const en = await open(browser, DESK, { lang: 'en' })
+  await (await panel(en, id)).locator('[data-test="goals-job"]').click()
+  await expect(T(en, 'first-goal')).toHaveCount(3)
+  await en.waitForTimeout(800)
+  // the screen's own words (what people and files said stays as it was said)
+  const left = await T(en, 'goals-interview').evaluate((root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const out = []; while (w.nextNode()) if (/[가-힣]/.test(w.currentNode.data) && !w.currentNode.parentElement.closest('[data-no-i18n]')) out.push(w.currentNode.data); return out })
+  expect(left).toEqual([])
+  await expect(T(en, 'goals-source').first()).toContainText('From the chat')
+  await shot(en, 'f-pgo-19-english')
+  expect([...p.errors, ...d.errors, ...en.errors]).toEqual([])
+})

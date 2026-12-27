@@ -1,19 +1,28 @@
+<script>
+// what the person had written when they closed the window, kept while the page is open: thread id → {job, form, answers, i}
+const kept = new Map()
+</script>
 <script setup>
-// The questions that set a project's goals (its owner's): three or four, one at a time, each answered already as far as the conversation, the
-// mail and the recordings say (the words it was read from under it), then what the AI made of the answers to look over and change — nothing is
-// kept before 「이대로 정하기」. A first set the AI found by itself (draft) opens at the looking over.
-import { computed, nextTick, ref } from 'vue'
+// 「목표 정하기」 (its owner's): what was read from the project — the talk, the files, the principles, the milestones — filled in first: the purpose, the
+// goals and how each will be known to be reached, every part with the words it was read from. What was not found is left empty and only that is
+// asked. A project with next to nothing in it starts with the questions, one at a time. Then what the AI made of it to look over and change — nothing
+// is kept before 「이대로 정하기」. A first set the AI found by itself (draft) opens at the looking over.
+// The reading and the writing go on at the server (server/lib/projectGoalJobs.js): this asks how it goes, and closing it stops nothing.
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import Icon from '../Icon.vue'
 import SheetShell from './SheetShell.vue'
 import GoalForm from './GoalForm.vue'
 import GoalLine from './GoalLine.vue'
+import SourceLine from './SourceLine.vue'
 import { useGoals } from './ctx.js'
-import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf } from '../../goals.js'
+import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, readingSteps } from '../../goals.js'
 
 const props = defineProps({ draft: { type: Object, default: null } })
 const emit = defineEmits(['done', 'close'])
 const { app, id, en, s, canGo } = useGoals()
-const at = ref(props.draft ? 'recap' : 'load')   // load → q → make → recap (fail: the questions or the draft did not come)
+const at = ref(props.draft ? 'recap' : 'load')   // load → first | q → make → recap (fail: the reading or the writing did not come)
+const job = ref(null)
+const form = ref(null)           // the first screen (firstForm), when the project had something to read
 const qs = ref([])
 const i = ref(0)
 const answers = ref({})          // question id → {text, skipped}
@@ -28,34 +37,77 @@ const wires = computed(() => [...(draft.value?.wires || [])].sort((a, b) => VIEW
 const found = computed(() => wires.value.reduce((n, w) => n + asksOf(w), 0))
 const focusText = () => nextTick(() => body.value?.querySelector('textarea')?.focus())
 
-async function ask() {
-  at.value = 'load'; err.value = ''
-  try {
-    const r = await app.goalsInterview(id)
-    qs.value = r.questions || []
-    if (!qs.value.length) throw new Error('물어볼 것을 만들지 못했어요. 다시 해 주세요.')
-    answers.value = Object.fromEntries(qs.value.map((x) => [x.id, { text: x.suggestion || '', skipped: false }]))
+// ---- the work at the server ----
+const steps = computed(() => readingSteps(job.value, en))
+const POLL = 1500
+let timer = null, gone = false, misses = 0
+const fail = (kind, words) => { failed.value = kind; err.value = words; at.value = 'fail' }
+function fill(first, input = null) {
+  if (first?.mode === 'ask') {
+    qs.value = first.questions || []; form.value = null
+    answers.value = Object.fromEntries(qs.value.map((x) => { const a = input?.answers?.find((y) => y.id === x.id); return [x.id, { text: input ? a?.a || '' : x.suggestion || '', skipped: !!input && !a?.a }] }))
     i.value = 0
-    at.value = 'q'
-    focusText()
-  } catch (e) { err.value = e.message || '질문을 만들지 못했어요. 잠시 뒤 다시 해 주세요.'; failed.value = 'ask'; at.value = 'fail' }
+  } else if (first) { form.value = input ? backToForm(first, input) : firstForm(first); qs.value = [] }
 }
-if (!props.draft) ask()
+function show(j) {
+  if (gone) { if (j) app.loadGoals(id); return }   // (closed before the answer came: the panel says how it goes)
+  job.value = j
+  if (!j) return fail('start', '초안을 만들지 못했어요. 다시 해 주세요.')
+  if (['queued', 'running'].includes(j.status)) { at.value = j.kind === 'draft' ? 'make' : 'load'; clearTimeout(timer); timer = setTimeout(look, POLL); return }
+  if (j.status === 'failed') return fail(j.kind === 'draft' ? 'make' : 'start', j.error?.text || '초안을 만들지 못했어요. 다시 해 주세요.')
+  if (j.kind === 'draft') { draft.value = j.result.draft; at.value = 'recap'; return }
+  fill(j.result)
+  const mine = kept.get(id)
+  if (mine?.job === j.id) { form.value = mine.form; answers.value = mine.answers; i.value = mine.i }
+  at.value = form.value ? 'first' : 'q'
+  if (at.value === 'q') focusText()
+}
+// (the line drops for a moment — a train, a server coming back: it is asked again, the work does not depend on it)
+async function look() {
+  try { const j = await app.goalsJob(id); misses = 0; show(j) } catch (e) { if (gone) return; if (++misses > 8) fail('look', e.message); else timer = setTimeout(look, POLL * 2) }
+}
+async function begin(fresh = false) {
+  at.value = 'load'; err.value = ''; job.value = null
+  if (fresh) kept.delete(id)
+  try {
+    const now = fresh ? null : await app.goalsJob(id)
+    if (now?.kind === 'draft') fill(now.input?.first, now.input)
+    show(now && !(now.kind === 'start' && now.status === 'failed') ? now : await app.startGoalsJob(id, { kind: 'start', ...(fresh ? { fresh: true } : {}) }))
+  } catch (e) { fail('start', e.message || '초안을 만들지 못했어요. 다시 해 주세요.') }
+}
+if (!props.draft) begin()
+onBeforeUnmount(() => {
+  gone = true; clearTimeout(timer)
+  if (['first', 'q'].includes(at.value) && job.value?.kind === 'start') kept.set(id, { job: job.value.id, form: form.value, answers: answers.value, i: i.value })
+  // (the panel says how it goes from here)
+  if (job.value) app.loadGoals(id)
+})
+
+// ---- the questions (a project with next to nothing in it) ----
 function step(skip) {
   answers.value[q.value.id].skipped = skip || !answers.value[q.value.id].text.trim()
   if (i.value < qs.value.length - 1) { i.value += 1; focusText() } else make()
 }
 function back() {
   err.value = ''
-  if (at.value === 'recap') { at.value = 'q'; i.value = qs.value.length - 1 } else i.value -= 1
+  if (at.value !== 'recap') i.value -= 1
+  else if (form.value) { at.value = 'first'; return }
+  else { at.value = 'q'; i.value = qs.value.length - 1 }
   focusText()
 }
-const said = () => qs.value.map((x) => { const a = answers.value[x.id]; return a.skipped ? { id: x.id, skipped: true } : { id: x.id, text: a.text.trim() } })
+const said = () => qs.value.map((x) => { const a = answers.value[x.id]; return a.skipped ? { id: x.id, q: x.text, skipped: true } : { id: x.id, q: x.text, text: a.text.trim() } })
+
+// ---- the first screen ----
+const editGoal = ref(null)       // a goal's id, 'new', or null
+const putGoal = (row, g) => { if (row) row.goal = { ...g, id: row.goal.id }; else form.value.goals.push({ goal: g, was: '', evidence: null, success: field() }); editGoal.value = null }
+const dropGoal = (row) => { form.value.goals = form.value.goals.filter((x) => x !== row); editGoal.value = null }
+const enough = computed(() => !!form.value && (form.value.goals.length > 0 || form.value.asks.some((a) => a.id === 'goal' && a.text.trim())))
+const blanks = computed(() => (form.value ? [form.value.purpose, ...form.value.goals.map((g) => g.success), ...form.value.asks].filter((f) => !f.was).length : 0))
 async function make() {
-  at.value = 'make'; err.value = ''
-  try { const r = await app.goalsDraft(id, said()); draft.value = r.draft; at.value = 'recap' } catch (e) { err.value = e.message || '목표를 정리하지 못했어요. 답은 그대로 있어요.'; failed.value = 'make'; at.value = 'fail' }
+  at.value = 'make'; err.value = ''; job.value = { kind: 'draft', progress: {} }
+  try { show(await app.startGoalsJob(id, { kind: 'draft', ...(form.value ? confirmedForm(form.value) : { answers: said() }) })) } catch (e) { fail('make', e.message || '목표를 정리하지 못했어요. 답은 그대로 있어요.') }
 }
-const again = () => (failed.value === 'make' ? make() : ask())
+const again = () => (failed.value === 'make' ? make() : begin())
 
 // ---- the looking over ----
 const editing = ref(null)        // a goal's id, 'new', or null
@@ -66,22 +118,28 @@ async function keep() {
   if (saving.value) return
   saving.value = true; err.value = ''
   try {
-    const interview = qs.value.length ? { interview: { answers: said().filter((a) => a.text).map((a) => ({ id: a.id, q: qs.value.find((x) => x.id === a.id).text, a: a.text })) } } : {}
-    await app.saveGoals(id, { doc: docOf(draft.value), baseId: s.value?.id || null, ...interview })
+    const f = form.value && confirmedForm(form.value)
+    const said1 = f ? [...f.goals.filter((g) => g.success).map((g, n) => ({ id: `success${n + 1}`, q: g.title, text: g.success })), ...f.answers] : said()
+    const interview = said1.length ? { interview: { answers: said1.filter((a) => a.text).slice(0, 8).map((a) => ({ id: a.id, q: a.q, a: a.text })) } } : {}
+    await app.saveGoals(id, { doc: docOf(draft.value), baseId: s.value?.id || null, ...interview, ...(f?.purpose ? { purpose: f.purpose } : {}) })
+    kept.delete(id); job.value = null
     emit('done')
   } catch (e) {
     if (e.status === 409) { await app.loadGoals(id); err.value = '그사이 목표가 바뀌었어요. 확인하고 다시 눌러 주세요.' } else err.value = e.message || '저장하지 못했어요. 다시 눌러 주세요.'
   } finally { saving.value = false }
 }
 const from = (ev) => (ev?.mail ? '받은 메일에서' : canGo(ev) ? '대화에서' : '')
-const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요' : '목표를 같이 정해요'))
+const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요' : at.value === 'first' ? '읽은 내용으로 먼저 채웠어요' : '목표를 같이 정해요'))
 </script>
 
 <template>
-  <SheetShell :title="title" :w="at === 'recap' ? 640 : 560" test="goals-interview" :locked="saving" @close="emit('close')">
-    <template #lead><span v-if="at === 'q'" data-no-i18n data-test="goals-q-n">{{ en ? `Question ${i + 1} of ${qs.length}` : `질문 ${i + 1} / ${qs.length}` }}</span><span v-else-if="at === 'recap'">고칠 것이 있으면 고친 뒤 정해 주세요. 나중에도 바꿀 수 있어요.</span><span v-else>아직 아무것도 저장하지 않았어요</span></template>
+  <SheetShell :title="title" :w="['recap', 'first'].includes(at) ? 640 : 560" test="goals-interview" :locked="saving" @close="emit('close')">
+    <template #lead><span v-if="at === 'q'" data-no-i18n data-test="goals-q-n">{{ en ? `Question ${i + 1} of ${qs.length}` : `질문 ${i + 1} / ${qs.length}` }}</span><span v-else-if="at === 'recap'">고칠 것이 있으면 고친 뒤 정해 주세요. 나중에도 바꿀 수 있어요.</span><span v-else-if="at === 'first'">맞는지 보고 고쳐 주세요. 확인하기 전에는 아무것도 저장하지 않아요.</span><span v-else>아직 아무것도 저장하지 않았어요</span></template>
     <div ref="body" :data-at="at" data-test="goals-interview-body">
-      <p v-if="at === 'load' || at === 'make'" class="wait" role="status" data-test="goals-wait"><span class="spin" /><span>{{ at === 'load' ? '대화와 메일을 읽고 질문을 준비하고 있어요…' : '답을 목표와 단계로 정리하고 있어요…' }}</span></p>
+      <div v-if="at === 'load' || at === 'make'" class="wait" data-test="goals-wait">
+        <ol role="status"><li v-for="(x, n) in steps" :key="n" :class="x.state" data-test="goals-step" :data-state="x.state"><span v-if="x.state === 'now'" class="spin" aria-hidden="true" /><Icon v-else-if="x.state === 'done'" name="check" :size="14" /><i v-else aria-hidden="true" /><span data-no-i18n>{{ x.text }}</span></li></ol>
+        <p class="note">창을 닫아도 계속 준비해요. 다시 열면 이어서 볼 수 있어요.</p>
+      </div>
       <p v-else-if="at === 'fail'" class="bad" role="alert" data-test="goals-fail">{{ err }}</p>
       <div v-else-if="at === 'q'" :key="q.id" class="qa" data-test="goals-question">
         <span class="dots" aria-hidden="true"><i v-for="(x, n) in qs" :key="x.id" :class="{ on: n <= i }" /></span>
@@ -90,6 +148,27 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
         <textarea :id="`gq-${q.id}`" v-model="answers[q.id].text" rows="3" maxlength="600" placeholder="생각나는 대로 적어 주세요" data-test="goals-answer" />
         <p v-if="q.suggestion && q.evidence?.text" class="quote" data-test="goals-evidence"><span class="ev"><span aria-hidden="true">✦</span> <span>{{ from(q.evidence) || '프로젝트 자료에서' }}</span></span><span data-no-i18n>“{{ q.evidence.text }}”</span></p>
         <p v-else-if="q.suggestion" class="note"><span aria-hidden="true">✦</span>AI가 미리 적은 답이에요. 맞게 고쳐 주세요.</p>
+      </div>
+      <div v-else-if="at === 'first' && form" class="first" data-test="goals-first">
+        <section data-test="first-purpose"><h4><label for="gf-purpose">목적</label></h4>
+          <p v-if="!form.purpose.was" class="none" data-test="first-blank"><span data-no-i18n>{{ form.purpose.question || (en ? 'Why is this project being done?' : '이 프로젝트를 왜 하나요?') }}</span></p>
+          <textarea id="gf-purpose" v-model="form.purpose.text" rows="2" maxlength="200" data-test="first-purpose-text" /><SourceLine :ev="sourceNow(form.purpose)" /></section>
+        <section><h4><span>이루려는 것</span> <small>{{ form.goals.length }}</small></h4>
+          <template v-for="(g, n) in form.goals" :key="g.goal.id">
+            <GoalForm v-if="editGoal === g.goal.id" :goal="g.goal" :milestones="milestones" ok="고치기" @save="(x) => putGoal(g, x)" @cancel="editGoal = null" @remove="dropGoal(g)" />
+            <div v-else class="fg" data-test="first-goal">
+              <div class="gr"><GoalLine :goal="g.goal" :milestones="milestones" /><span class="ga"><button class="ln" data-test="first-goal-edit" @click="editGoal = g.goal.id"><span>고치기</span><span class="sr" data-no-i18n>{{ g.goal.title }}</span></button><button class="ln" data-test="first-goal-remove" @click="dropGoal(g)"><span>빼기</span><span class="sr" data-no-i18n>{{ g.goal.title }}</span></button></span></div>
+              <SourceLine v-if="g.goal.title === g.was" :ev="g.evidence" />
+              <label class="sl" :for="`gf-s${n}`">성공 기준</label>
+              <p v-if="!g.success.was" class="none" data-test="first-blank"><span data-no-i18n>{{ g.success.question || (en ? 'What will show that this is reached?' : '무엇을 보면 이루어졌다고 할 수 있나요?') }}</span></p>
+              <textarea :id="`gf-s${n}`" v-model="g.success.text" rows="2" maxlength="200" data-test="first-success" /><SourceLine :ev="sourceNow(g.success)" />
+            </div>
+          </template>
+          <GoalForm v-if="editGoal === 'new'" :milestones="milestones" ok="더하기" @save="(x) => putGoal(null, x)" @cancel="editGoal = null" />
+          <button v-else-if="form.goals.length < max" class="b press add" data-test="first-goal-add" @click="editGoal = 'new'"><Icon name="plus" :size="13" />목표 더하기</button></section>
+        <section v-for="a in form.asks" :key="a.id" data-test="first-ask" :data-id="a.id" :data-found="a.was ? '1' : '0'"><h4><label :for="`gf-${a.id}`" data-no-i18n>{{ a.label }}</label></h4>
+          <p v-if="!a.was" class="none" data-test="first-blank"><span data-no-i18n>{{ a.question }}</span></p>
+          <textarea :id="`gf-${a.id}`" v-model="a.text" rows="2" maxlength="600" :placeholder="a.was ? '' : a.hint" data-no-i18n data-test="first-ask-text" /><SourceLine :ev="sourceNow(a)" /></section>
       </div>
       <template v-else-if="at === 'recap' && draft">
         <h4><span>이루려는 것</span> <small>{{ draft.goals?.length || 0 }}</small></h4>
@@ -110,18 +189,34 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
     </div>
     <template #foot>
       <p v-if="err && at === 'recap'" class="bad" role="alert" data-test="goals-save-error">{{ err }}</p>
-      <button v-if="(at === 'q' && i > 0) || (at === 'recap' && qs.length)" class="b lg press" :disabled="saving" data-test="goals-prev" @click="back">이전</button>
+      <button v-if="(at === 'q' && i > 0) || (at === 'recap' && (form || qs.length))" class="b lg press" :disabled="saving" data-test="goals-prev" @click="back">이전</button>
+      <template v-if="at === 'first'"><button class="b lg press" data-test="goals-reread" @click="begin(true)">다시 읽기</button><small v-if="blanks" class="bl" data-no-i18n data-test="first-blanks">{{ en ? `${blanks} not found in the material` : `자료에서 찾지 못한 것 ${blanks}개` }}</small></template>
       <span class="sp" />
-      <template v-if="at === 'q'"><button class="b lg press" data-test="goals-skip" @click="step(true)">건너뛰기</button><button class="b lg go press" :disabled="!answers[q.id].text.trim()" data-test="goals-next-q" @click="step(false)">{{ i === qs.length - 1 ? '정리해 보기' : '다음' }}</button></template>
-      <template v-else-if="at === 'fail'"><button v-if="failed === 'make'" class="b lg press" @click="at = 'q'; err = ''">답 고치기</button><button class="b lg go press" data-test="goals-again" @click="again">다시 하기</button></template>
+      <button v-if="at === 'first'" class="b lg go press" :disabled="!enough || !!editGoal" data-test="goals-make" @click="make">단계로 정리하기</button>
+      <template v-else-if="at === 'q'"><button class="b lg press" data-test="goals-skip" @click="step(true)">건너뛰기</button><button class="b lg go press" :disabled="!answers[q.id].text.trim()" data-test="goals-next-q" @click="step(false)">{{ i === qs.length - 1 ? '정리해 보기' : '다음' }}</button></template>
+      <template v-else-if="at === 'fail'"><button v-if="failed === 'make' && (form || qs.length)" class="b lg press" data-test="goals-back" @click="at = form ? 'first' : 'q'; err = ''">답 고치기</button><button class="b lg go press" data-test="goals-again" @click="again">다시 하기</button></template>
       <button v-else-if="at === 'recap'" class="b lg go press" :disabled="saving || !!editing || !draft?.goals?.length" data-test="goals-keep" @click="keep"><span v-if="saving" class="spin" />{{ saving ? '저장하고 있어요…' : '이대로 정하기' }}</button>
-      <button v-else class="b lg press" data-test="goals-stop" @click="emit('close')">그만하기</button>
+      <button v-else class="b lg press" data-test="goals-stop" @click="emit('close')">닫기</button>
     </template>
   </SheetShell>
 </template>
 
 <style scoped>
-.wait { display: flex; align-items: center; gap: 10px; margin: 26px 4px; font-size: 14.5px; }
+.wait { margin: 14px 4px 18px; }
+.wait ol { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; }
+.wait li { display: flex; align-items: center; gap: 10px; line-height: 1.45; color: var(--g-soft); overflow-wrap: anywhere; }
+.wait li > :first-child { flex: none; width: 14px; }
+.wait li > :last-child { min-width: 0; }
+.wait li i { height: 14px; box-sizing: border-box; border: 2px solid var(--g-line); border-radius: 50%; }
+.wait .now { color: var(--text-primary); font-weight: 500; }
+.first section + section { margin-top: 18px; }
+.first h4 { margin: 0 0 6px; }
+.first textarea { min-height: 58px; resize: vertical; }
+.fg { padding-bottom: 12px; }
+.fg .gr { padding-bottom: 4px; }
+.sl { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--g-soft); }
+.none { margin: 0 0 5px; font-size: 13.5px; line-height: 1.5; color: var(--g-stuck); }
+.bl { font-size: 12.5px; color: var(--g-soft); }
 .qa { display: flex; flex-direction: column; gap: 8px; }
 .dots { display: flex; gap: 5px; margin-bottom: 6px; }
 .dots i { width: 22px; height: 5px; border-radius: 3px; background: rgba(127, 127, 127, .3); }

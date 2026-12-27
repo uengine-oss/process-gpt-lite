@@ -3,6 +3,7 @@
 // owner asks, with the very words shown — outside directories. Bringing one in is POST /folders/github (lib/folders/gitImport.js).
 import express from 'express'
 import * as PG from '../lib/projectGoals.js'
+import * as J from '../lib/projectGoalJobs.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[goals]', e.stack || e.message)
@@ -12,12 +13,13 @@ const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
 export function projectGoalRoutes(auth) {
   const r = express.Router()
   const at = '/threads/:id/goals'
-  r.get(at, auth, (req, res) => send(res, PG.readFor(req.user.id, req.params.id)))
-  // {doc: {goals, wires, targets}, baseId, interview?: {answers}}
-  r.put(at, auth, (req, res) => send(res, PG.put(req.user.id, req.params.id, req.body || {})))
-  r.post(`${at}/interview`, auth, (req, res) => send(res, PG.interview(req.user.id, req.params.id)))
-  // {answers: [{id, q?, text} | {id, skipped: true}]}
-  r.post(`${at}/draft`, auth, (req, res) => send(res, PG.draft(req.user.id, req.params.id, req.body || {})))
+  r.get(at, auth, (req, res) => send(res, Promise.all([PG.readFor(req.user.id, req.params.id), J.brief(req.params.id)]).then(([s, job]) => (s.canEdit && job ? { ...s, job } : s))))
+  // {doc: {goals, wires, targets}, baseId, interview?: {answers}, purpose?}
+  r.put(at, auth, (req, res) => send(res, PG.put(req.user.id, req.params.id, req.body || {}).then(async (s) => { await J.forget(req.params.id); return s })))
+  // 「목표 정하기」 — the reading and the writing go on behind (lib/projectGoalJobs.js): POST puts the work in and answers at once, GET says how it goes
+  // {kind: 'start', fresh?} · {kind: 'draft', purpose, goals: [{title, success, kpi?, evidence?}], answers: [{id, q?, text} | {id, skipped: true}]}
+  r.post(`${at}/job`, auth, (req, res) => send(res, J.enqueue(req.user.id, req.params.id, req.body || {})))
+  r.get(`${at}/job`, auth, (req, res) => send(res, J.read(req.user.id, req.params.id)))
   // {action: confirm · reject · check · uncheck}
   r.post(`${at}/checks/:check`, auth, (req, res) => send(res, PG.checkAction(req.user.id, req.params.id, req.params.check, req.body?.action)))
   // {action: confirm · reject} — a proposed current value
