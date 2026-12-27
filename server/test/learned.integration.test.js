@@ -190,7 +190,7 @@ if (up) {
 }
 after(async () => {
   for (const h of streams) h.end()
-  await sleep(5000) // (what the last turns still do on their own needs the database)
+  await sleep(3000) // (what the last turns still do on their own needs the database)
   globalThis.fetch = realFetch
   server.close()
   if (up) {
@@ -605,21 +605,26 @@ it('LW-29 · 30 담당자 컴퓨터에는 쓰는 방식만 보내고, 예약 작
     assert.ok(!on.offWay && (cli ? on.gitSkills[a] : on.own.path))
   }
 })
-it('LW-31 프로젝트가 고른 배운 방식은 쉬거나 거두면 안내에서 빠지고, 다시 켜면 돌아온다', async () => {
+it('LW-31 · 35 프로젝트가 고른 배운 방식은 「배운 방식」 안내의 맨 앞에만 있고, 쉬거나 거두면 빠진다. 올린 실행에는 없다', async () => {
   const TF = await import('../lib/folders/threadFolders.js')
   const { skill } = await kept('프로젝트가 고른 방식'), url = `/api/learned/ways/${encodeURIComponent(skill)}`
   const t = await room('project', '고른 방'), [th] = await q('select * from pro_threads where id=$1', [t.id])
   await inT(async () => TF.linkStart(me, th, { refs: [await SK.skillFolder(skill)] }))
-  const told = async () => { const { p, h } = await begin(t); h.answer(); await p; return h.message.split('[이 프로젝트가 고른 스킬]')[1]?.includes(`'${skill}'`) || false }
+  const told = async () => { const { p, h } = await begin(t); h.answer(); await p; assert.ok(!h.message.split('[이 프로젝트가 고른 스킬]')[1]?.split('[배운 방식]')[0].includes(`'${skill}'`)); return !!h.message.split('[배운 방식]')[1]?.split('\n- ')[1]?.startsWith(`'${skill}'`) }
+  for (let i = 0; i < 2; i++) await kept(`나중 방식 ${i}`)
   assert.equal(await told(), true)
   await api(url, { do: 'rest' }); assert.equal(await told(), false)
   await api(url, { do: 'resume' }); assert.equal(await told(), true)
+  // (no file written: the project's turn would wait for it)
+  const { low } = await raisedAnswer(t, { tools: [['read_file', {}]] }), up = streams.at(-1)
+  assert.ok(low && up.model === 'mid' && !up.message.includes(`'${skill}'`))
 })
 it('LW-32 · 33 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사에 공유한 뒤에는 회사 스킬로 그대로 쓰인다', async () => {
   const SF = await import('../lib/folders/skillForks.js'), { skillNames } = await import('../lib/localAgents/steps.js')
   const { skill } = await kept('다듬은 방식'), url = `/api/learned/ways/${encodeURIComponent(skill)}`
   await inT(async () => SF.addSection(await SK.skillFolder(skill), me, '## 더한 줄\n\n합계를 다시 본다'))
-  const told = () => inT(async () => (await SF.turnNote(me)).forks.some((f) => f.skill === skill))
+  const forked = () => inT(async () => (await SF.turnNote(me)).forks.some((f) => f.skill === skill))
+  const told = async () => { assert.equal(await forked(), false); return inT(async () => (await LW.turnNote(me)).forks.some((f) => f.skill === skill)) }
   assert.equal(await told(), true)
   await api(url, { do: 'rest' }); assert.equal(await told(), false)
   await api(url, { do: 'resume' }); assert.equal(await told(), true)
@@ -629,7 +634,7 @@ it('LW-32 · 33 쉬거나 꺼진 방식은 내 fork 안내에도 없다. 회사�
   try {
     assert.equal(await told(), false)
     await q(`update pro_skill_visibility set visibility='tenant' where tenant_id=$1 and skill_name=$2`, [T, skill])
-    assert.equal(await told(), true)
+    assert.equal(await forked(), true)
     assert.deepEqual((await inT(() => skillNames({ skills: [skill] }, me.id))).shared, [skill])
     assert.equal(await inT(() => LW.offCalled(me, `/${skill}`)), null)
   } finally { await company() }
@@ -672,6 +677,8 @@ it('LW-34 말로 적은 예약 작업: 부른 방식만 전달하고 세지 않�
     assert.ok(m.includes(`folder "${slug}", line "my-fork", path "SKILL.md"`))
     assert.ok(!m.includes(`folder "${slug}", path "SKILL.md"`))
   }
+  const plain = await run('자료를 모아 줘')
+  assert.ok(!plain.includes(`'${skill}'`) && !plain.includes(`folder "${slug}"`))
   await api(url, { do: 'remove' })
   // (스킬로 지정한 예약도 까닭을 받는다)
   assert.ok((await run('모으기', false, skill)).includes('거둔 방식이에요'))

@@ -37,19 +37,21 @@ const patchMsg = async (userId, id, patch, when = 'true') => {
 
 // ---------- a turn ----------
 // The person's ways offered to the agent's model by name and description, the latest used or learned first; the model chooses. called: the one called by
-// `/<name>` (also when it rests). One the person follows a fork of is read from the fork, and such a run is not counted. → {text, ways: [{skill, slug, version}]}
-export async function turnNote(user, { called = null, only = false } = {}) {
-  const none = { text: '', ways: [] }
+// `/<name>` (also when it rests). One the person follows a fork of is read from the fork, and such a run is not counted. folderId: the project's folder — the ways picked there come
+// first. This is the only note that names a learned way (the forks' and the picked skills' leave them out). → {text, ways: [{skill, slug, version}], forks}
+export async function turnNote(user, { called = null, only = false, folderId = null } = {}) {
+  const none = { text: '', ways: [], forks: [] }
   if (!user?.id || !(await learnOn())) return none
+  const picked = folderId ? ((await (await import('../folders/threadFolders.js')).sourcesOf([folderId]).catch(() => new Map())).get(String(folderId)) || []).map((x) => String(x.slug)) : []
   const rows = await q(`select w.skill, w.version, f.slug, f.description from pro_learned_ways w
       join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill and v.visibility='private' and v.author_id::text=w.user_id
       join pro_folders f on f.tenant_id=w.tenant_id and f.kind='skill' and f.settings->>'skill_name'=w.skill and ${S.notTrashed('f')}
       where w.tenant_id=$1 and w.user_id=$2 and w.removed_at is null and (not w.paused or w.skill=$3)
-      order by (w.skill = coalesce($3,'')) desc, coalesce(w.last_used_at, w.created_at) desc limit $4`, [T(), String(user.id), called, IN_TURN])
+      order by (w.skill = coalesce($3,'')) desc, (f.slug = any($5::text[])) desc, coalesce(w.last_used_at, w.created_at) desc limit $4`, [T(), String(user.id), called, IN_TURN, picked])
   if (only) rows.splice(0, rows.length, ...rows.filter((r) => r.skill === called))
-  const forks = new Set(rows.length ? (await SF.inUse(user, { max: 50 }).catch(() => [])).map((f) => f.skill) : [])
-  for (const r of rows) r.line = forks.has(r.skill) ? SF.LINE : null
-  return rows.length ? { text: noteOf(rows, called), ways: rows.filter((r) => !r.line).map(({ skill, slug, version }) => ({ skill, slug, version })) } : none
+  const forks = (rows.length ? await SF.inUse(user, { max: 50 }).catch(() => []) : []).filter((f) => rows.some((r) => r.skill === f.skill)).map(({ id, slug, skill }) => ({ id, slug, skill }))
+  for (const r of rows) r.line = forks.some((f) => f.skill === r.skill) ? SF.LINE : null
+  return rows.length ? { text: noteOf(rows, called), ways: rows.filter((r) => !r.line).map(({ skill, slug, version }) => ({ skill, slug, version })), forks } : none
 }
 // a way called by `/<name>` that is not to be used: put away, or the company has learning off → its name and why
 export async function offCalled(user, text) {

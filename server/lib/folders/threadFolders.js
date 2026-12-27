@@ -253,13 +253,13 @@ async function sourceNote(folder, user) {
   const list = (await sourcesOf([folder.id]).catch(() => new Map())).get(String(folder.id)) || []
   const mine = await sourcesFor(list, user)
   const skills = []
-  // (a learned way of theirs that is off or rests is not told of, picked or not — folders/skills.js learnedOf)
+  // (a learned way of theirs is told of by the note of the learned ways only, those picked here first — lib/learned/ways.js turnNote)
   const ways = mine.some((x) => !x.locked && x.type === 'skill') && user?.id ? await (await import('./skills.js')).learnedOf(user.id) : null
   for (const x of mine) {
     if (x.locked || x.type !== 'skill') continue
     const src = await S.folderBySlug(x.slug).catch(() => null)
     const name = src?.settings?.skill_name
-    if (ways?.off.has(name) || ways?.resting.has(name)) continue
+    if (ways?.all.has(name)) continue
     skills.push({ ...x, description: String(src?.description || '').replace(/\s+/g, ' ').slice(0, 300) })
   }
   const knows = mine.filter((x) => !x.locked && x.type !== 'skill')

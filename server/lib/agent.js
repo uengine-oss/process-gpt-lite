@@ -3049,7 +3049,7 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
   // (a scheduled run gets a learned way only when its words call it by `/<name>`: no one checks how it went, so it could never be made to rest)
   const scheduled = !!divider?.scheduleId
   const wayNote = !(scheduled && !calledWay) && !raised?.up && !raised?.fellBack && SF.noteApplies({ silent, narrow, folderPin: !!pin?.folder, personTurn: !!(adopted && store?.userMsgId), scheduleId: divider?.scheduleId || null })
-    ? await LW.turnNote(user, { called: calledWay, only: scheduled }).catch((e) => { console.warn('[learned] note', e.message); return null }) : null
+    ? await LW.turnNote(user, { called: calledWay, only: scheduled, folderId: projectWork?.folder?.id || null }).catch((e) => { console.warn('[learned] note', e.message); return null }) : null
   if (wayNote?.text) { text += wayNote.text; turn.wayRun ||= crypto.randomUUID(); console.log(`[learned] turn may use ${wayNote.ways.length} way(s) thread=${String(threadId).slice(0, 8)}`) }
   // (the forks this turn read — folder_read with line 'my-fork' among its tool calls: a structural signal, never the words)
   const forkRead = new Set()
@@ -3509,8 +3509,9 @@ export async function delegate({ user, session, threadId, text, onDelta, calledW
         const entry = trail.add(tool, j.input, toolPhase(tool))
         if (!TP.bookkeeping(tool)) guard?.tool(entry || { tool, phase: toolPhase(tool) })
         for (const p of workspacePaths(j.input)) seen.add(p)
-        if (forkNote?.forks?.length && /(^|[_.:-])folder_read$/.test(String(tool)) && j.input?.line === SF.LINE) {
-          const f = forkNote.forks.find((x) => x.slug === String(j.input?.folder || '').trim())
+        const followed = [...(forkNote?.forks || []), ...(wayNote?.forks || [])]
+        if (followed.length && /(^|[_.:-])folder_read$/.test(String(tool)) && j.input?.line === SF.LINE) {
+          const f = followed.find((x) => x.slug === String(j.input?.folder || '').trim())
           if (f) forkRead.add(f.id)
         }
         steps += 1

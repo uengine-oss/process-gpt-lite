@@ -128,10 +128,10 @@ export async function inUse(user, { max = 10 } = {}) {
 export async function turnNote(user) {
   const SK = await import('./skills.js')
   const forks = []
-  // (nor the fork of a learned way that is off or rests: called by `/<name>`, a resting one's fork is named with the call — agent.js)
+  // (nor the fork of a learned way: the note of the learned ways names it, or leaves it out — lib/learned/ways.js turnNote)
   const ways = await SK.learnedOf(user?.id)
   for (const f of await inUse(user, { max: (await rules()).maxForksInTurn })) {
-    if (ways.off.has(f.skill) || ways.resting.has(f.skill)) continue
+    if (ways.all.has(f.skill)) continue
     const folder = await S.folderById(f.folder_id).catch(() => null)
     if (folder && await SK.runAccess(folder, user).catch(() => null)) forks.push(f)
   }
