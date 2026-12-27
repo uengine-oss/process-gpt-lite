@@ -186,6 +186,11 @@ export function ontologyRoutes(auth) {
   // 스냅샷 · 시작 일 · 건
   r.get('/ontology/snapshot', auth, h((req) => R.snapshot({ procKey: String(req.query.proc || ''), entry: String(req.query.entry || ''), theta: num(req.query.theta), validAt: req.query.at || undefined })))
   r.post('/ontology/entry', auth, h((req) => R.chooseEntry({ subject: req.body?.subject, text: req.body?.text, procKey: req.body?.proc })))
+  // before a start: does what is written meet the first step's completion criteria (lib/firstStep.js · stepCheck.js)
+  const valuesOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null)
+  const tokenOf = (b) => ({ seal: typeof b?.check === 'string' ? b.check : null, ticked: Array.isArray(b?.checked) ? b.checked.map(String).slice(0, 40) : [] })
+  r.post('/ontology/cases/check', auth, h(async (req) => ({ check: await (await import('../lib/firstStep.js')).checkMapStart(req.user, { proc: String(req.body?.proc || ''), entry: String(req.body?.entry || ''),
+    body: String(req.body?.body ?? '').slice(0, 3000), values: valuesOf(req.body?.values) }) })))
   r.post('/ontology/cases', auth, h(async (req) => {
     // 「진행」 from a card: the card is claimed first (one conditional UPDATE — entryCard.js): a card already started or declined, or being
     // started on another screen, starts nothing → 409 with the card as it is now (a screen that missed the change shows it)
@@ -204,9 +209,9 @@ export function ontologyRoutes(auth) {
       // odds off the card (entryCard.js requestFromCard — the person's choice is the process and the start step); with no card named a person
       // started it by hand — their own words, kind manual, no odds
       values = claimed ? EC.requestFromCard((await EC.ownCard(req.user, claimed))?.content, { proc, entry })
-        : { procKey: proc, entry, subject: typed('subject', 300), body: typed('body', 3000), from: typed('from', 300), customer: typed('customer', 200), kind: 'manual', file: null, odds: null }
+        : { procKey: proc, entry, subject: typed('subject', 300), body: typed('body', 3000), values: valuesOf(req.body?.values), check: tokenOf(req.body), from: typed('from', 300), customer: typed('customer', 200), kind: 'manual', file: null, odds: null }
       // (a board's 「＋ 신규」: the first step's content typed there — mapengine.js startMapCase typed; change process-board-case-flow D1)
-      if (!claimed && req.body?.typed === true && !values.body.trim()) throw S.err(400, L('첫 단계의 내용을 적어 주세요.', 'Write what the first step takes.'))
+      if (!claimed && req.body?.typed === true && !values.body.trim() && !Object.values(values.values || {}).some((v) => v !== null && v !== undefined && String(v).trim() !== '')) throw S.err(400, L('첫 단계의 내용을 적어 주세요.', 'Write what the first step takes.'))
       if (!claimed && req.body?.typed === true && String(req.body?.body ?? '').length > 3000) throw S.err(400, L('첫 단계의 내용은 3,000자까지 적을 수 있어요.', 'The first step takes up to 3,000 characters.'))
       r2 = await R.startCase(req.user, { ...values, picks, typed: !claimed && req.body?.typed === true })
     } catch (e) {

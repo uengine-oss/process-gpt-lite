@@ -1,14 +1,14 @@
 <script setup>
 // 테이블 하나의 행: 찾기 · 차례 · 더하기 · 엑셀. 누르면 그 행의 화면으로 간다. 휴대폰은 카드
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { api } from '../../api.js'
 import DataForm from './DataForm.vue'
 import DataSheet from './DataSheet.vue'
 import DataImport from './DataImport.vue'
 import { call, q, shown, ours, linkTo, needFolk } from './dataApi.js'
-const props = defineProps({ id: { type: String, required: true }, small: { type: Boolean, default: false }, info: { type: Object, default: null } })
-const emit = defineEmits(['edit', 'changed', 'gone'])
+const props = defineProps({ id: { type: String, required: true }, small: { type: Boolean, default: false }, info: { type: Object, default: null }, from: { type: Object, default: null } })
+const emit = defineEmits(['edit', 'changed', 'gone', 'links'])
 const route = useRoute(), router = useRouter(), d = ref(null), err = ref(''), search = ref(''), page = ref(0), sort = ref({ by: null, dir: 'asc' }), add = ref(false), sheet = ref(false), bring = ref(false), more = ref(false), busy = ref(false), n = ref(0)
 const c = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 async function load() {
@@ -16,6 +16,12 @@ async function load() {
   try { const r = await call(`/data/tables/${encodeURIComponent(props.id)}/rows${q({ c: c.value, search: search.value.trim(), page: page.value, sort: sort.value.by, dir: sort.value.by ? sort.value.dir : null, by: route.query.by, row: route.query.of })}`); if (k !== n.value) return; d.value = r; err.value = ''; if (r.columns.some((x) => x.kind === 'person')) needFolk() } catch (e) { if (k === n.value) { err.value = e.message; if (e.status === 404) d.value = null } } finally { if (k === n.value) busy.value = false }
 }
 onMounted(load)
+// an empty table a process fills: looked at again every few seconds, so the first row shows by itself (a step just handed in takes a moment to
+// come in); and whenever the person comes back to this window. Not while they are adding, searching or in the sheet
+const quiet = () => !document.hidden && !busy.value && !add.value && !sheet.value && !bring.value && !search.value.trim()
+const seen = () => { if (quiet()) load() }, tick = setInterval(() => { if (props.from && d.value && !d.value.rows.length && quiet()) load() }, 4000)
+document.addEventListener('visibilitychange', seen)
+onBeforeUnmount(() => { clearInterval(tick); document.removeEventListener('visibilitychange', seen) })
 let t = null
 watch(search, () => { clearTimeout(t); t = setTimeout(() => { page.value = 0; load() }, 220) })
 watch(() => [props.id, route.query.c, route.query.by, route.query.of], () => { d.value = null; page.value = 0; sort.value = { by: null, dir: 'asc' }; load() })
@@ -40,7 +46,7 @@ defineExpose({ load })
     <p v-if="d.table.logged === false" class="say warn">이 테이블은 누가 무엇을 바꿨는지 남기는 장치가 꺼져 있어요. 데이터베이스에서 직접 만들었거나 관리자가 끈 테이블이에요.</p>
     <p v-if="route.query.of" class="say"><span data-no-i18n>{{ route.query.name }}</span><span>에 이어진 것만 보고 있어요.</span> <router-link class="lk" :to="linkTo({ id })">모두 보기</router-link></p>
     <input v-if="d.total > 6 || search" v-model="search" class="q" type="search" placeholder="찾기" aria-label="찾기" data-testid="data-search" />
-    <div v-if="!d.rows.length" class="empty"><template v-if="search">찾는 것이 없어요.</template><template v-else><b>아직 아무것도 없어요</b><span v-if="info?.main">「<span data-no-i18n>{{ info.main.name }}</span>」의 단계가 끝나면 저절로 쌓여요.</span><span v-else-if="d.table.add">더하거나 엑셀에서 가져와 주세요.</span></template></div>
+    <div v-if="!d.rows.length" class="empty"><template v-if="search">찾는 것이 없어요.</template><template v-else><b>아직 아무것도 없어요</b><span v-if="from?.idle" data-testid="data-rows-idle">{{ `끝난 단계가 ${from.done}개 있지만, 이 테이블과 이은 단계에서 들어온 값이 없어요.` }} <button v-if="from.manage" class="lk" @click="emit('links', from.id)">이음 확인하기</button></span><span v-else-if="info?.main">「<span data-no-i18n>{{ info.main.name }}</span>」의 단계가 끝나면 저절로 쌓여요.</span><span v-else-if="d.table.add">더하거나 엑셀에서 가져와 주세요.</span></template></div>
     <div v-else-if="small" class="cards"><button v-for="r in d.rows" :key="r.id" class="card rc press" data-testid="data-row" @click="go(r)"><b data-no-i18n>{{ title(r) || '—' }}</b><span v-for="x in few" v-show="r.vals[x.id] !== null || r.hidden.includes(x.id)" :key="x.id"><i data-no-i18n>{{ x.label }}</i> <em v-if="r.hidden.includes(x.id)">가려짐</em><template v-else><span :data-no-i18n="ours(x, r.vals[x.id], d.refs) || null">{{ shown(x, r.vals[x.id], d.refs) }}</span></template></span></button></div>
     <div v-else class="scr card"><table><thead><tr><th v-for="x in d.columns" :key="x.id" :class="{ n: num(x) }" :aria-sort="sort.by === x.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'"><button @click="by(x)"><span data-no-i18n>{{ x.label }}</span>{{ sort.by === x.id ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : '' }}</button></th></tr></thead>
       <tbody><tr v-for="r in d.rows" :key="r.id" data-testid="data-row" tabindex="0" @click="go(r)" @keydown.enter="go(r)"><td v-for="x in d.columns" :key="x.id" :class="{ n: num(x), t: x.id === d.table.title }"><em v-if="r.hidden.includes(x.id)">가려짐</em><span v-else :data-no-i18n="ours(x, r.vals[x.id], d.refs) || null">{{ shown(x, r.vals[x.id], d.refs) }}</span></td></tr></tbody></table></div>

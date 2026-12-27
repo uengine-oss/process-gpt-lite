@@ -208,6 +208,12 @@ test('같은 Gmail 스레드의 앞 메일이 진행 중인 인스턴스에 이�
   assert.equal(await MF.threadLink(user.id, 'thr-quote', next.id), null)
 })
 
+test('새로 시작: 메일의 내용이 시작 일을 끝냈으면 그렇게 말한다 (start-fills-first-step)', async () => {
+  const user = await newUser(), a = await mailCard(user), start = fakeStart()
+  await MF.flowOfCard(user, a.id, { route: routeTo(QUOTE), judge: judgeSays(null) })
+  const r = await MF.startFromCard(user, a.id, { proc: 'p:quote' }, { start: async (...x) => ({ ...(await start(...x)), first: 'done' }) })
+  assert.match((await msgs(await instThread(user.id, r.instId)))[1].content.text, /시작했어요\. 「견적서 작성」은 메일의 내용으로 끝냈어요\.$/)
+})
 test('새로 시작: 그 프로세스의 건을 메일의 시작 일부터 열고, 메일이 인스턴스 대화의 첫 사건, 카드와 브리프 칩이 인스턴스를 가리킨다 — 두 번은 안 된다', async () => {
   const user = await newUser()
   const a = await mailCard(user)

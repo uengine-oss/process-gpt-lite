@@ -348,7 +348,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
       </div>
       <p v-if="err" class="err glass" data-testid="board-error">{{ err }}</p>
     </div>
-    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :map="isMap ? d.map : null" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
+    <RequestSheet v-if="requesting && d" :def-id="d.board.id" :name="d.board.name" :form="d.startForm" :forms="d.startForms || null" :map="isMap ? d.map : null" :project-id="d.project?.id || ''" @close="requesting = false" @sent="sent" />
   </div>
 </template>
 

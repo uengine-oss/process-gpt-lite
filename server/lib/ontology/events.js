@@ -187,7 +187,7 @@ async function dispatch({ me, ev, r, threadId, extra = {} }) {
   const mail = { from: ev.from || '', subject: ev.subject || '', text: String(body).slice(0, 1500) }
   const started = []
   for (const m of start) {
-    const c = await startCase(me, { procKey: m.proc, entry: m.choice.task, subject: ev.subject || '', body, from: ev.from || '', customer, odds: m.choice, kind: ev.kind })
+    const c = await startCase(me, { procKey: m.proc, entry: m.choice.task, subject: ev.subject || '', body, from: ev.from || '', customer, odds: m.choice, kind: ev.kind, unattended: true })
     await addMessage(me.id, threadId, 'agent', 'onto-entry', { state: 'started', ...(ev.kind === 'mail' ? {} : { source: ev.kind }), mail: { from: mail.from, subject: mail.subject }, customer, choice: m.choice,
       caseId: c.caseId, instId: c.instId, skipped: c.snapshot.skipped, nodes: c.snapshot.nodes, procDefId: c.snapshot.procDefId, engine: c.engine || 'bpm',
       // who does each role (bindings.js) — the card shows them with 「바꾸기」, so a wrong person is caught now, not handed over later

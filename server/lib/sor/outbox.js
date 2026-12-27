@@ -18,6 +18,7 @@ import { quoted, valueOf, same, UUID } from './types.js'
 import { insertRow, updateRow } from './rows.js'
 import { names } from './was.js'
 import { lookAlikes } from './merge.js'
+import { requestText } from '../boards/workRules.js'
 
 export const WHO = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`
 export const BATCH = 200
@@ -50,7 +51,8 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
     const loose = new Map()
     for (const r of rows) {
       const step = now.steps.find((x) => x.id === r.activity_id), { values } = SRC.readOutput(r.output, step?.formId)
-      const links = now.links.filter((l) => l.step === r.activity_id && !l.source.startsWith('$'))
+      const links = now.links.filter((l) => l.step === r.activity_id && !l.source.startsWith('$row:'))
+      if (r.case_name && links.some((l) => l.source === SRC.CASE)) values[SRC.CASE] = r.case_name
       const had = r.had_rev != null, sameOut = had && r.had_fp === r.fp
       let only = null
       if (sameOut) {
@@ -63,10 +65,10 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
         if (!only?.length) { await c.query('update pro_sor_outbox set src_at=$4::text::timestamptz, version=$5 where process_id=$1 and todo_id=$2 and rev=$3', [p.id, r.todo_id, r.had_rev, r.src_text, p.binding_version]); continue }
       } else {
         const known = new Set([...links.map((l) => l.source), ...now.ignored.filter((l) => l.step === r.activity_id).map((l) => l.source)]), named = new Set((step?.fields || []).map((f) => f.key))
-        for (const [k, v] of Object.entries(values)) if (!known.has(k) && !blank(v) && !(SRC.PLAIN_WORDS.has(k) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !blank(v) && !(SRC.PLAIN_WORDS.has(k) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
       }
       const rev = (r.had_rev || 0) + 1, sent = Object.fromEntries(Object.entries(values).filter(([k]) => links.some((l) => l.source === k)))
-      const carries = links.length || now.links.some((l) => l.step === r.activity_id)
+      const carries = links.length || now.links.some((l) => l.step === r.activity_id && l.source.startsWith('$row:'))
       await c.query(`insert into pro_sor_outbox (process_id, todo_id, rev, tenant_id, key, case_id, step_id, step_name, actor, started_at, ended_at, fp, src_at, version, payload, state, tables)
         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14,$15,$16,$17) on conflict do nothing`,
       [p.id, r.todo_id, rev, p.tenant_id, `step:${r.todo_id}:${rev}`, r.case_id, r.activity_id, r.activity_name, personOf(r.user_id), r.start_date, r.end_date || r.updated_at, r.fp, r.src_text, p.binding_version, carries ? JSON.stringify({ values: sent, ...(only ? { only } : {}) }) : null, carries ? 'wait' : 'none', carries ? [...split({ step_id: r.activity_id, payload: { values: sent, only } }, now).keys()] : []])
@@ -120,6 +122,17 @@ async function about(c, cat, t, e, vals) {
 }
 const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 
+// the links a case's 「요청 접수」 was sent by, of these tables, and the text its request filled the first step with (read from what was sent, not kept beside the values: a step sent again after a restore is
+// looked at the same way). A company whose processes were never linked that way has none — one small query
+async function linkedBefore(tenant, caseId, tables) {
+  const old = await q(`select b.process_id, b.version, b.links from pro_sor_bindings b join pro_sor_processes p on p.id = b.process_id where p.tenant_id=$1 and b.links @> '[{"step":"intake"}]'
+    and exists (select 1 from jsonb_array_elements(b.links) l where l->>'step' = 'intake' and l->>'table' = any($2))`, [tenant, tables])
+  if (!old.length) return null
+  const rows = await q(`select o.process_id::text || ' ' || o.version as k, c.request from pro_po_cases c join todolist t on t.proc_inst_id = any(c.instances) and t.activity_id = 'intake'
+    join pro_sor_outbox o on o.process_id = any($3) and o.todo_id = t.id where c.tenant_id=$1 and c.id=$2::uuid`, [tenant, caseId, old.map((b) => b.process_id)]), sent = new Set(rows.map((r) => r.k))
+  const links = old.filter((b) => sent.has(`${b.process_id} ${b.version}`)).flatMap((b) => b.links)
+  return links.length ? { links, text: requestText(rows[0].request) } : null
+}
 export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null } = {}) {
   const binding = await bindingOf(p, item.version), owns = await owners(conn)
   const told = [], parts = split(item, binding), slotOf = (t, x) => (binding.tables?.[t]?.rows === 'step' ? x.todo_id : '')
@@ -129,6 +142,11 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   const early = (await q(`select * from pro_sor_outbox where process_id=$1 and case_id=$2 and state='held' and seq < $3 order by seq`, [p.id, item.case_id, item.seq]))
   // (somebody said it is not to be made of this step: it stays so, also when the step is sent again after a restore)
   const no = new Set((await q(`select table_id from pro_sor_issues where process_id=$1 and kind='need' and state='done' and answer->>'take'='keep' and key like $2`, [p.id, `${item.key}:%`])).map((r) => r.table_id))
+  // a case whose request was sent under an earlier linking (lib/sor/snapshots.js): into a column that request was linked to, a field linked since goes only
+  // while the column is empty. Other words than the ones there: a person chooses, nothing is dropped unsaid
+  // — but the request's own text, handed in as the step was filled with it, says nothing new
+  const was = p.proc_kind === 'map' && UUID.test(item.case_id) ? await linkedBefore(p.tenant_id, item.case_id, [...parts.keys()]) : null
+  const asked = (tid, col, source) => was.links.some((l) => l.table === tid && l.column === col && l.step === 'intake') && !was.links.some((l) => l.table === tid && l.column === col && l.step === item.step_id && l.source === source)
   const sys = quoted(DB.sysOf(conn)), held = [], joined = []
   await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
     const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
@@ -179,6 +197,8 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         for (const [col, v] of [...vals]) {
           const w = by.get(col.id), cur = now[col.name]
           if (same(cur, v) || (v === null && cur !== null)) { vals.delete(col); continue }
+          const from = was && cur !== null ? parts.get(tid).get(col.id)?.source : null
+          if (from && asked(tid, col.id, from)) { if (from !== SRC.CASE && String(v).trim() !== was.text) say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           // what a person wrote after this step began is not written over: both values are shown and somebody chooses
           if (w && HAND.has(w.via) && cur !== null && new Date(w.at) > new Date(item.started_at || item.ended_at)) { say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           if (w && w.via === 'step' && item.ended_at && new Date(w.at) > new Date(item.ended_at)) vals.delete(col) // a step that finished earlier came later
@@ -260,7 +280,7 @@ async function reopenSome(conn, tableIds, from, limit = 300) {
   // (what each table was last sent of a step, by whichever hand-in or linking carried it: a link added later sends its own table only)
   const list = await q(`with page as (select distinct process_id, todo_id from pro_sor_outbox where tenant_id=$1 and ($2::uuid is null or (process_id, todo_id) > ($2::uuid, $3::uuid)) order by process_id, todo_id limit $4),
       last as (select distinct on (o.process_id, o.todo_id, k.id) o.process_id, o.todo_id, o.rev, o.key, o.step_id, o.version, o.state, k.id as table_id from page join pro_sor_outbox o using (process_id, todo_id) cross join lateral unnest(o.tables) k(id) order by o.process_id, o.todo_id, k.id, o.rev desc)
-    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.state, l.table_id, t.output from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and (l.state='sent' or (l.state='held' and $5::text[] is not null)) and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
+    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.state, l.table_id, t.output, coalesce((select coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name) from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[1] where c.tenant_id=$1 and t.proc_inst_id = any(c.instances) limit 1), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1)) as case_name from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and (l.state='sent' or (l.state='held' and $5::text[] is not null)) and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
   if (!list.length) return { again: 0, next: null }
   // (the daily look: a table that is gone, or that another process keeps now, is not missing anything)
   const cat = tableIds ? null : await read(conn), owns = tableIds ? null : await owners(conn), by = new Map((await q('select id, proc_kind, proc_key from pro_sor_processes where tenant_id=$1', [conn.tenant_id])).map((p) => [p.id, p]))
@@ -273,7 +293,8 @@ async function reopenSome(conn, tableIds, from, limit = 300) {
     if (x.state === 'held') { await q(`update pro_sor_outbox set state='wait' where process_id=$1 and todo_id=$2 and rev=$3 and state='held'`, [x.process_id, x.todo_id, x.rev]); continue } // (it still has its values)
     const v = `${x.process_id} ${x.version}`
     if (!bindings.has(v)) bindings.set(v, await bindingOf({ id: x.process_id }, x.version))
-    const b = bindings.get(v), links = b.links.filter((l) => l.step === x.step_id && tables.includes(l.table) && !l.source.startsWith('$')), { values } = SRC.readOutput(x.output, b.steps.find((s) => s.id === x.step_id)?.formId)
+    const b = bindings.get(v), links = b.links.filter((l) => l.step === x.step_id && tables.includes(l.table) && !l.source.startsWith('$row:')), { values } = SRC.readOutput(x.output, b.steps.find((s) => s.id === x.step_id)?.formId)
+    if (x.case_name) values[SRC.CASE] = x.case_name
     if (!links.some((l) => l.source in values)) { again.delete(k); continue }
     await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [x.process_id, x.todo_id, x.rev, JSON.stringify({ values: Object.fromEntries(Object.entries(values).filter(([s]) => links.some((l) => l.source === s))), only: links.map((l) => `${l.source} ${l.table} ${l.column}`) })])
   }
@@ -305,6 +326,12 @@ export async function tick({ max = 20, only = null, tenant = null } = {}) {
 }
 async function turn(p) {
   try {
+    // (linked to a definition the map made for some cases, not to the process itself: moved to the process first — snapshots.js)
+    if (SRC.isSnapshot(p.proc_kind, p.proc_key)) {
+      const to = await (await import('./snapshots.js')).toProcess(p)
+      if (to?.elsewhere) { await release(p, { next: 600 }); return 0 } // (the process was linked already: it is that one's turn next)
+      p = to || p
+    }
     const t0 = Date.now(), r = await fill(p.id)
     // looking costs one pass over the work items (they have no index by process): a quiet one waits sixty times what its look took
     const took = Date.now() - t0, quiet = Math.min(600, Math.max(IDLE_S, Math.round(took * 60 / 1000)))

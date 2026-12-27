@@ -119,11 +119,16 @@ async function casesOf(key, user, only = null) {
 // the request's plain values a case started with (a map case keeps them on its row — its first step has no 요청 접수 form): the card's search
 const plain = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => v != null && v !== '' && typeof v !== 'object').map(([k, v]) => [k, String(v).slice(0, 500)]).slice(0, 10))
 
-// how a case starts from here: the first step's content, one field (every map step hands in one 「결과」 — mapengine.js todoView)
-async function startOf(view, entries, deps) {
+// how a case starts from here: what the first step leaves — the items its definition names, else one text (lib/firstStep.js). One form per start
+async function startOf(user, view, entries, deps) {
   const { notStartable } = deps.events || await import('../ontology/events.js')
   const why = entries.length ? notStartable(view.proc) : L('시작하는 단계가 없어 새 건을 시작하지 못해요.', 'It has no step to start from.')
-  return { canStart: !why, startWhy: why || null, startForm: why ? null : { id: null, fields: [{ key: 'body', text: L(`「${entries[0]}」 내용`, `"${entries[0]}" content`), type: 'textarea' }] } }
+  if (why) return { canStart: false, startWhy: why, startForm: null }
+  const FS = deps.firstStep || await import('../firstStep.js')
+  const lanes = await (deps.lanesOf || (async () => { const Ln = await import('../ontology/lanes.js'); return Ln.freezeLanes(view.proc.key, [...view.tasks.values()].map(Ln.laneRoleOf)) }))().catch(() => null)
+  const forms = {}
+  for (const e of entries) forms[e] = { id: null, step: e, ...await FS.formOf(user, view, e, { lanes }) }
+  return { canStart: true, startWhy: null, startForm: forms[entries[0]], startForms: forms }
 }
 
 export async function getMapBoard(user, key, filters = {}, deps = {}) {
@@ -151,7 +156,7 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
     map: { key: k, entry: entries[0] || null, entries, linked },
     columns, stats: neck.stats, bottleneck: neck.top, now,
     cards, total: all.length, capped: !!rows.over,
-    ...(await startOf(view, entries, deps)),
+    ...(await startOf(user, view, entries, deps)),
     people: Object.fromEntries([...names].map(([id, p]) => [id, { name: p.name, picture: p.picture }])),
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,
@@ -163,7 +168,7 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
 // ---------- a case of the map, from one of its instances (the work screen — lib/boards/work.js) ----------
 // → {id, proc, engine, status, started_by, first, instances, request} | null (an instance no case of the map runs in)
 export async function mapCaseOf(instId) {
-  const [c] = await q(`select id::text as id, bundle as proc, entry_task, engine, status, started_by::text as started_by, instances[1] as first, instances, request, history
+  const [c] = await q(`select id::text as id, bundle as proc, entry_task, engine, status, started_by::text as started_by, instances[1] as first, instances, request, history, trigger
                        from pro_po_cases where tenant_id=$1 and $2 = any(instances) limit 1`, [T(), String(instId || '')])
   return c || null
 }

@@ -1,7 +1,7 @@
 // 보드에서 건 하나를 시작에서 결정까지(change openspec/changes/process-board-case-flow — 서버 server/lib/ontology/decision.js · mapengine.js ·
 // lib/boards, 화면 src/views/BoardView.vue · MainView.vue · components/board/). PO 12-25 22:02 녹화의 길을 그대로 걷는다.
 //   F-PCF-01 (PC 1280) 보드 목록 — 지도의 프로세스를 이름으로 찾고 종류로 거름 → 보드 → 「‹」는 찾던 목록 그대로, 지도에서 연 보드의 「‹」는 지도
-//   F-PCF-02 (PC) 「＋ 신규」 → 첫 단계의 내용 → 건이 열림(출력에 그 내용) → 고쳐 승인 → 「검토」로 따라감: 왼쪽 열 · 연 건 표시, 빈 화면 없음,
+//   F-PCF-02 (PC) 「＋ 신규」 → 첫 단계의 내용 → 첫 단계는 끝나고 「검토」에서 건이 열림(change start-fills-first-step) → 결정 → 「구매 처리」로 따라감: 왼쪽 열 · 연 건 표시, 빈 화면 없음,
 //            「단계 시작」을 다시 묻지 않음, 이름은 접수 내용으로
 //   F-PCF-03 (PC) 결정 — 길마다 단추 · 조건, 「진행 · 간이 처리」 → 다른 사람의 단계는 「단계 시작」을 기다림(결정 단추와 다른 자리)
 //   F-PCF-04 (PC) 거부 — 까닭을 적어야 눌림 → 건이 끝나고 왼쪽은 완료 열 · 까닭이 화면과 산출물 탭에 → 「‹ 보드」 → 찾던 목록
@@ -21,7 +21,7 @@ import { startFakeCompletion } from '../../lib/fakeCompletion.js'
 test.describe.configure({ mode: 'serial', timeout: 600_000 })
 const expect = baseExpect.configure({ timeout: 30_000 })
 test.use({ actionTimeout: 60_000, navigationTimeout: 120_000 })
-const SHOTS = path.join(REPO, 'openspec/changes/process-board-case-flow/e2e')
+const SHOTS = process.env.PBCF_SHOTS || path.join(REPO, 'openspec/changes/process-board-case-flow/e2e')
 const WIDE = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR' }
 const NOWHERE = 'http://127.0.0.1:9'
@@ -187,24 +187,24 @@ test('F-PCF-02 「＋ 신규」 → 접수 → 승인하면 건을 따라간다'
   await shot(p, 'pcf02-new-1280')
   await p.getByRole('button', { name: '닫기' }).first().click()
   const inst = await startFrom(p, '회의실 의자가 부족해요')
-  await expect(p.getByTestId('work-step')).toContainText('요청 접수')
-  await expect(output(p)).toHaveValue('회의실 의자가 부족해요')
-  await expect(btn(p, GO)).toBeVisible()
-  await expect(p.getByTestId('step-ways')).toHaveCount(0)
-  await expect(left(p)).toHaveAttribute('data-col', actId('요청 접수'))
+  await expect(p.getByTestId('work-step')).toContainText('검토')
+  await expect(p.getByTestId('step-ways').locator('li')).toHaveCount(3)
+  await expect(left(p)).toHaveAttribute('data-col', actId('검토'))
   await expect(left(p).locator('[data-current="1"]')).toHaveCount(1)
+  // what was typed is the first step's result, handed in
+  expect((await S.q("select status::text as s, output::text as o from todolist where proc_inst_id=$1 and activity_name='요청 접수'", [inst])).map((x) => [x.s, x.o.includes('회의실 의자가 부족해요')])).toEqual([['DONE', true]])
   await shot(p, 'pcf02-intake-1280')
-  await output(p).fill('회의실 의자 12개 — 3층 회의실, 이번 달 안에')
+  await output(p).fill('예산 안이고 꼭 필요해요')
   // from the press to the next step on screen: the work panel, the left column and the open card in it never go away — also when the engine's
   // word of the move reaches the column before the work screen has read its new step (that read is slow here)
   await p.route('**/api/work/**', async (r) => { if (r.request().method() === 'GET') await new Promise((ok) => setTimeout(ok, 2500)); await r.continue().catch(() => {}) })
   await p.evaluate(() => { window.__gone = []; const see = () => { for (const k of ['work-panel', 'work-board-list', 'work-step']) if (!document.querySelector(`[data-testid="${k}"]`)) window.__gone.push(k); if (document.querySelector('[data-testid="work-loading"]')) window.__gone.push('loading'); if (!document.querySelector('[data-testid="work-board-list"] [data-current="1"]')) window.__gone.push('card'); window.__raf = requestAnimationFrame(see) }; see() })
-  await btn(p, GO).click()
-  await expect(p.getByTestId('work-step')).toContainText('검토')
-  await expect(left(p)).toHaveAttribute('data-col', actId('검토'))
+  await way(p, '구매 처리').click()
+  await expect(p.getByTestId('work-step')).toContainText('구매 처리')
+  await expect(left(p)).toHaveAttribute('data-col', actId('구매 처리'))
   await expect(left(p).locator('[data-current="1"]')).toHaveCount(1)
-  await expect(p.getByTestId('work-sent')).toContainText('이제 「검토」 단계예요')
-  expect(new URL(p.url()).searchParams.get('step')).toBe(actId('검토'))
+  await expect(p.getByTestId('work-sent')).toContainText('이제 「구매 처리」 단계예요')
+  expect(new URL(p.url()).searchParams.get('step')).toBe(actId('구매 처리'))
   // hers again: opened, not held for a 「단계 시작」
   await expect(p.getByTestId('work-panel')).toHaveAttribute('data-state', 'mine')
   await expect(p.getByTestId('work-release')).toHaveCount(0)
@@ -212,8 +212,8 @@ test('F-PCF-02 「＋ 신규」 → 접수 → 승인하면 건을 따라간다'
   expect(await p.evaluate(() => { cancelAnimationFrame(window.__raf); return [...new Set(window.__gone)] })).toEqual([])
   await p.unroute('**/api/work/**')
   // named from what the intake says, on the screen too
-  await expect.poll(() => nameOf(inst)).toContain('회의실 의자 12개')
-  await expect(p.locator('[data-testid="work-panel"] .case')).toContainText('회의실 의자 12개', { timeout: 15_000 })
+  await expect.poll(() => nameOf(inst)).toContain('회의실 의자')
+  await expect(p.locator('[data-testid="work-panel"] .case')).toContainText('회의실 의자', { timeout: 15_000 })
   await shot(p, 'pcf02-followed-1280')
   LAST = inst
   expect(p.errors).toEqual([])
@@ -221,7 +221,7 @@ test('F-PCF-02 「＋ 신규」 → 접수 → 승인하면 건을 따라간다'
 
 test('F-PCF-03 결정 — 고른 길로 간다, 「단계 시작」은 다른 것', async ({ browser }) => {
   const p = await open(browser, GARAM, WIDE, BOARD)
-  await cards(p, actId('검토')).first().click({ timeout: 60_000 })
+  await startFrom(p, '화이트보드 1개')
   await expect(p.getByTestId('step-ways').locator('li')).toHaveCount(3, { timeout: 60_000 })
   await expect(way(p, '구매 처리')).toBeVisible()
   await expect(goes(p, '구매 처리')).toContainText(`→ 「구매 처리」 단계로 · ${COND['구매 처리']}`)
@@ -248,7 +248,6 @@ test('F-PCF-04 거부 — 까닭을 적고 끝난다, 되돌아가는 길은 처
   await p.getByTestId('board-hub-q').fill('비품 요청', { timeout: 60_000 })
   await p.locator(`[data-testid="board-hub-item"][data-map="${PROC}"]`).click()
   const inst = await startFrom(p, '안마의자 1대')
-  await btn(p, GO).click()
   await way(p, '__end__').click()
   await expect(p.getByTestId('work-reject-ok')).toBeDisabled()
   await p.getByTestId('work-reject-box').locator('textarea').fill('업무에 필요한 물품이 아니에요')
@@ -276,15 +275,15 @@ test('F-PCF-05 앞 단계의 로컬 실행은 접힌다', async ({ browser }) =>
   const [{ id: th }] = await S.q(`select id::text as id from pro_threads where kind='process' and ref=$1 and user_id=$2`, [inst, GARAM.id])
   const put = (todoId, activity, state, text) => S.q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'agent','local_run',$2)`, [th, { jobId: crypto.randomUUID(), todoId, instId: inst, activity, state, text, agent: 'codex', label: 'Codex',
     person: '윤가람', device: '윤가람의 맥', lines: [], steers: [], suggestions: [], files: [], knowhow: [] }])
-  await put(await todo('요청 접수'), '요청 접수', 'failed', '로컬 실행이 멈췄어요: 60분이 지났어요')
+  await put(await todo('검토'), '검토', 'failed', '로컬 실행이 멈췄어요: 60분이 지났어요')
   await p.reload()
   await expect(p.locator('.k-local_run')).toBeVisible({ timeout: 60_000 }) // its own step: open
   await expect(p.getByTestId('chat-past-run')).toHaveCount(0)
-  await btn(p, GO).click()
-  await expect(p.getByTestId('work-step')).toContainText('검토')
-  await expect(p.getByTestId('chat-past-run')).toContainText('지난 단계 「요청 접수」의 로컬 실행')
+  await way(p, '구매 처리').click()
+  await expect(p.getByTestId('work-step')).toContainText('구매 처리')
+  await expect(p.getByTestId('chat-past-run')).toContainText('지난 단계 「검토」의 로컬 실행')
   await expect(p.locator('.k-local_run')).toBeHidden()
-  await put(await todo('검토'), '검토', 'done', 'Codex가 끝냈어요')
+  await put(await todo('구매 처리'), '구매 처리', 'done', 'Codex가 끝냈어요')
   await p.reload()
   await expect(p.locator('.k-local_run:visible')).toHaveCount(1, { timeout: 60_000 })
   await p.getByTestId('chat-past-run').scrollIntoViewIfNeeded()
@@ -322,10 +321,8 @@ test('F-PCF-07 휴대폰 390 어둡게 — 같은 길', async ({ browser }) => {
   await noSideScroll(m)
   await shot(m, 'pcf07-board-390-dark')
   await startFrom(m, '택배 상자 20개')
-  await expect(output(m)).toHaveValue('택배 상자 20개')
   await noSideScroll(m)
   await shot(m, 'pcf07-intake-390-dark')
-  await btn(m, GO).click()
   await expect(m.getByTestId('work-step')).toContainText('검토')
   await way(m, '__end__').click()
   await expect(m.getByTestId('work-reject-box')).toBeVisible()

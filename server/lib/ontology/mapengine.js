@@ -389,7 +389,7 @@ export async function stillOpen(todoId) {
 // what comes next. Nothing when it was already closed (a move closed it while the agent worked).
 // by: the person who handed it in · decided: the way they chose at a split (decision.js) — kept on the step's record in the same statement
 // as its end, so whoever takes the case on (this hand-in, or the sweep after a server stopped) takes that way
-export async function finishItem(todoId, payload, { by = null, decided = null } = {}) {
+export async function finishItem(todoId, payload, { by = null, decided = null, named = false } = {}) {
   const [t] = await q(`with ended as (update todolist set output=$2, status='DONE', consumer=null, end_date=${NOW_KST},
                          draft_status = case when agent_orch is not null then 'COMPLETED'::draft_status else draft_status end
                        where id=$1 and status::text not in ('DONE','CANCELLED') returning id, proc_inst_id, activity_name),
@@ -399,7 +399,7 @@ export async function finishItem(todoId, payload, { by = null, decided = null } 
   if (!t) return null
   const [c] = await q(`select id::text as id from pro_po_cases where tenant_id=$1 and $2 = any(instances) and engine='map' limit 1`, [T(), t.proc_inst_id])
   if (c) {
-    await nameFromIntake(c.id, t.id, payload).catch((e) => console.warn('[map] name', e.message))
+    if (!named) await nameFromIntake(c.id, t.id, payload).catch((e) => console.warn('[map] name', e.message))
     await advance(c.id, t.id).catch((e) => console.warn('[map] next step', t.activity_name, e.message))
   }
   return t
@@ -602,11 +602,21 @@ export async function syncInst(was) {
   return r || null
 }
 
+// The first step handed in with the start: whoever started the case did it, whoever its role is bound to (as Process GPT's engine keeps a start
+// form's step). Not opened on anyone's list, not held for a 「진행」, nobody told. The case's name is made from the same words by the start.
+async function handFirst(me, made, values) {
+  const [u] = await q('select username from users where id::text=$1 and tenant_id=$2', [String(me.id), T()])
+  const tool = String(made.row.tool || ''), formId = tool.startsWith('formHandler:') ? tool.slice(12) : `${made.row.activity_id}_form`
+  await q(`update todolist set user_id=$2, username=$3, agent_mode=null, agent_orch=null where id=$1`, [made.todoId, String(me.id), u?.username || me.name || ''])
+  await q(`update pro_case_steps set state='go', why='{}', hold_item=false, updated_at=now() where todo_id=$1`, [made.todoId])
+  return finishItem(made.todoId, { [formId]: values }, { by: me.id, named: true })
+}
+
 // a case starts on the map: its row (the request on it, no 요청 접수 step), its one instance (one bpm_proc_inst row — no definition behind
 // it), the mode its process's stage gives it, who does each role (bindings — picks: what the person changed on the ask card), its
 // conversation, and its first step. typed: started by hand with the first step's content written there (a board's 「＋ 신규」) — the first step
 // is not held for the 「진행」 of the person who just started it, and no agent drafts it
-export async function startMapCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, picks = [], typed = false }) {
+export async function startMapCase(me, { procKey, entry, subject = '', body = '', from = '', customer = '', odds = null, kind = 'manual', file = null, picks = [], typed = false, values = null, check = null, unattended = false }) {
   const view = await procGraph(procKey)
   if (!view.tasks.has(entry)) throw err(400, '그 일은 이 프로세스에 없어요.')
   // (a case is no longer pinned to the map of its start because its process has a 꼭 step: the edge settings are read as each step opens —
@@ -615,15 +625,19 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
   const pin = null
   const skipped = await skippedOf(view, entry)
   const instId = `${MAP_PREFIX}${crypto.randomUUID()}`
-  const request = { subject, body: String(body).slice(0, 3000), customer, sender: from }
+  // the lanes now, kept on the case (sql/070): a change of a lane goes for the cases that start after it — the steps read c.lanes
+  const lanes = await freezeLanes(procKey, [...view.tasks.values()].map(laneRoleOf)).catch((e) => { console.warn('[map] lanes', e.message); return null })
+  // what was written for the first step: handed in with the start, or what it opens with (lib/firstStep.js)
+  const FS = await import('../firstStep.js')
+  const begin = await FS.beginning(me, { view, entry, lanes, how: typed ? 'typed' : unattended ? 'alone' : 'request', subject, body, values, check })
+  body = FS.requestBody(body, begin, typed)
+  const request = { subject, body, customer, sender: from }
   const B = await import('./bindings.js')
   const bindings = await B.resolveBindings(view, entry, { starter: me.id, picks })
   const { modeOfStage } = await import('./runmode.js')
-  // the lanes now, kept on the case (sql/070): a change of a lane goes for the cases that start after it — the steps read c.lanes
-  const lanes = await freezeLanes(procKey, [...view.tasks.values()].map(laneRoleOf)).catch((e) => { console.warn('[map] lanes', e.message); return null })
   const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, entry_odds, instances, snapshots, history, engine, map_pin, request, run_mode, bindings)
                        values ($1,$2,$3,$4,$5,$6,$7,'{}',$8,'map',$9,$10,$11,$12) returning *, bundle as proc`,
-  [T(), procKey, entry, me.id, triggerOf({ kind, subject, from, customer, file }), odds, [instId], JSON.stringify(skipped.map((t) => ({ task: t, state: 'skipped', at: iso() }))), pin, request,
+  [T(), procKey, entry, me.id, { ...triggerOf({ kind, subject, from, customer, file }), ...FS.keptOf(begin) }, odds, [instId], JSON.stringify(skipped.map((t) => ({ task: t, state: 'skipped', at: iso() }))), pin, request,
     modeOfStage(view.proc.status), JSON.stringify(bindings)])
   await keepLanes(c.id, lanes)
   c.lanes = lanes
@@ -644,13 +658,17 @@ export async function startMapCase(me, { procKey, entry, subject = '', body = ''
     staleTitles: [subject || view.proc.name], keep: (n) => keepName(c.id, n) })
     .then((named) => { if (named) emit(me.id, 'process', { instId, type: 'changed' }) })
     .catch((e) => console.warn('[map] name', e.message))
-  const made = await locked(c.id, () => createItem(c, entry, { via: { how: 'entry', from: null, p: odds?.p ?? null, ...(typed ? { typed: true, by: String(me.id) } : {}),
+  const made = await locked(c.id, () => createItem(c, entry, { via: { how: 'entry', from: null, p: odds?.p ?? null, ...(typed || begin.close ? { typed: true, by: String(me.id) } : {}),
     why: odds?.p != null ? `이 요청은 「${entry}」부터 하면 돼요(${odds.measured === false ? '모델이 고름' : pct(odds.p)})` : `「${entry}」부터 시작해요` }, mapAt: pin || now, view }))
-  await afterMade(c, made)
+  // the start is the first step's hand-in: its item is the starter's, done with what they wrote, and the case is at the step after it
+  const closed = begin.close && await handFirst(me, made, begin.values)
+  // (the values are the first step's output now: the copy kept for a stop in between goes)
+  if (closed) await q(`update pro_po_cases set trigger = trigger - 'filled' where id=$1`, [c.id])
+  if (!closed) await afterMade(c, made)
   await syncInst(c)
   emit(me.id, 'process', { instId, type: 'started' })
   const th = view.proc.theta ?? 0.05
-  return { caseId: c.id, instId, instName, engine: 'map', bindings: B.bindingsView(c.bindings), runMode: c.run_mode,
+  return { caseId: c.id, instId, instName, engine: 'map', bindings: B.bindingsView(c.bindings), runMode: c.run_mode, first: c.trigger?.first || null,
     snapshot: { skipped, nodes: unfold(view, entry, th).nodes, procDefId: null, engine: 'map', mapPin: pin } }
 }
 
@@ -775,8 +793,9 @@ export async function todoView(t, { ui: withUi = true, me = null } = {}) {
     checkpoints: checkpointsOf(act), lane: act.lane || null, outputs: act.outputs || [] }
   // the step that takes the request opens with it in its output, to correct and hand in (change process-board-case-flow D2 — it was an empty box,
   // the words only in the 「요청」 tab); a draft, or what was handed in, wins
-  const asked = s?.via?.intake && !t.draft && !t.output ? requestText(s.request) : ''
-  const vals = t.draft || t.output || (asked ? { result: asked } : {})
+  // (by its items' own keys when its definition names them — read from the request at the start, lib/firstStep.js; a case from before: the text)
+  const asked = s?.via?.intake && !t.draft && !t.output ? s.trigger?.filled || (requestText(s.request) ? { result: requestText(s.request) } : null) : null
+  const vals = t.draft || t.output || asked || {}
   // the step's input screen, made for this case and step (lib/stepUi — A2UI v1.0): ui next to form
   const ui = !withUi ? {} : await import('../stepUi/index.js').then((U) => U.viewFor(t, { values: vals[formId] || vals, me })).catch((e) => { console.warn('[step-ui] view', e.message); return {} })
   return { todo: t, step, form, instName: s?.trigger?.subject || t.activity_name, values: vals[formId] || vals, ...ui }

@@ -13,7 +13,7 @@ test('단계의 칸은 양식이나 「남길 것」에서 오고, 낱말의 뜻
   assert.deepEqual(S.fieldsOfStep({}, { fields: FORMS.register }).map((f) => [f.key, f.type]), [['name', 'text'], ['grade', 'choice'], ['contact', 'phone']])
   const out = S.fieldsOfStep({ outputs: [{ key: 'price', name: '단가', type: 'number' }, { name: '검토 의견' }, { name: '도면', format: 'pdf' }] }, { fields: [{ key: 'result', text: '결과', type: 'textarea' }] })
   assert.deepEqual(out.map((f) => f.type), ['number', 'text', 'file']); assert.match(out[1].key, /^o_[0-9a-f]{8}$/)
-  assert.deepEqual(S.fieldsOfStep({ outputs: ['검토 결과', null, { name: ' ' }] }, null), [])
+  assert.deepEqual(S.fieldsOfStep({ name: '검토', outputs: ['검토 결과', null, { name: ' ' }] }, null), [{ key: 'result', name: '검토 결과', type: 'longtext' }], '칸을 정하지 않은 단계는 글 하나를 남긴다')
   const h = S.outputKey({ name: '단가' })
   for (const k of ['result', 'title', 'a2ui', 'extra', '1a', 'a-b', '가격', 'a'.repeat(49)]) assert.equal(S.outputKey({ key: k, name: '단가' }), h, k)
   assert.deepEqual(S.readOutput({ d_form: { amount: 3, extra: { x: 1 }, a2ui: { button: '승인' } } }, 'd_form').values, { amount: 3 })

@@ -54,6 +54,9 @@ async function held(ids, deps) {
   return M.heldTodos(ids).catch(() => new Set())
 }
 
+// (started by hand with the first step's content: the first step's own tab says it — nothing else came with the request)
+const saidOnce = (mc) => mc.trigger?.first === 'done' && !mc.request?.subject && !mc.request?.customer && !mc.request?.sender
+
 // The case at one step for this person. instId; asked: the step the card was in (?step=). → {instance, work}
 //   instance — what the case's page keeps (inst · def · steps · artifacts · threadId — the same shape the instance page reads, so 「건 전체 보기」
 //              opens at once and the conversation under the screen is the case's own)
@@ -102,8 +105,8 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const project = linked && mine.has(linked) ? { id: linked, title: mine.get(linked) } : null
   const base = { board: isMap ? null : def.id, mapBoard: mc?.proc || null, map: isMap ? { caseId: mc?.id || null, engine: mc?.engine || (v.def ? 'bpm' : 'map') } : null,
     project, linkedElsewhere: !!linked && !project, parallel: where.closed ? [] : where.stages.map((k) => ({ key: k, name: columns.find((c) => c.key === k)?.name || k, mine: mineAt.has(k) })) }
-  // (a map case's request — on its row, no 요청 접수 step carries it: the oldest input)
-  const historyAll = (opts) => { const h = W.historyOf(todos, forms, { ...opts, outputs: Object.fromEntries((def.steps || []).map((x) => [x.id, x.outputs || []])) }); const r = mc && !v.def ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
+  // (a map case's request — on its row, no 요청 접수 step carries it: the oldest input · a snapshot case whose start handed the first step in has none either)
+  const historyAll = (opts) => { const h = W.historyOf(todos, forms, { ...opts, outputs: Object.fromEntries((def.steps || []).map((x) => [x.id, x.outputs || []])) }); const r = mc && (!v.def || !todos.some((t) => t.activity_id === 'intake')) && !saidOnce(mc) ? W.requestTab(mc.request, new Date(v.inst.start_date || 0).getTime() || null) : null; return r ? [...h, r] : h }
   // a discarded case (버림 — Classic is_deleted; its trash can bring it back): read only — nothing is moved on, sent, handed in or told
   if (v.inst.is_deleted) return { instance, work: { ...base, parallel: [], state: 'discarded', reason: { code: 'discarded', at: new Date(v.inst.deleted_at || v.inst.updated_at || 0).getTime() || null }, actions: [], history: historyAll(), canDiscard: false } }
   if (!key) return { instance, work: { ...base, state: 'closed', reason: { code: 'closed', at: new Date(v.inst.end_date || v.inst.updated_at || 0).getTime() || null, ...W.rejectedOf(mc?.history) }, actions: [], history: historyAll(), canDiscard: false } }
@@ -136,7 +139,7 @@ export async function workOf(user, instId, { asked = '' } = {}, deps = {}) {
   const form = d?.form || null
   // a case the map runs through a snapshot definition: its first step after 요청 접수 opens with the request too (a map-run one: todoView)
   const values = d?.values || {}
-  const request = isMine && v.def && mc && step.name === mc.entry_task && !t.draft && !t.output && !W.agentWrites(t) ? W.intakeValue(form, mc.request, values) : null
+  const request = isMine && v.def && mc && step.name === mc.entry_task && !t.draft && !t.output && !W.agentWrites(t) ? mc.trigger?.filled || W.intakeValue(form, mc.request, values) : null
   const opened = request ? { ...values, ...request } : values
   // the step's input screen (lib/stepUi — A2UI): its fields, and a button for each way out the server read from the definition (change
   // process-board-case-flow D8). The map's split is read from the map now (mapengine.js decisionOf); not read just now: said so, and nothing is

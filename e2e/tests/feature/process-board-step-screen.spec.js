@@ -291,7 +291,7 @@ test('F-PSS-04 지도에서 바로 도는 건 — 같은 화면, 영업 팀장�
   await p.getByTestId('board-request').getByRole('button', { name: '시작하기' }).click()
   await expect(p.getByTestId('work-panel')).toHaveAttribute('data-state', 'mine', { timeout: 60_000 })
   const inst = decodeURIComponent(new URL(p.url()).pathname.split('/')[2])
-  await btn(p, '승인').click()
+  // (what was typed is the first step's result: the case opens at the step after it — change start-fills-first-step)
   await expect(p.getByTestId('work-step')).toContainText(X.STEP, { timeout: 60_000 })
   const special = `진행 · ${X.SPECIAL}`
   await expect(btn(p, special)).toHaveAttribute('aria-disabled', 'true')
@@ -431,4 +431,34 @@ test('F-PSS-07 채팅의 할 일 카드 — 같은 화면, 맡지 않은 사람 
   const v = (await rowOf(c.todoId)).output[X.FORM.review]
   expect([v.amount, v.decision, v.a2ui.button]).toEqual([35, 'go', GO])
   expect([...n.errors, ...h.errors, ...m.errors, ...p.errors]).toEqual([])
+})
+
+// (change start-fills-first-step, D4) a screen made for the step has fields of its own: what the agent's draft was ticked with is told from what the screen held
+test('F-PSS-08 맞춘 화면 — 초안의 체크는 그대로 내면 두고, 칸을 고치면 다시 확인한다', async ({ browser }) => {
+  LLM.wait = 0
+  const met = ['물은 것에 모두 답했다', '금액과 납품 방법이 답변서와 같다']
+  const made = async (name) => {
+    const c = await seed({ name, draft: { result: '단가 1,200원, 다음 주 납품으로 답했어요.', checkpointCheck: { met, unmet: [] } } })
+    const p = await open(browser, GARAM, WIDE, work(c.inst))
+    await expect(screen(p)).toBeVisible({ timeout: 60_000 })
+    await expect(p.locator('[data-testid="step-screen"][data-screen="made"], [data-testid="step-screen-offer"]').first()).toBeVisible({ timeout: 60_000 })
+    if (await p.getByTestId('step-screen-offer').count()) await p.getByTestId('step-screen-swap').click()
+    await expect(p.getByTestId('work-now').locator('input[type="checkbox"]:checked')).toHaveCount(2)
+    const asked = []
+    p.on('request', (r) => { if (r.url().includes(`/todos/${c.todoId}/check`)) asked.push(r.url()) })
+    return { c, p, asked }
+  }
+  const a = await made('가나기계 — 축 단가 문의')
+  await btn(a.p, GO).click()
+  await expect(a.p.getByTestId('work-step')).toContainText(X.SEND, { timeout: 60_000 })
+  expect(a.asked).toHaveLength(0)
+  const b = await made('다라기계 — 축 단가 문의')
+  await screen(b.p).locator('input[type="number"]').fill('99')
+  await btn(b.p, GO).click()
+  await expect.poll(() => b.asked.length, { timeout: 60_000 }).toBe(1)
+  // (the stand-in model does not answer that: the ticks are the person's to make)
+  await expect(b.p.getByTestId('work-now').locator('input[type="checkbox"]:checked')).toHaveCount(0)
+  expect((await rowOf(b.c.todoId)).st).toBe('IN_PROGRESS')
+  await shot(b.p, 'pss08-edited-1280')
+  for (const x of [a, b]) expect(x.p.errors).toEqual([])
 })

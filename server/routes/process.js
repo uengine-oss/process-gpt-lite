@@ -28,9 +28,15 @@ export function processRoutes(auth) {
     const xml = await proc.getBpmn(req.params.id)
     return xml ? res.type('application/xml').send(xml) : res.status(404).end()
   })
+  // does what is written meet the step's completion criteria — before a start, before a hand-in (change start-fills-first-step — lib/stepCheck.js)
+  const checked = (fn) => async (req, res) => {
+    try { res.json({ check: await fn(req) }) } catch (e) { console.warn('[check]', e.message); res.status(e.status || 500).json({ error: e.message, ...(e.code && e.status ? { code: e.code } : {}) }) }
+  }
+  r.post('/processes/:id/start/check', auth, checked(async (req) => (await import('../lib/firstStep.js')).checkDefStart(req.user, req.params.id, req.body?.values || {})))
+  r.post('/todos/:id/check', auth, checked((req) => engine.checkTodo({ me: req.user, todoId: req.params.id, values: req.body?.values || {}, a2ui: req.body?.a2ui || null })))
   r.post('/processes/:id/start', auth, async (req, res) => {
     try {
-      const out = await engine.startProcess({ me: req.user, session: req.session, defId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId })
+      const out = await engine.startProcess({ me: req.user, session: req.session, defId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId, check: typeof req.body.check === 'string' ? req.body.check : null })
       // started from a project with a folder: its agent steps work on the project's variation (lib/folders/threadFolders.js)
       await linkInstance(req.user.id, req.body.messageId, out?.instId).catch((e) => console.warn('[start] project folder', e.message))
       // started inside a project (its conversation's process card, or a board filtered by it — projectId): the case hangs on that project
@@ -123,7 +129,7 @@ export function processRoutes(auth) {
 
   r.post('/todos/:id/submit', auth, async (req, res) => {
     try {
-      res.json(await engine.submitTodo({ me: req.user, session: req.session, todoId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId, a2ui: req.body.a2ui || null,
+      res.json(await engine.submitTodo({ me: req.user, session: req.session, todoId: req.params.id, values: req.body.values || {}, messageId: req.body.messageId, a2ui: req.body.a2ui || null, check: typeof req.body.check === 'string' ? req.body.check : null,
         decision: req.body.decision && typeof req.body.decision === 'object' ? { to: String(req.body.decision.to || '').slice(0, 300), reason: String(req.body.decision.reason || '').slice(0, 1000) } : null }))
     } catch (e) { console.warn('[submit]', e.message); res.status(e.status || 500).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }) }
   })

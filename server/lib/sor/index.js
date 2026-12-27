@@ -17,6 +17,7 @@ import * as OUT from './outside.js'
 import * as SH from './sheet.js'
 import * as OB from './outbox.js'
 import * as SRC from './sources.js'
+import * as SNAP from './snapshots.js'
 import { read, tableOf, columnOf, own, titleOf, at } from './catalog.js'
 import { ensureHome } from './provision.js'
 import { compile } from './plan.js'
@@ -30,13 +31,27 @@ export async function assertReady() { if (!await ready()) throw err(503, L('회�
 export const canOpen = async (user) => { try { return await ready() && await AC.isMember(user) } catch { return false } }
 const homeFor = async (id) => { const c = id ? await DB.connection(id) : await DB.home(); if (!c) throw AC.denied(); return c }
 
+// which steps the cases of a process went through, and what of them came into the tables (change start-fills-first-step): a link to a step no
+// case takes fills nothing, and that is said instead of 「it will fill by itself」. idle: steps finished, and not one of them is a linked step
+async function used(rows) {
+  const out = new Map(), ids = rows.map((r) => r.id)
+  if (!ids.length) return out
+  const seen = await q(`select process_id, step_id, max(step_name) as name, count(distinct todo_id)::int as n, count(distinct todo_id) filter (where cardinality(tables) > 0)::int as gave from pro_sor_outbox where process_id = any($1::uuid[]) and coalesce(step_id, '') <> 'intake' group by process_id, step_id`, [ids])
+  for (const r of rows) {
+    const mine = seen.filter((x) => x.process_id === r.id), on = new Set((r.links || []).map((l) => l.step)), by = new Map(mine.map((x) => [x.step_id, x])), names = new Map((r.steps || []).map((s) => [s.id, s.name]))
+    out.set(r.id, { done: mine.reduce((a, x) => a + x.n, 0), idle: mine.length > 0 && !mine.some((x) => on.has(x.step_id) && x.gave > 0),
+      passed: mine.filter((x) => !on.has(x.step_id)).map((x) => x.name || x.step_id), empty: mine.filter((x) => on.has(x.step_id) && !x.gave).map((x) => x.name || x.step_id), never: [...on].filter((s) => !by.has(s)).map((s) => names.get(s) || s) })
+  }
+  return out
+}
+
 // ---------- 회사의 테이블 그림 ----------
 export async function model(user) {
   const w = await AC.who(user)
   if (!w.member) throw AC.denied()
   await OB.glance()
   const out = { admin: w.admin, places: [], processes: [], waiting: 0, asked: 0 }
-  const procs = await q(`select p.*, b.links, b.tables from pro_sor_processes p left join pro_sor_bindings b on b.process_id=p.id and b.version=p.binding_version where p.tenant_id=$1 and p.binding_version > 0 order by p.title`, [T()])
+  const procs = await q(`select p.*, b.links, b.tables, b.steps from pro_sor_processes p left join pro_sor_bindings b on b.process_id=p.id and b.version=p.binding_version where p.tenant_id=$1 and p.binding_version > 0 order by p.title`, [T()])
   for (const conn of await DB.connections()) {
     if (conn.state !== 'on') continue
     let cat
@@ -54,8 +69,9 @@ export async function model(user) {
     out.places.push({ ...seen, place: conn.place, can: { change: conn.kind !== 'outside' && w.admin } })
     if (conn.kind !== 'outside') out.home = conn.id
   }
+  const use = await used(procs)
   const homeTables = new Set(out.places.filter((p) => p.kind !== 'outside').flatMap((p) => p.tables.map((t) => t.id)))
-  out.processes = procs.filter((p) => AC.keeps(w, p.proc_kind, p.proc_key) || p.links.some((l) => homeTables.has(l.table))).map((p) => ({ id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, changed: !!p.def_change, manage: AC.keeps(w, p.proc_kind, p.proc_key), tables: [...new Set(p.links.map((l) => l.table))].filter((t) => homeTables.has(t)) }))
+  out.processes = procs.filter((p) => AC.keeps(w, p.proc_kind, p.proc_key) || p.links.some((l) => homeTables.has(l.table))).map((p) => ({ id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, changed: !!p.def_change, idle: p.state === 'on' && !!use.get(p.id)?.idle, done: use.get(p.id)?.done || 0, manage: AC.keeps(w, p.proc_kind, p.proc_key), tables: [...new Set(p.links.map((l) => l.table))].filter((t) => homeTables.has(t)) }))
   out.waiting = out.home ? (await I.list(user, {}, { w })).length : 0
   out.asked = (await changes(user, { state: 'asked' }, { w })).length
   out.keeps = w.admin || w.defs.size > 0
@@ -159,23 +175,26 @@ export async function setOwner(user, tableId, { kind, key }) {
   const conn = await homeFor(null), t = tableOf(await read(conn), tableId)
   if (!t) throw AC.denied()
   if (!key) { await q('delete from pro_sor_owners where connection_id=$1 and table_id=$2', [conn.id, t.id]); return { ok: true } }
-  const at_ = kind ? { kind, key } : await B.kindOf(key)
+  const at_ = kind ? await SNAP.realOf(kind, key) : await B.kindOf(key)
   await SRC.stepsOf(at_.kind, at_.key)
   await q(`insert into pro_sor_owners (connection_id, table_id, tenant_id, proc_kind, proc_key, set_by) values ($1,$2,$3,$4,$5,$6) on conflict (connection_id, table_id) do update set proc_kind=excluded.proc_kind, proc_key=excluded.proc_key, set_by=excluded.set_by, set_at=now()`, [conn.id, t.id, T(), at_.kind, at_.key, user.id])
   return { ok: true }
 }
 
 // ---------- 프로세스 ----------
-// processes that keep no data yet, for the ones who may turn them on
+// the processes this person may turn on. One that keeps data already is told apart (on: its id — its links and tables are opened, not proposed
+// anew), and a definition the map made for some case is none: that is its process (snapshots.js)
 export async function candidates(user) {
-  const w = await AC.who(user)
-  const defs = await q(`select d.id as key, d.name from proc_def d where d.tenant_id=$1 and coalesce(d.isdeleted,false)=false and coalesce(d.type,'') <> 'dmn' and ($2 or lower(d.id) = any($3))
-      and not exists (select 1 from pro_sor_processes r where r.tenant_id=$1 and r.proc_kind='def' and lower(r.proc_key)=lower(d.id) and r.binding_version > 0) order by d.name`, [T(), w.admin, [...w.defs]])
-  const out = defs.map((d) => ({ kind: 'def', key: d.key, name: d.name || d.key }))
+  const w = await AC.who(user), have = new Map()
+  const kept = await q(`select id, proc_kind, proc_key from pro_sor_processes where tenant_id=$1 and binding_version > 0`, [T()])
+  for (const r of kept) { const a = await SNAP.realOf(r.proc_kind, r.proc_key).catch(() => ({ kind: r.proc_kind, key: r.proc_key })); have.set(`${a.kind} ${a.key.toLowerCase()}`, r.id) }
+  const on = (x) => { const id = have.get(`${x.kind} ${x.key.toLowerCase()}`); return id ? { ...x, on: id } : x }
+  const defs = await q(`select d.id as key, d.name from proc_def d where d.tenant_id=$1 and coalesce(d.isdeleted,false)=false and coalesce(d.type,'') <> 'dmn' and ($2 or lower(d.id) = any($3)) order by d.name`, [T(), w.admin, [...w.defs]])
+  const out = defs.filter((d) => !SRC.isSnapshot('def', d.key)).map((d) => on({ kind: 'def', key: d.key, name: d.name || d.key }))
   if (w.admin) {
     try {
-      const MB = await import('../boards/mapBoard.js'), have = new Set((await q(`select proc_key from pro_sor_processes where tenant_id=$1 and proc_kind='map' and binding_version > 0`, [T()])).map((r) => r.proc_key))
-      for (const b of await MB.mapBoards(user)) if (b.id && !have.has(b.id)) out.push({ kind: 'map', key: b.id, name: b.name || b.id })
+      const MB = await import('../boards/mapBoard.js')
+      for (const b of await MB.mapBoards(user)) if (b.id) out.push(on({ kind: 'map', key: b.id, name: b.name || b.id }))
     } catch (e) { console.warn('[company data] map processes', e.message) }
   }
   return out
@@ -190,7 +209,7 @@ export async function binding(user, id) {
   const p = await mine(user, id), b = await OB.bindingOf(p), conn = await homeFor(null), owns = await AC.owners(conn), cat = AC.visible(await AC.who(user), await read(conn), owns)
   const now = await SRC.stepsOf(p.proc_kind, p.proc_key).then((x) => B.snapshot(x.steps)).catch(() => b.steps)
   const [n] = await q(`select count(*) filter (where state='sent')::int as sent, count(*) filter (where state='held')::int as held, count(*) filter (where state='wait')::int as wait from pro_sor_outbox where process_id=$1`, [p.id])
-  return { id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, version: p.binding_version, links: b.links, tables: b.tables, ignored: b.ignored, steps: now, change: p.def_change, counts: n, error: p.last_error ? L('마지막에 넣다가 멈췄어요. 저절로 다시 해요.', 'The last try stopped. It will be tried again by itself.') : null, all: cat.tables.map((t) => ({ id: t.id, label: t.label, columns: own(t).map((c) => ({ id: c.id, label: c.label, kind: c.kind, ref: c.ref?.table || null })) })), owns: [...owns].filter(([, o]) => o.kind === p.proc_kind && o.key.toLowerCase() === p.proc_key.toLowerCase()).map(([t]) => t) }
+  return { id: p.id, kind: p.proc_kind, key: p.proc_key, name: p.title, state: p.state, version: p.binding_version, links: b.links, tables: b.tables, ignored: b.ignored, steps: now, change: p.def_change, counts: n, use: (await used([{ ...p, links: b.links, steps: b.steps }])).get(p.id), error: p.last_error ? L('마지막에 넣다가 멈췄어요. 저절로 다시 해요.', 'The last try stopped. It will be tried again by itself.') : null, all: cat.tables.map((t) => ({ id: t.id, label: t.label, columns: own(t).map((c) => ({ id: c.id, label: c.label, kind: c.kind, ref: c.ref?.table || null })) })), owns: [...owns].filter(([, o]) => o.kind === p.proc_kind && o.key.toLowerCase() === p.proc_key.toLowerCase()).map(([t]) => t) }
 }
 export async function setState(user, id, { state }) {
   const p = await mine(user, id)

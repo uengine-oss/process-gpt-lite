@@ -1,6 +1,6 @@
 // 보드에서 건 하나를 시작에서 결정까지 — 실제 DB(로컬 Supabase, 이 시험만의 회사) · 실제 지도 엔진 코드(PRO_ONTO_ENGINE=map) · 실제 경로(routes/ontology.js),
 // 회사 그래프는 메모리 대역, 이름 짓기는 이 시험 안의 가짜 completion(POST /generate-name — 받은 글을 적어 둔다). change process-board-case-flow.
-//   CF-I-01 「＋ 신규」: 지도 보드가 첫 단계의 내용 칸을 주고, 시작한 건은 첫 단계가 바로 열린다(「진행」을 묻지 않음 · 초안 에이전트 없음) · 프로젝트에 묶임
+//   CF-I-01 「＋ 신규」: 지도 보드가 첫 단계의 내용 칸을 주고, 시작한 건은 첫 단계가 끝나 있고 다음 단계가 바로 열린다(change start-fills-first-step · 「진행」을 묻지 않음 · 초안 에이전트 없음) · 프로젝트에 묶임
 //   CF-I-02 관찰 단계의 프로세스 · 시작 단계가 없는 정의: 시작하지 않는 까닭
 //   CF-I-03 접수 단계의 출력이 요청 내용으로 열리고, 고쳐 낸 내용이 남는다
 //   CF-I-04 결정: 정의의 길이 단추로(조건 글과 함께) · 고른 길로 간다(가장 흔한 길이 아니어도) · 다음 단계가 낸 사람 것이면 바로 열림
@@ -10,7 +10,7 @@
 //   CF-I-08 이름: 접수 내용으로 다시 짓는다 · 사람이 지은 이름은 그대로 · 모델이 없으면 있던 이름 그대로
 //   CF-I-09 서버가 결정 뒤 멈췄다 깨어나도(다시 정하기) 고른 길로 간다
 //   CF-I-10 사안에 따라 꼭: 이 건의 금액 규칙이 맞으면 그 단계를 돌아가는 길이 단추에서 빠지고 서버도 거절한다 · 맞지 않는 건은 그대로
-//   CF-I-11 「프로세스 정의로」 시작한 건(엔진 대역): 「＋ 신규」의 첫 단계가 바로 열린다 · 시작 카드로 시작한 건은 기다린다
+//   CF-I-11 「프로세스 정의로」 시작한 건(엔진 대역): 「＋ 신규」의 첫 단계는 끝나 있고 다음 단계가 바로 열린다 · 시작 카드로 시작한 건은 기다린다
 //   CF-I-14 「프로세스 정의로」 도는 건의 갈림길: 스냅샷의 양식에 결정이 있고, 길마다 그 값을 셈하는 식이 있다 · 고른 길이 엔진에 값으로 간다
 //   CF-I-15 「프로세스 정의로」 도는 건도 꼭 하는 단계 앞에서 거부할 수 있다 · 돌아가는 길은 없다
 //   CF-I-16 「프로세스 정의로」 도는 건의 거부: 건의 기록 · 결정 원장 · 시작한 사람의 알림
@@ -64,12 +64,14 @@ async function engineStarts(b) {
   const inst = b.process_instance_id, step = '요청 접수'
   if (b.activity_id === actId('검토')) { handed.push(b); return {} }
   const who = (b.role_mappings || []).find((r) => r.name === '영업')?.endpoint?.[0] || GARAM.id
+  // (started with its first step done — change start-fills-first-step: that step is handed in, 검토 is next)
+  const began = b.activity_id === actId(step), at = began ? '검토' : step
   await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, participants, current_activity_ids, updated_at)
-           values ($1,'비품',$2,$3,'RUNNING',now() at time zone 'Asia/Seoul',$4,$5,now())`, [inst, b.process_definition_id, TENANT, [String(who)], [actId(step)]])
+           values ($1,'비품',$2,$3,'RUNNING',now() at time zone 'Asia/Seoul',$4,$5,now())`, [inst, b.process_definition_id, TENANT, [String(who)], [actId(at)]])
   await q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date, end_date, output)
-           values (gen_random_uuid(),$1,$2,'윤가람',$3,$3,$4,'intake','요청 접수','DONE',now() at time zone 'Asia/Seoul',now() at time zone 'Asia/Seoul',$5)`, [TENANT, String(who), inst, b.process_definition_id, b.form_values])
+           values (gen_random_uuid(),$1,$2,'윤가람',$3,$3,$4,$6,'요청 접수','DONE',now() at time zone 'Asia/Seoul',now() at time zone 'Asia/Seoul',$5)`, [TENANT, String(who), inst, b.process_definition_id, b.form_values, began ? actId(step) : 'intake'])
   await q(`insert into todolist (id, tenant_id, user_id, username, proc_inst_id, root_proc_inst_id, proc_def_id, activity_id, activity_name, status, start_date)
-           values (gen_random_uuid(),$1,$2,'윤가람',$3,$3,$4,$5,$6,'IN_PROGRESS',now() at time zone 'Asia/Seoul')`, [TENANT, String(who), inst, b.process_definition_id, actId(step), step])
+           values (gen_random_uuid(),$1,$2,'윤가람',$3,$3,$4,$5,$6,'IN_PROGRESS',now() at time zone 'Asia/Seoul')`, [TENANT, String(who), inst, b.process_definition_id, actId(at), at])
   return {}
 }
 const LIMIT = { timeout: 240_000, skip }
@@ -182,10 +184,19 @@ async function start(body, { who = GARAM, proc = PROC, entry = '요청 접수', 
   assert.equal(r.status, 200, JSON.stringify(r.body))
   return caseRow(r.body.caseId)
 }
+// started from words that are not the first step's (a chat card's request — nothing says they fill it): it opens for the owner, who lets it go on
+async function opened(body, rest = {}) {
+  const r = await call(GARAM, 'POST', '/ontology/cases', { proc: PROC, entry: '요청 접수', body, ...rest })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  const c = await caseRow(r.body.caseId)
+  const [g] = await q('select id::text as id from pro_case_steps where case_id=$1', [c.id])
+  assert.equal((await call(GARAM, 'POST', `/ontology/steps/${g.id}`, { action: 'go' })).status, 200)
+  return c
+}
 const workOf = async (who, c, step = '') => (await W.workOf(who, c.instances[0], { asked: step })).work
 const hand = async (who, c, result, decision = null) => { const w = await workOf(who, c); assert.equal(w.state, 'mine', w.reason.code); await E.submitTodo({ me: who, todoId: w.todoId, values: { ...w.values, ...(result ? { result } : {}) }, decision }); return w }
 
-test('CF-I-01 「＋ 신규」 — 첫 단계의 내용으로 시작, 첫 단계가 바로 열린다', LIMIT, async () => {
+test('CF-I-01 「＋ 신규」 — 첫 단계의 내용으로 시작, 첫 단계는 끝나 있고 다음 단계가 바로 열린다', LIMIT, async () => {
   await people()
   const d = await MB.getMapBoard(GARAM, PROC)
   assert.equal(d.canStart, true)
@@ -193,16 +204,17 @@ test('CF-I-01 「＋ 신규」 — 첫 단계의 내용으로 시작, 첫 단계
   const [pj] = await q(`insert into pro_threads(user_id, kind, title) values ($1,'project','비품 정리(가상)') returning id::text as id`, [GARAM.id])
   const c = await start('회의실 의자 12개가 필요해요', { projectId: pj.id })
   const w = await workOf(GARAM, c)
-  assert.deepEqual([w.state, w.step.name, w.agentMode], ['mine', '요청 접수', null])
+  assert.deepEqual([w.state, w.step.name, w.agentMode], ['mine', '검토', null])
+  assert.deepEqual(w.history.map((h) => [h.name, h.fields[0].text]), [['요청 접수', '회의실 의자 12개가 필요해요']])
   assert.equal(w.project?.id, pj.id)
-  // the same start from a chat card (not typed on a board) still waits for its owner's 「진행」 — 제안 단계는 그대로
+  // the same start from a chat card (not typed on a board), its words not known to fill the step: it waits for its owner's 「진행」 — 제안 단계는 그대로
   const r = await call(GARAM, 'POST', '/ontology/cases', { proc: PROC, entry: '요청 접수', subject: '의자', body: '의자' })
   assert.equal((await workOf(GARAM, await caseRow(r.body.caseId))).reason.code, 'held')
   // nothing typed: nothing started
   assert.equal((await call(GARAM, 'POST', '/ontology/cases', { proc: PROC, entry: '요청 접수', body: '  ', typed: true })).status, 400)
   // an adopted process (an agent drafts a person's step first): what was typed here is not drafted over
   const a = await start('프린터 용지 5상자', { proc: AUTO })
-  assert.deepEqual([(await workOf(GARAM, a)).agentMode, (await workOf(GARAM, a)).values.result], [null, '프린터 용지 5상자'])
+  assert.deepEqual((await q('select status::text as status, agent_mode::text as mode, output from todolist where proc_inst_id=$1 and activity_name=$2', [a.instances[0], '요청 접수'])).map((t) => [t.status, t.mode, Object.values(t.output)[0].result]), [['DONE', null, '프린터 용지 5상자']])
 })
 
 test('CF-I-02 시작하지 않는 프로세스는 까닭을 말한다', LIMIT, async () => {
@@ -215,7 +227,7 @@ test('CF-I-02 시작하지 않는 프로세스는 까닭을 말한다', LIMIT, a
 
 test('CF-I-03 접수 단계의 출력은 요청 내용으로 열리고 고쳐 낼 수 있다', LIMIT, async () => {
   await people()
-  const c = await start('모니터 받침대 3개\n디자인팀 자리')
+  const c = await opened('모니터 받침대 3개\n디자인팀 자리')
   const w = await hand(GARAM, c, '모니터 받침대 4개 — 디자인팀 자리(수량 고침)')
   assert.equal(w.values.result, '모니터 받침대 3개\n디자인팀 자리')
   const n = await workOf(GARAM, c)
@@ -227,8 +239,6 @@ test('CF-I-03 접수 단계의 출력은 요청 내용으로 열리고 고쳐 �
 test('CF-I-04 결정 — 정의의 길이 단추로, 고른 길로 간다', LIMIT, async () => {
   await people()
   const c = await start('화이트보드 펜 2상자')
-  assert.equal((await workOf(GARAM, c)).ways, null, '한 길 단계에는 결정 단추가 없다')
-  await hand(GARAM, c)
   const w = await workOf(GARAM, c)
   // 윤가람 handed in 요청 접수 and 검토 is hers too: it opened by itself (제안 — it asked for 「진행」 before)
   assert.deepEqual([w.state, w.step.name], ['mine', '검토'])
@@ -245,7 +255,6 @@ test('CF-I-04 결정 — 정의의 길이 단추로, 고른 길로 간다', LIMI
 test('CF-I-05 거부 — 까닭을 적고 건이 끝난다', LIMIT, async () => {
   await people()
   const c = await start('안마의자 1대')
-  await hand(GARAM, c)
   const w = await workOf(GARAM, c)
   const go = (decision) => E.submitTodo({ me: GARAM, todoId: w.todoId, values: { result: '업무용이 아님' }, decision })
   await code(go({ to: '__end__' }), 'reason')
@@ -267,7 +276,6 @@ test('CF-I-05 거부 — 까닭을 적고 건이 끝난다', LIMIT, async () => 
 test('CF-I-13 두 화면에서 함께 결정하면 먼저 낸 결정만 남는다', LIMIT, async () => {
   await people()
   const c = await start('형광펜 3개')
-  await hand(GARAM, c)
   const w = await workOf(GARAM, c)
   const both = await Promise.allSettled([{ to: '구매 처리' }, { to: '__end__', reason: '재고가 있어요' }].map((decision) => E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision })))
   const [ok, late] = [both.filter((x) => x.status === 'fulfilled'), both.filter((x) => x.status === 'rejected')]
@@ -281,7 +289,6 @@ test('CF-I-13 두 화면에서 함께 결정하면 먼저 낸 결정만 남는�
 test('CF-I-06 거부할 길이 정의에 없으면 「거부」를 더한다', LIMIT, async () => {
   await people()
   const c = await start('배송이 언제 오나요', { proc: OPEN, entry: '문의 접수' })
-  await hand(GARAM, c)
   const w = await workOf(GARAM, c)
   assert.deepEqual(w.ways.map((o) => [o.kind, o.to]).slice(-1), [['reject', '__end__']])
   assert.equal(w.ways.at(-1).added, true)
@@ -292,7 +299,6 @@ test('CF-I-06 거부할 길이 정의에 없으면 「거부」를 더한다', L
 test('CF-I-07 다음 단계가 다른 사람 것이면 그대로 「진행」을 기다린다', LIMIT, async () => {
   await people()
   const c = await start('테이프 1개')
-  await hand(GARAM, c)
   await hand(GARAM, c, '소액', { to: '간이 처리' }) // 설계 — 도윤서
   const w = await workOf(GARAM, c)
   assert.deepEqual([w.reason.code, w.actions.includes('release')], ['held', true])
@@ -301,7 +307,7 @@ test('CF-I-07 다음 단계가 다른 사람 것이면 그대로 「진행」을
 
 test('CF-I-08 이름 — 접수 내용으로 다시 짓고, 사람이 지은 이름은 그대로', LIMIT, async () => {
   await people()
-  const c = await start('요청이 있어요')
+  const c = await opened('요청이 있어요')
   await until(async () => (await nameOf(c)) === 'AI · 요청이 있어요')
   await until(async () => (await caseRow(c.id)).trigger.names.length === 2)
   naming.asked.length = 0
@@ -312,7 +318,7 @@ test('CF-I-08 이름 — 접수 내용으로 다시 짓고, 사람이 지은 이
   await hand(GARAM, c, '좋아요', { to: '구매 처리' })
   assert.equal(naming.asked.length, 1)
   // a person renamed it before the intake was handed in
-  const p = await start('책상')
+  const p = await opened('책상')
   await until(async () => (await nameOf(p)) === 'AI · 책상')
   await until(async () => (await caseRow(p.id)).trigger.names.length === 2)
   await q('update bpm_proc_inst set proc_inst_name=$2 where proc_inst_id=$1', [p.instances[0], '봄맞이 책상 교체'])
@@ -321,12 +327,12 @@ test('CF-I-08 이름 — 접수 내용으로 다시 짓고, 사람이 지은 이
   assert.equal(await nameOf(p), '봄맞이 책상 교체')
   // the first step handed in while the start is still being named: the intake's name wins
   naming.slow = '빨리'
-  const r = await start('빨리')
+  const r = await opened('빨리')
   await hand(GARAM, r, '3층 정수기 필터 교체')
   await until(async () => (await nameOf(r)) === 'AI · 3층 정수기 필터 교체')
   // no model: the name stays as it was given at the start (Lite makes no name by rule), and the next answer would still take its place
   naming.off = true
-  const n = await start('도움 요청')
+  const n = await opened('도움 요청')
   assert.match(await nameOf(n), /^비품 요청\(가상\) · \d+월 \d+일/)
   await hand(GARAM, n, '창고 선반 수리\n2번 선반')
   assert.match(await nameOf(n), /^비품 요청\(가상\) · \d+월 \d+일/)
@@ -336,7 +342,6 @@ test('CF-I-08 이름 — 접수 내용으로 다시 짓고, 사람이 지은 이
 test('CF-I-09 결정한 뒤 서버가 멈췄다 깨어나도 고른 길로 간다', LIMIT, async () => {
   await people()
   const c = await start('건전지 10개')
-  await hand(GARAM, c)
   const w = await workOf(GARAM, c)
   // the hand-in is written, the next step was not made (the server stopped there): the sweep decides it again
   await q(`update pro_case_steps set act = act || $2::jsonb where todo_id=$1`, [w.todoId, JSON.stringify({ by: GARAM.id, decided: { to: '간이 처리', kind: 'go', label: '진행 · 간이 처리', cond: '' } })])
@@ -355,18 +360,16 @@ test('CF-I-10 이 건의 규칙이 꼭으로 만드는 단계는 단추로도 �
     [TENANT, PROC, e.event, e.task, JSON.stringify([{ when: { field: 'amount', op: '>=', value: 5000000 }, then: 'required' }])])
   try {
     const big = await start('회의실 책상 교체 — 합계 1,240만 원')
-    await hand(GARAM, big)
     const w = await workOf(GARAM, big)
     assert.deepEqual(w.ways.map((o) => [o.kind, o.to]), [['go', '구매 처리'], ['reject', '__end__']])
     await code(E.submitTodo({ me: GARAM, todoId: w.todoId, values: {}, decision: { to: '간이 처리' } }), 'no_way')
     assert.equal((await workOf(GARAM, big)).state, 'mine')
     const small = await start('볼펜 — 합계 3만 원')
-    await hand(GARAM, small)
     assert.deepEqual((await workOf(GARAM, small)).ways.map((o) => o.to), ['구매 처리', '간이 처리', '__end__'])
   } finally { await q('delete from pro_edge_conditions where tenant_id=$1', [TENANT]) }
 })
 
-test('CF-I-11 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫 단계는 바로 열린다', LIMIT, async () => {
+test('CF-I-11 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫 단계는 끝나 있고 다음 단계가 바로 열린다', LIMIT, async () => {
   await people()
   const R = await import('../lib/ontology/run.js')
   const RM = await import('../lib/ontology/runmode.js')
@@ -378,7 +381,8 @@ test('CF-I-11 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫
   const a = await go(true)
   assert.deepEqual([a.c.engine, a.gate.act], ['bpm', 'person'])
   const w = await workOf(GARAM, a.c)
-  assert.deepEqual([w.state, w.step.name, Object.values(w.values)], ['mine', '요청 접수', ['회의실 의자 12개']])
+  assert.deepEqual([w.state, w.step.name, Object.values(w.values)], ['mine', '검토', []])
+  assert.deepEqual((await q(`select activity_id, output from todolist where proc_inst_id=$1 and status::text='DONE'`, [a.c.instances[0]])).map((t) => [t.activity_id, Object.values(t.output)[0].result]), [[actId('요청 접수'), '회의실 의자 12개']])
   // from a chat card: its owner's 「진행」 first, as before
   assert.equal((await go(false)).gate.act, 'wait')
 })
@@ -386,7 +390,7 @@ test('CF-I-11 「프로세스 정의로」 도는 건도 「＋ 신규」의 첫
 // a case of the snapshot definition, moved on to 검토 by the engine
 async function bpmAtReview() {
   const R = await import('../lib/ontology/run.js')
-  const r = await R.startCase(GARAM, { procKey: PROC, entry: '요청 접수', body: '회의실 의자 12개', engine: 'bpm', typed: true })
+  const r = await R.startCase(GARAM, { procKey: PROC, entry: '요청 접수', body: '회의실 의자 12개', engine: 'bpm' })
   const c = await caseRow(r.caseId), inst = r.instId
   // the engine moved it on to 검토
   const [first] = await q(`update todolist set status='DONE', end_date=now() at time zone 'Asia/Seoul', output='{}' where proc_inst_id=$1 and status::text='IN_PROGRESS' returning proc_def_id`, [inst])
@@ -504,7 +508,6 @@ test('CF-I-16 「프로세스 정의로 도는 건의 거부도 건의 기록 ·
 test('CF-I-12 갈래를 읽지 못하면 그렇다고 한다', LIMIT, async () => {
   await people()
   const c = await start('스테이플러 2개')
-  await hand(GARAM, c)
   const mapengine = { ...M, decisionOf: async () => { throw new Error('graph away') } }
   const w = (await W.workOf(GARAM, c.instances[0], {}, { mapengine })).work
   assert.deepEqual([w.state, w.ways, w.waysFailed], ['mine', null, true])

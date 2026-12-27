@@ -76,6 +76,7 @@ export async function listDefinitions(search) {
   return rows.map((r) => ({ id: r.id, name: r.name, description: describe(r.description, { description: r.ddesc, shortDescription: r.dshort }), saved_at: r.saved_at }))
 }
 
+const plainStart = async (first) => { const f = (await import('./firstStep.js')).plainForm(first); return f.fields.length ? f : null }
 export async function getDefinition(id) {
   const [r] = await q('select id, name, description, definition from proc_def where id=$1 and tenant_id=$2', [id, T()])
   if (!r) return null
@@ -110,7 +111,8 @@ export async function getDefinition(id) {
     // (id · properties: a split's expression, its default and priority — which way a choice takes, lib/stepUi/ways.js)
     flows: (def.sequences || []).map((x) => ({ id: x.id, name: typeof x.name === 'string' ? x.name : '', source: x.source, target: x.target, condition: typeof x.condition === 'string' ? x.condition : '', properties: x.properties || null })),
     firstActivity: first?.id || null,
-    startForm: first?.kind === 'human' ? await getForm(first.formId) : null,
+    // (a first step no one drew a form for: the items it lists, else one text — what is written there is its output, change start-fills-first-step)
+    startForm: first?.kind === 'human' ? await getForm(first.formId) || await plainStart(first) : null,
   }
 }
 

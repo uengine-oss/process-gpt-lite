@@ -244,10 +244,10 @@ async function take(user, run, list, { engine, c }) {
 }
 // the steps as the company's data reads them, before the process is there (sor/sources.js stepsOf gives the same once it is)
 async function stepsOf(spec, engine) {
-  const { fieldsOfStep } = await import('../sor/sources.js')
-  if (engine === 'def') return { name: spec.name, steps: X.formsOf(spec).map((f, i) => ({ id: f.step, name: spec.steps[i].name, role: spec.steps[i].role, formId: f.id, fields: fieldsOfStep({}, f) })) }
+  const { fieldsOfStep, withCase } = await import('../sor/sources.js')
+  if (engine === 'def') return { name: spec.name, steps: X.formsOf(spec).map((f, i) => ({ id: f.step, name: spec.steps[i].name, role: spec.steps[i].role, formId: f.id, fields: withCase(fieldsOfStep({ name: spec.steps[i].name }, f), !i) })) }
   const { taskDefinition } = await import('../ontology/taskdef.js')
-  return { name: spec.name, steps: await Promise.all(spec.steps.map(async (s) => ({ id: X.mapActId(s.name), name: s.name, role: s.role, formId: `onto-map_${X.mapActId(s.name)}_form`, fields: fieldsOfStep(await taskDefinition(s.name, { definition_md: X.taskMd(s) }), null) }))) }
+  return { name: spec.name, steps: await Promise.all(spec.steps.map(async (s, i) => ({ id: X.mapActId(s.name), name: s.name, role: s.role, formId: `onto-map_${X.mapActId(s.name)}_form`, fields: withCase(fieldsOfStep({ ...await taskDefinition(s.name, { definition_md: X.taskMd(s) }), name: s.name }, null), !i) }))) }
 }
 // its tables and the lines from its steps. An update whose lines the company changed keeps the company's
 async function keep(user, S, x, pack, engine, did) {

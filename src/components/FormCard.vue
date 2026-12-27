@@ -20,6 +20,8 @@ const props = defineProps({
   readonly: Boolean,
   submitLabel: { type: String, default: '제출' },
   busy: Boolean,
+  // may be sent with nothing filled in (a first step no one drew a form for)
+  optional: Boolean,
   // no footer, Enter hands nothing in: the work screen (components/board/WorkPanel.vue) hands the form in from its action row (승인 · the step's
   // choices) and reads what is typed now (model, exposed below)
   bare: Boolean,
@@ -91,7 +93,7 @@ async function upload(f, e) {
     </div>
     <div v-if="!readonly && !bare" class="foot">
       <button v-if="$attrs.onCancel" type="button" class="ghost press" @click="emit('cancel')">취소</button>
-      <button class="dark-btn" :disabled="busy || !filled">{{ busy ? '보내는 중…' : submitLabel }}</button>
+      <button class="dark-btn" :disabled="busy || (!filled && !optional)">{{ busy ? '보내는 중…' : submitLabel }}</button>
     </div>
   </form>
 </template>

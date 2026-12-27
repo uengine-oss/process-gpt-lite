@@ -10,6 +10,7 @@
 //   - screen.locked: the buttons this person may not press — off, and pressing one says why (emit 'help' → PermitHelp).
 import { ref, shallowRef, computed, watch, nextTick, defineAsyncComponent } from 'vue'
 import FormCard from '../FormCard.vue'
+import { touchedOf } from '../ontology/handInCheck.js'
 // (the renderer loads only when a screen is shown)
 const A2uiSurface = defineAsyncComponent(() => import('../a2ui/A2uiSurface.vue'))
 
@@ -77,9 +78,15 @@ function swap(k) {
 // values from elsewhere (the agent wrote the draft again, the conversation's model filled it): over what is typed
 function fill(values) {
   const v = values || {}
+  filled = { ...filled, ...v } // (what the person typed before it came stays their own change: the agent's draft did not look at it)
   if (fields.value.length) { formValues.value = { ...formValues.value, ...(formRef.value?.model || {}), ...v }; ver.value++ }
   if (message.value) show(which.value, { ...current(), ...v })
 }
+// what the screens were filled with, each field of either — the person's own changes are told from it (touched, handInCheck.js)
+let filled = { ...props.values }
+const given = () => ({ ...(source('plain')?.createSurface?.dataModel?.form || {}), ...(source('made')?.createSurface?.dataModel?.form || {}) })
+filled = { ...filled, ...given() }
+const touched = () => touchedOf(typed(), { ...given(), ...filled })
 const typed = () => ({ ...formValues.value, ...(formRef.value?.model || {}), ...current() })
 function broken() { if (which.value === 'made') { failed.value = true; show('plain', kept.plain || {}) } else emit('failed') }
 
@@ -105,7 +112,7 @@ function submitForm(values) {
 }
 const ownForm = computed(() => props.card && props.screen.uiMode === 'form' && lone.value && !props.screen.locked?.length)
 const lockedWhy = (w) => props.screen.locked?.find((l) => l.action === `way:${w.event}`)?.why || ''
-defineExpose({ typed, fill, reject: stop, surfaceId: () => message.value?.createSurface?.surfaceId || '' })
+defineExpose({ typed, touched, fill, reject: stop, surfaceId: () => message.value?.createSurface?.surfaceId || '' })
 </script>
 
 <template>
