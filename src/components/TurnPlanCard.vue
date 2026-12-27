@@ -4,6 +4,8 @@
 // the progress panel (TurnProgress.vue). When the turn ends the card goes; the answer keeps the plan folded (Message.vue).
 import { computed } from 'vue'
 import Icon from './Icon.vue'
+// 「더 높은 모델로」 — this work given to a higher model on the way (change raise-model-and-learn)
+import RaiseButton from './RaiseButton.vue'
 import { dur, elapsed, doneOf, cardView } from '../turnView.js'
 
 const props = defineProps({ turn: Object, now: Number })
@@ -31,6 +33,7 @@ const fallback = computed(() => t.value.plan?.source === 'fallback')
       </li>
     </ol>
     <p v-if="live.text && !reading" class="live" data-testid="turn-live"><span v-if="live.raw" data-no-i18n>{{ live.text }}</span><template v-else>{{ live.text }}</template></p>
+    <RaiseButton v-if="t.raise && !reading" :turn="t" />
     <div class="foot">
       <span class="time" data-testid="turn-elapsed">{{ dur(elapsed(t, now)) }}</span>
       <span v-if="steps.length" class="count" data-testid="turn-count">계획 {{ done }}/{{ steps.length }}</span>

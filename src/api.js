@@ -169,7 +169,7 @@ export async function api(path, { method = 'GET', body, raw, signal } = {}) {
     const t = await r.text()
     let m = t, extra = {}
     // (a refusal that says where something went or who is concerned — 409 moved {place}, confirm_members {members}: the caller follows it)
-    try { const j = JSON.parse(t); m = j.error ? withDetail(j) : t; if (j.conflicts) extra = { conflicts: j.conflicts }; if (j.code) extra.code = j.code; if (j.place) extra.place = j.place; if (j.members) extra.members = j.members } catch { /* plain text */ }
+    try { const j = JSON.parse(t); m = j.error ? withDetail(j) : t; if (j.conflicts) extra = { conflicts: j.conflicts }; if (j.code) { extra.code = j.code; extra.data = j } if (j.place) extra.place = j.place; if (j.members) extra.members = j.members; if (typeof j.purpose === 'string') extra.purpose = j.purpose } catch { /* plain text */ }
     // an error page made by something in front of the server (Cloudflare's 502 page, a proxy's): its markup
     // is no message — say the server did not answer, with the status (2026-11-23: the Telegram card showed HTML)
     if (m === t && htmlPage(r, t)) m = `서버가 응답하지 못했어요 (${r.status}). 잠시 후 다시 시도해 주세요.`
@@ -231,7 +231,7 @@ export async function stream(path, body, onEvent, { onAccepted, signal } = {}) {
 const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'panelapp', 'panelapp.rows', 'panelapp.deleted', 'panelapp.changed', 'status', 'browser.frame', 'browser.click', 'process', 'mission', 'notifications', 'agenda', 'team', 'meeting', 'local_presence',
   // a chat turn while it runs: its plan, stage, to-dos, steps and notes (server lib/turnPlan.js — the plan card and the progress panel), and a
   // to-do active for long (turn.notice — its line in the panel and the pill's amber dot)
-  'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.notice', 'turn.end',
+  'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.notice', 'turn.raise', 'turn.end',
   // a project's plan changed (server lib/projectNote.js — an automatic update, 계획에 넣기, an undo): its chip and sheet load it again
   'projectNote',
   // a conversation of the chat moved into a project, or back (server lib/conversationMove.js): every screen of the person follows

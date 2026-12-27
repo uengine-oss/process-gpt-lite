@@ -5868,7 +5868,7 @@ pg · pg-pool 을 올릴 때는 DBX-U 를 반드시 돌린다 — 질의할 수 
 |---|---|---|
 | F-MR-02 | 채팅 입력창에서 계획 수립 선택 → 이번 글의 외부 전달 허용 여부, 전환과 승인·재사용 확인 | ✅ feature 1건 |
 | F-MR-01 | 외부 전달 미동의 시 중단 → 전환 뒤 저장 거절 → 다시 실행해 승인 → 내 스킬 목록과 다음 글 로컬 성공 확인 | ✅ feature 1건 |
-| F-MR-03 | 실제 Lite (PC 1280): 꺼진 회사는 + 메뉴에 없음 → 관리자가 `/settings/system` 「단계별 모델 전환」을 켜고 로컬 · 중간 · Haiku 모델을 적음(Opus 기본 꺼짐 · 보관 90일) → `/chat` 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 · 중간 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 · Opus 호출 없음 | ✅ feature 1건 |
+| F-MR-03 | 실제 Lite (PC 1280): 꺼진 회사는 + 메뉴에 없음 → 관리자가 `/settings/system` 「단계별 모델 전환」에서 「작업이 실패하면 다음 모델로」를 켜고 첫 세 등급의 모델을 적음(예전 기본값의 넷째 등급 꺼짐 · 보관 90일) → `/chat` 계획 수립 · 미동의 시 로컬에서 멈춤 → 동의 → 로컬 · 중간 실패 → Claude Haiku 성공 → 승인 → `/settings/skills` 「내 스킬 · 비공개」 → 다음 계획 로컬 첫 시도 성공 · Opus 호출 없음 | ✅ feature 1건 |
 | F-MR-04 | 실제 Lite `/settings/skills` (PC 1280): 「글에서 항목 추출하기」 할 일 → 로컬 원문에 없는 인용 → 중간 모델 성공 → 저장 안 함 | ✅ feature 1건 |
 | F-MR-05 | 휴대폰 390 밤: 채팅 탭의 카드 세 장 · + 메뉴의 이번 답변 방식 · 시스템 설정의 단계 · 설정 › 스킬, 가로 넘침 없음 | ✅ feature 1건 |
 
@@ -6171,7 +6171,43 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run sff -- npx playwright test --proje
 | 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-SFF-06 | feature | ✅ |
 | 실제 모델의 판단 · 실제 completion 으로 끝까지 · 운영의 옛 이음 | — | — | 남은 일 | ✗ |
 
-### 216. 옮긴 이음의 제목은 건 이름 · 기다리는 건은 테이블에 보임 (변경 `openspec/changes/keep-title-on-moved-binding`(ADR `design.md`), 스펙 델타 `company-data`)
+### 216. 더 높은 모델로 — 끝난 답과 일하는 중에서 올리기 · 회사가 정하는 등급 사다리 · 이어받기 (변경 `openspec/changes/raise-model-and-learn`(ADR `design.md`), 스펙 `raise-model`)
+
+자기 스택(`lib/raiseStack.js` — BFF 8958 · Vite 5358부터 빈 포트, 대역 게이트웨이 8956 · 대역 에이전트 서비스 8957, 회사 `raise-ui`)과 개발 DB(SQL 090 · 100)를 쓴다. 에이전트와 모델은 대역이다. 쓰는 법과 켜는 차례는 [`docs/raise-model/README.md`](../docs/raise-model/README.md).
+
+| 무엇을 | 근거 | 시험 | 단계 | 상태 |
+|---|---|---|---|---|
+| 휴대폰 390: 끝난 답의 단추 → 회사 밖으로 보낼지 확인 → 2초 안에 카드 → 앞 답은 접히고 누가 어느 등급으로 올렸는지. 다른 제공자는 새로 묻고, 맨 위에서는 아쉬운 점을 적어 다시 | 녹화 12-27 | F-RM-01 · `raise.test.js` · `raiseView.test.js` | feature · 단위 | ✅(모델 · 에이전트는 대역) |
+| 휴대폰 390 밤: 일하는 중에 올리기 → 일정이 이미 만들어졌으면 먼저 묻기 → 「한 일은 두고 이어 하기」 → 답 하나 · 일정 하나, 다른 창과 새로 고침에도 같은 상태 | 녹화 12-27 | F-RM-02 · `raise.integration` | feature · DB | ✅ |
+| PC 1280: 「확인 못 함」 답에는 권하는 글, 잘 끝난 답에는 단추만, 저절로 다시 돌지 않음 · 키보드로 등급 고르기 | 녹화 12-27 | F-RM-03 | feature | ✅ |
+| 관리자가 등급을 정함(제안 · 써 보기 · 없는 모델 거절 · 사라진 모델 「쓸 수 없음」), 휴대폰에서 넘치지 않음 | design | F-RM-04 · `raise.integration` | feature · DB | ✅ |
+| 요금제에 없는 등급 · 다 쓴 횟수 · 영어 화면 | design | F-RM-05 · `raise.integration` | feature · DB | ✅ |
+| 에이전트 서비스가 옛 판이면 단추가 없고 관리자에게 까닭 · 비밀이 없는 설치의 턴은 예전 그대로 | design | F-RM-06 · RM-08 | feature · DB | ✅ |
+| 고르는 동안 다른 구성원 · 다른 하위 대화의 메시지로는 닫히지 않음(RM-26) · 주인 서버가 사라진 뒤 다시 올리기(RM-29) · 에이전트 없이 처리된 메시지가 단추를 없애지 않음(RM-30) · 두 번 올린 뒤 실패하면 바로 앞 등급이 이음(RM-31 · 32) · 오류 뒤 한 번 더 할 때도 바깥에 한 일은 잠금(RM-33) · 이름이 todo로 시작하는 연결 도구도 판정(RM-34) · 바깥에 한 일은 20번 올려도 두 번 하지 않음 · 남의 일 · 겹쳐 누르기 · 서버가 둘일 때 | design | `raise.integration` | DB | ✅ |
+| 실제 모델이 다른 제공자의 대화를 이어받음 | design | — | 남은 일(tasks 0.3) | ✗ |
+
+### 217. 지난날의 표를 변경 기록으로 만들어 하루 사본과 견주기 (변경 `openspec/changes/restore-from-change-log`(ADR `design.md`), 스펙 델타 `company-data`)
+
+자기 스택(회사 `sor-test-rfcl`), 모델은 부르지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다(기준 사본은 비공개 저장소까지 쓴다). 회사 · 사람은 모두 지어낸 것. 날짜가 지나는 것은 앞선 날의 결과를 적어 넣어 앞당긴다.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/restore-from-log.integration.test.js       # RL-01~09 (DB)
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-base-and-check.integration.test.js   # KB-01~12 (DB · 저장소)
+cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --project=feature tests/feature/restore-from-change-log.spec.js --workers=1   # F-RFC-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 구조가 바뀐 날 · 지운 개인정보 · 합치기 · 시트와 SQL · 이레 · 다시 되돌리기 | design D1 · D3 | RL-01~08 | DB | ✅ |
+| 만들 수 없으면 까닭 · 기준 사본이 메움 | design D2 | RL-09 · KB-02 | DB | ✅ |
+| 기준 사본의 암호화 · 비공개 · 개인정보를 지우면 버림 · 한도 | design D4 | KB-01 · 03 · 04 · 12 | DB · 저장소 | ✅ |
+| 날마다 견주기 · 알림 하나 · 나누어 보기 · 서버 둘 | design D5 | KB-05 · 06 · F-RFC-02 | DB · feature | ✅ |
+| 사본을 멈추는 기준 · 어긋나면 다시 · 있던 사본은 그대로 | design D6 | KB-07 · F-RFC-01 | DB · feature | ✅ |
+| 옛 집을 서버가 올림 · 하루의 차례 · 지난날의 표 꺼내기 · 관리자만 · 회사가 가진 DB | design D4 · D7 · D8 | KB-08~11 | DB | ✅ |
+| 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-RFC-03 | feature | ✅ |
+| 실제 자료로 열나흘 | — | — | 남은 일 | ✗ |
+
+### 218. 옮긴 이음의 제목은 건 이름 · 기다리는 건은 테이블에 보임 (변경 `openspec/changes/keep-title-on-moved-binding`(ADR `design.md`), 스펙 델타 `company-data`)
 
 자기 스택(회사 `sor-test-ktd`) · 그래프는 대역, 모델은 부르지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람은 모두 지어낸 것. 사진은 `e2e/reports/keep-title`(`KTD_SHOTS` 로 바꿈).
 

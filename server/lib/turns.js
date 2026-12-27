@@ -35,6 +35,9 @@ export function enqueue({ userId, threadId, conv = null, jwt = '' }) {
 // turns that came before this one and are still in flight
 const earlier = (t) => [...live.values()].filter((x) => x !== t && x.seq < t.seq && !x.finished)
 
+// this person's turns that came after this one in its thread and are still in flight (lib/raise/run.js — did they say something more)
+export const behind = (t) => [...live.values()].filter((x) => x.seq > t.seq && !x.finished && x.threadId === t.threadId && x.userId === t.userId)
+
 // another turn of this thread is in flight (a routed turn then asks the router first which
 // conversation it belongs to, so it knows whether it has to wait)
 export const busyThread = (t) => earlier(t).some((x) => x.threadId === t.threadId)

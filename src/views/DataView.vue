@@ -78,7 +78,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
         </template>
         <DataStats v-else-if="m && tab === 'stats'" ref="stats" @ask="go('map'); talkOpen = true" />
         <DataIssues v-else-if="m && tab === 'issues'" @changed="load" @links="links" />
-        <DataChanges v-else-if="m" @changed="load" />
+        <DataChanges v-else-if="m" :admin="!!m.admin" @changed="load" />
       </template>
     </div></div>
     <DataSetup v-if="box?.kind === 'setup'" :process="box.process || null" @close="box = null" @done="setUp" />

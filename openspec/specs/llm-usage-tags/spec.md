@@ -39,7 +39,7 @@ TBD - created by archiving change llm-usage-tags. Update Purpose after archive.
 
 ### Requirement: 사람이 지금 부르지 않은 일은 일 이름(job)과 그 일의 기능으로 센다
 시스템은 타이머 · 대기열 · 작업 파드처럼 사람이 지금 부르지 않은 일이 하는 모델 호출에 그 일의 이름(`job:<일 종류>`)과 그 일이 속한 기능(`feature:`)을 달아야 한다(SHALL). 그 일이 사람의 것이면(그 사람의 메일함 · 예약 작업 · 물음) 그 사람의 `user:` 꼬리표를, 아니면 `user:system` 을 단다.
-- 일 이름은 한 목록의 정해진 낱말만 쓴다: `mail_poll` · `mail_draft`(mail), `schedule_run`(mission), `away_reply` · `ask_teammate` · `team_feed`(team), `push_answer` · `pdf_pages`(chat), `browser_step`(browser), `local_agent_step` · `pc_screen_read`(local_agent), `mining_scan` · `skill_step`(mining), `map_step` · `map_build` · `map_conditions` · `map_candidates` · `map_refine` · `map_mail_history`(process_map), `step_retry` · `step_ui` · `purchase_brief` · `company_data` · `step_draft`(process), `constraint_sweep`(improve), `agenda_tick` · `agenda_rooms`(agenda), `drive_sync` · `folder_index` · `folder_steps`(knowledge), `meeting_sweep`(meeting), `transcribe_check`(speech), `agent_tool`(회사 에이전트가 Lite 의 도구 서버 `/mcp/<서버>` 를 부른 것 — 기능은 그 도구 서버의 것: team · speech · knowledge · panel_app · improve · mail).
+- 일 이름은 한 목록의 정해진 낱말만 쓴다: `mail_poll` · `mail_draft`(mail), `schedule_run`(mission), `away_reply` · `ask_teammate` · `team_feed`(team), `push_answer` · `pdf_pages` · `goals_draft`(chat), `browser_step`(browser), `local_agent_step` · `pc_screen_read`(local_agent), `mining_scan` · `skill_step`(mining), `map_step` · `map_build` · `map_conditions` · `map_candidates` · `map_refine` · `map_mail_history`(process_map), `step_retry` · `step_ui` · `purchase_brief` · `company_data` · `step_draft`(process), `constraint_sweep`(improve), `agenda_tick` · `agenda_rooms`(agenda), `drive_sync` · `folder_index` · `folder_steps`(knowledge), `meeting_sweep`(meeting), `transcribe_check`(speech), `agent_tool`(회사 에이전트가 Lite 의 도구 서버 `/mcp/<서버>` 를 부른 것 — 기능은 그 도구 서버의 것: team · speech · knowledge · panel_app · improve · mail).
 - 이름은 그 일이 시작하는 곳에서 단다(서버가 시작할 때 일을 거는 자리, 그 사람의 일로 돌리는 자리). 그 일이 건 타이머와 그 안에서 그 사람의 일로 돌리는 것은 이름을 이어받는다. 안쪽에서 다른 일 이름을 달면 안쪽 이름이 이긴다.
 - 브라우저 작업은 어디서 시작했든(채팅 턴 · 예약 작업 · 에이전트의 브라우저 도구) 그 모델 호출의 기능이 `browser` 이고 사람은 그 작업의 주인이며, 시작한 일의 일 이름 · 프로젝트는 이어받는다.
 
@@ -67,7 +67,7 @@ TBD - created by archiving change llm-usage-tags. Update Purpose after archive.
 ### Requirement: 꼬리표에는 id 와 정해진 낱말만 간다
 시스템은 꼬리표 값에 id 와 정해진 낱말만 보내야 한다(SHALL). 이름 · 메일 주소 · 제목 · 메시지의 말은 보내지 않는다(이 저장소는 공개이고, LiteLLM 은 호출마다 꼬리표를 남긴다). 값의 꼴은 이렇다.
 - 기능 · 일: 소문자 낱말(`[a-z][a-z0-9_]*`, 40자까지)
-- 프로젝트 · 사람: id(영문 · 숫자 · `-`, 64자까지)
+- 프로젝트 · 사람 · 실행: id(영문 · 숫자 · `-`, 64자까지)
 - 회사: 회사 id 꼴
 
 꼴이 아닌 값은 다듬지 않고 뺀다 — 「kim@corp.com」 을 「kim_corp.com」 으로 보내지 않는다. 사람이 꼴이 아니면 `user:system`, 기능이 꼴이 아니면 `other` 다. 쉼표가 든 값은 꼬리표가 되지 않는다(`x-litellm-tags` 는 쉼표로 나뉜다).
@@ -93,7 +93,8 @@ TBD - created by archiving change llm-usage-tags. Update Purpose after archive.
 
 ### Requirement: 에이전트(deepagents)에 맡긴 일도 같은 꼬리표로 센다
 시스템은 Lite 가 회사 에이전트(deepagents `/chat/stream` — 채팅 턴, 예약 작업의 스킬, 공유 폴더의 실행)에 일을 맡길 때 그 요청의 꼬리표(사람의 `user:` 꼬리표 포함)를 요청 `metadata` 의 `llm_tags`(목록)로 넘겨야 한다(SHALL). deepagents 는 그 요청 동안 하는 모델 호출(루트 · 서브에이전트 · 팀 고르기)의 머리 `x-litellm-tags` 에 그대로 실어야 한다(SHALL).
-- deepagents 는 꼴이 아닌 꼬리표(`feature` · `job` · `project` · `tenant` · `user` 밖의 이름, 쉼표 · 공백 · `@` 가 든 값)를 버린다.
+- deepagents 는 꼴이 아닌 꼬리표(`feature` · `job` · `project` · `tenant` · `user` · `run` 밖의 이름, 쉼표 · 공백 · `@` 가 든 값)를 버린다.
+- 올린 실행에는 `run:<실행 id>` 를 하나 더 단다. 그 실행에 든 비용을 모으는 데만 쓰고, 다른 실행과 Lite 서버가 직접 하는 모델 호출에는 달지 않는다(꼬리표별 하루 집계가 실행 수만큼 늘기 때문이다).
 - deepagents 도 LiteLLM 의 end user 는 대지 않는다.
 - 요청이 꼬리표를 주지 않으면(Process GPT 본판의 업무 실행) 머리도 없다.
 - 요청이 끝나면 되돌려 다른 요청과 섞이지 않는다.
@@ -105,4 +106,8 @@ TBD - created by archiving change llm-usage-tags. Update Purpose after archive.
 - **THEN** 꼬리표는 `feature:chat` · `job:schedule_run` · `project:<id>` · `tenant:uengine` · `user:<사람 id>` 다섯이고, 모델 호출의 머리 `x-litellm-tags` 는 그것을 쉼표로 이은 것이다
 - **AND** `x-litellm-end-user-id` 머리는 없다
 - **AND** 동시에 도는 두 요청의 머리가 서로 섞이지 않는다. 꼬리표가 없는 요청의 모델에는 머리가 없다
+
+#### Scenario: DA-UT-02 실행 하나의 비용
+- **WHEN** 올린 실행 하나가 모델을 네 번 부른다
+- **THEN** 네 호출이 모두 같은 `run:<실행 id>` 를 달고, 동시에 도는 다른 실행의 호출에는 그 꼬리표가 없다
 

@@ -17,7 +17,7 @@ import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
 
 test.describe.configure({ mode: 'serial' })
-const SHOTS = path.join(REPO, 'openspec/changes/model-retry-skill-learning/e2e/results/live')
+const SHOTS = path.join(REPO, 'e2e/reports/model-retry-live')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const NOWHERE = 'http://127.0.0.1:9'
@@ -153,18 +153,26 @@ test('F-MR-03 관리자가 회사 설정에서 켜고 단계를 정함 → 기�
   await expect(p.getByTestId('plus-files')).toBeVisible()
   await expect(p.getByTestId('plus-retry')).toHaveCount(0)
   await p.keyboard.press('Escape')
-  // the administrator: 설정 › 시스템 설정 › 단계별 모델 전환 — on, the local · middle · Haiku models; Opus stays off (its cost)
+  // the administrator: 설정 › 시스템 설정 › 단계별 모델 전환 — on, four levels named and given their models (change raise-model-and-learn); the dearest off
   await p.goto('/settings/system')
   const admin = p.locator('[data-test="mr-admin"]')
   await expect(admin.locator('[data-test="mr-admin-enabled"]')).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 })
-  await expect(admin.locator('[data-test="mr-step-opus-on"]')).toHaveAttribute('aria-checked', 'false')
   await expect(admin.locator('[data-test="mr-admin-days"]')).toHaveValue('90')
   await admin.locator('[data-test="mr-admin-enabled"]').click()
-  for (const [k, v] of Object.entries(ALIAS)) await admin.locator(`[data-test="mr-step-${k}-model"]`).fill(v)
-  await admin.locator('[data-test="mr-step-opus-model"]').fill('claude-opus')
+  const steps = admin.locator('[data-kind="mr-step"]')
+  while (await steps.count() < 4) await admin.locator('[data-test="mr-admin-add"]').click()
+  for (const [i, [name, model, cost]] of [['로컬 프렌티스', ALIAS.local], ['중간 모델', ALIAS.mid, '0.0005'], ['Claude Haiku', ALIAS.haiku, '0.001'], ['Claude Opus', 'claude-opus', '0.003']].entries()) {
+    const step = steps.nth(i)
+    await step.locator('[data-test="mr-step-name"]').fill(name)
+    await step.getByLabel('모델', { exact: true }).fill(model)
+    if (cost) await step.getByLabel('1회 최대 비용(달러)').fill(cost)
+    else await step.locator('[data-field="external"]').uncheck()
+  }
+  // (a level added is the top plan tier's, off until the administrator turns it on: the third is, the dearest stays off)
+  await steps.nth(2).getByRole('switch', { name: '이 등급 켜기' }).click()
   await admin.locator('[data-test="mr-admin-save"]').click()
   await expect(admin.locator('[data-test="mr-admin-note"]')).toContainText('저장했어요', { timeout: 20_000 })
-  await admin.locator('[data-test="mr-step-local"]').scrollIntoViewIfNeeded()
+  await steps.first().scrollIntoViewIfNeeded()
   await shot(p, 'f-mr-03-admin-1280')
   const [set] = await S.q('select enabled, steps, retention_days from pro_model_retry_settings where tenant_id=$1', [TENANT])
   expect([set.enabled, set.retention_days, set.steps.map((x) => [x.model, x.on])]).toEqual([true, 90,
@@ -268,7 +276,7 @@ test('F-MR-05 휴대폰 390(밤): 같은 대화의 카드 · + 메뉴의 이번 
   await p.goto('/settings/system')
   const admin = p.locator('[data-test="mr-admin"]')
   await expect(admin.locator('[data-test="mr-admin-enabled"]')).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 })
-  await admin.locator('[data-test="mr-step-haiku"]').scrollIntoViewIfNeeded()
+  await admin.locator('[data-kind="mr-step"]').nth(2).scrollIntoViewIfNeeded()
   await noSideScroll(p)
   await shot(p, 'f-mr-05-admin-390-dark')
   await p.goto('/settings/skills')

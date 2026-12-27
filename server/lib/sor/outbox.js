@@ -401,14 +401,18 @@ let dayAt = 0
 export async function days() {
   if (Date.now() - dayAt < 30 * 60_000) return
   dayAt = Date.now()
-  const list = served(), CH = await import('./change.js')
+  const list = served(), CH = await import('./change.js'), CK = await import('./check.js'), { upgrade } = await import('./provision.js'), homes = []
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
-    await withTenant(conn.tenant_id, async () => { await CH.daily(conn); await CH.prune(conn); await (await import('./sheet.js')).clearCopies(); 
+    await withTenant(conn.tenant_id, async () => { await upgrade(conn); await CH.daily(conn, { copies: await CK.copies(conn) }); await CH.prune(conn); homes.push(conn); await (await import('./sheet.js')).clearCopies(); 
       // (what is missing is looked for once a day, by one server: it reads every step that was sent)
       if ((await q(`update pro_sor_connections set looked_at=now() where id=$1 and (looked_at is null or looked_at < now() - interval '20 hours') returning id`, [conn.id])).length) await reopen(conn)
     }).catch((e) => console.warn('[company data] daily', conn.id, e.message))
   }
+  // (looking a made day over and the kept set take minutes: the steps waiting for their turn do not wait for them. One company at a time, 25 minutes in all: the rest are for the next round)
+  keeping ||= (async () => { const until = Date.now() + 25 * 60_000; for (const conn of homes) if (Date.now() < until) await CK.turn(conn).catch((e) => console.warn('[company data] looking over', conn.id, e.message)) })().finally(() => { keeping = null })
 }
+let keeping = null
+export const kept = () => keeping
 // PRO_SOR_TICK_MS: how often a server looks for a process whose turn has come (5000; 0: this server does not)
 export const tickMs = () => Number(process.env.PRO_SOR_TICK_MS ?? 5000)
 export const start = () => every(tickMs(), async () => { await tick(); await days() }, { first: Math.min(3000, tickMs()) })

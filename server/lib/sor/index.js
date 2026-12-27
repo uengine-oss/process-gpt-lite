@@ -8,6 +8,7 @@ import { L } from './say.js'
 import * as DB from './db.js'
 import * as AC from './access.js'
 import * as CH from './change.js'
+import * as CK from './check.js'
 import * as B from './bind.js'
 import * as R from './rows.js'
 import * as S from './stats.js'
@@ -19,7 +20,7 @@ import * as OB from './outbox.js'
 import * as SRC from './sources.js'
 import * as SNAP from './snapshots.js'
 import { read, tableOf, columnOf, own, titleOf, at } from './catalog.js'
-import { ensureHome } from './provision.js'
+import { ensureHome, upgrade } from './provision.js'
 import { compile } from './plan.js'
 import { lookAlikes } from './merge.js'
 import { err, quoted, isText } from './types.js'
@@ -136,6 +137,14 @@ export async function changes(user, { state = null } = {}, given = {}) {
     out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: w.admin || r.asked_by === user.id || (r.state === 'asked' && may) ? r.said : null, done: (r.result?.done || []).map((line, i) => (known(x, r.result?.about?.[i]) ? line : L('다른 테이블과 이어요', 'Link it to another table'))), losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
   }
   return out
+}
+// how the days of the past are kept (the administrators): what the daily look found, the kept set, the daily copies
+export async function keeping(user) {
+  const w = await AC.who(user), conn = await DB.home()
+  if (!w.member || !w.admin) throw AC.denied()
+  if (!conn) throw err(404, L('아직 회사 자료가 없어요.', 'There is no company data yet.'), 'none')
+  await upgrade(conn)
+  return CK.state(conn)
 }
 export async function change(user, id) {
   const one = (await changes(user)).find((c) => c.id === id)
