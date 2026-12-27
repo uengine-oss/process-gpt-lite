@@ -201,7 +201,7 @@ export async function stop(me, id) {
 // ── 구독 ──────────────────────────────────────────────────────────────
 export async function subscribe(me, id, { pauseSchedule = null } = {}) {
   const { v, h } = await seen(me, id)
-  if (h.user_id === v.id) throw new JobError(409, 'own', L('내가 공유한 작업은 구독할 수 없어요. 다른 사람이 공유한 작업을 골라 주세요.', 'You can't subscribe to a task you share. Pick one someone else shares.'))
+  if (h.user_id === v.id) throw new JobError(409, 'own', L('내가 공유한 작업은 구독할 수 없어요. 다른 사람이 공유한 작업을 골라 주세요.', "You can't subscribe to a task you share. Pick one someone else shares."))
   if (h.state !== 'on') throw new JobError(409, 'held', L('공유한 사람의 확인이 끝나면 구독할 수 있어요. 확인이 끝난 뒤 다시 시도해 주세요.', "You can subscribe once the person who shares it has checked it. Try again after that."))
   let mine = null
   if (pauseSchedule) { mine = await S.ownSchedule(v.id, pauseSchedule); if (!mine) throw gone() }
