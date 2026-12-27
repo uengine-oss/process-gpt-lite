@@ -81,7 +81,7 @@ ADR [`openspec/changes/archive/2026-12-04-judge-structured-gate/design.md`](http
 ### 바꾼 것
 - [`server/lib/llm.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/llm.js) `chat({schema})` — `response_format json_schema`(strict). 모델이 거절하면(400 … json_schema) 해당 모델에 `json_object`로 다시 요청.
 - [`server/lib/judge.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/judge.js) `schemaFor` · `answerSchema` — 빠른 모델이 아닌 모델에는 답의 스키마로 요청(보기별 확률이면 모든 보기 필수, 한 개 고르기면 enum). 결과에 `form` 포함.
-- [`server/lib/browser.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/browser.js) `gateModel`(`PRO_EFFECT_JUDGE_MODEL`) · `GATE_JUDGE_MS`(8초) · `firmRead` — 동작 판정 · 둘째 질문은 앞단 모델에 보기별 확률로 먼저 질문하고, 답이 없으면 빠른 모델에 예전 방식으로(일하는 모델이 따로 있으면 그 모델에도 나란히) 질문하며, 그래도 답이 없으면 의도 판정 · 카드로 전환. 의도 판정도 8초. `judgeWall`도 앞단 모델에 먼저 질문.
+- [`server/lib/browser.js`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/server/lib/browser.js) `gateModel`(`PRO_EFFECT_JUDGE_MODEL`) · `GATE_JUDGE_MS`(8초) · `firmRead` — 동작 판정 · 둘째 질문은 앞단 모델에 보기별 확률로 먼저 질문하고, 답이 없으면 빠른 모델에 예전 방식으로(일하는 모델이 따로 있으면 그 모델에도 나란히) 질문하며, 그래도 답이 없으면 의도 판정 · 카드로 전환. 의도 판정은 15초(2026-12-27부터). `judgeWall`도 앞단 모델에 먼저 질문.
 - 작업 기록: 동작 행 `gate {ms, model, fallback}`, effect 행 `judge_model` · `judge_ms` · `judge_fallback`; [`src/components/RunJournal.vue`](https://github.com/uengine-oss/process-gpt-lite/blob/fix/judge-rethink/src/components/RunJournal.vue) 「동작 판정 2.3s · <모델>」 · 「빠른 모델이 받침」.
 
 ### 선택한 것과 제외한 것

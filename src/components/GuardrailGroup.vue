@@ -114,7 +114,7 @@ watch(() => props.focus, (id) => { if (id) focusOn(id) })
         </div>
         <small class="ex">일하는 에이전트가 동작을 고르면서, 시킨 일이 맞는지와 먼저 물어야 하는지도 함께 판정해요. 기다리는 시간이 없어 빨라요.</small>
         <small class="ex">일하는 쪽이 스스로 판정하는 것이라, 따로 확인하는 것보다 약해요. 끄면 동작마다 한 번 더 따로 확인해요. 더 안전하지만 느리고 비용이 더 들어요.</small>
-        <small class="ex">켜 두어도 결제 · 구매는 늘 먼저 물어요. 아래에서 「차단」을 하나라도 정한 사이트에서는 따로 확인하고, 막은 일은 하지 않아요.</small>
+        <small class="ex">켜 두어도 결제 · 구매는 늘 먼저 물어요(장바구니에 담는 것은 시켰으면 묻지 않아요). 아래에서 「차단」을 하나라도 정한 사이트에서는 따로 확인하고, 막은 일은 하지 않아요.</small>
         <small v-if="!self.inUse" class="ex note" data-testid="self-check-unused">지금은 판정을 따로 맡는 모델이 정해져 있어 그 모델이 확인해요. 이 설정은 그 모델이 없을 때 쓰여요.</small>
         <p v-if="selfErr" class="err" data-testid="self-check-error">{{ selfErr }}</p>
         <div class="acts"><button class="lnk" data-testid="self-check-history" @click="openHistory(self)">변경 기록</button></div>

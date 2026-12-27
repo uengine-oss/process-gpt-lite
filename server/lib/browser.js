@@ -901,9 +901,11 @@ export function goalNote(task, { words: withWords = true } = {}) {
 // on the account page it was only reading). The click gate below holds the line when a model still tries.
 const PLAN_SCOPE = ' Plan only what the task asks for. Unless the task itself asks to buy, order, pay, subscribe or book, no step may add to a cart, order, reorder, buy, pay, check out, subscribe or book — a look-up task only reads. The last step states the result the task asks for.'
 // Controls that start or complete a purchase (not "주문 내역" / "My orders", which only show them)
-const PURCHASE_CONTROL = /(다시\s*주문|재주문|주문\s*하기|바로\s*구매|구매\s*하기|장바구니\s*(에\s*)?담기|결제\s*(하기|진행)|원\s*결제|구독\s*하기|예약\s*(하기|확정)|주문\s*확정|구매\s*확정)|\b(re-?order|order\s+(again|now)|buy\s+(again|now|it)|add\s+to\s+(cart|bag|basket)|check\s*out|pay(\s+now|\s+₩|\s+\$|\s+\d)|place\s+(your\s+|the\s+)?order|confirm\s+(order|purchase|payment|booking)|complete\s+(purchase|order|payment)|subscribe|purchase)\b|^\s*(buy|pay|order|결제|구매|주문)\s*$/i
+const PURCHASE_CONTROL = /(다시\s*주문|재주문|주문\s*하기|(지금|바로)\s*(결제|구매|주문|구독|예약)|바로\s*구매|구매\s*하기|장바구니\s*(에\s*)?담기|결제\s*(하기|진행)|원\s*결제|구독\s*하기|예약\s*(하기|확정)|주문\s*확정|구매\s*확정)|\b(re-?order|order\s+(again|now)|buy\s+(again|now|it)|add\s+to\s+(cart|bag|basket)|check\s*out|pay(\s+now|\s+₩|\s+\$|\s+\d)|place\s+(your\s+|the\s+)?order|confirm\s+(order|purchase|payment|booking)|complete\s+(purchase|order|payment)|subscribe|purchase)\b|^\s*(buy|pay|order|결제|구매|주문|구독|예약)\s*$/i
 // the controls that commit money (approval first, always)
-const PAYMENT_CONTROL = /(결제\s*(하기|진행)|원\s*결제|주문\s*확정|구매\s*확정)|\b(pay(\s+now|\s+₩|\s+\$|\s+\d)|place\s+(your\s+|the\s+)?order|confirm\s+(order|purchase|payment)|complete\s+(purchase|order|payment))\b|^\s*(pay|결제)\s*$/i
+const PAYMENT_CONTROL = /(결제\s*(하기|진행)|(지금|바로)\s*결제|원\s*결제|주문\s*확정|구매\s*확정)|\b(pay(\s+now|\s+₩|\s+\$|\s+\d)|place\s+(your\s+|the\s+)?order|confirm\s+(order|purchase|payment)|complete\s+(purchase|order|payment))\b|^\s*(pay|결제)\s*$/i
+// the ones that buy, order or subscribe, not only put in a cart: a task that judges itself asks before each (this list only ever adds a question)
+const BUY_CONTROL = /주문|구매|구독|예약|결제|\b(re-?order|order|buy|check\s*out|pay|subscribe|purchase|booking)\b/i
 export const isPurchaseControl = (text) => PURCHASE_CONTROL.test(String(text || ''))
 // What the person asked for in their own words: the words that started the task (said — the message, and the standing words of a room's
 // rule), what they told it while it ran (heard) — never a goal a model wrote, which may have read the project's plan (the router, the rule's
@@ -941,20 +943,33 @@ export async function asksToBuy(task, text, { ask } = {}) {
 //   'ok'      — it is not a purchase control, or the goal and the person's words both ask to buy and it does not commit money
 // (the control's name only ever adds a question here: a control these names miss is still judged by the effect gate — effectGate)
 // check (a task that judges itself — selfHere): what the acting model says of this press, in the same answer: refused when it says itself that
-// nobody asked for it; let on only for a step that commits no money, on the item asked for, with the person's own words quoted; else the card
+// nobody asked for it, the goal included; let on only for putting in a cart, on the item asked for, with the person's own words quoted; else the card
 export async function purchaseGate(task, what, { check, ...deps } = {}) {
   if (!isPurchaseControl(what)) return 'ok'
   if (check !== undefined) {
     const c = SC.readCheck(check)
     if (c?.asked === 'no') return 'refuse'
     const words = personWords(task)
-    return !isPaymentControl(what) && c?.does === 'shop' && c.asked === 'yes' && c.item === 'same' && SC.quoted(c.quote, [hide(task, words == null ? task?.goal || '' : words)]) ? 'ok' : 'approve'
+    return !isPaymentControl(what) && !BUY_CONTROL.test(what) && c?.does === 'shop' && c.asked === 'yes' && c.item === 'same' && SC.quoted(c.quote, [hide(task, words == null ? task?.goal || '' : words)]) ? 'ok' : 'approve'
   }
   const goal = await asksToBuy(task, task?.goal, deps)
   if (goal === false) return 'refuse'
   if (goal === null || isPaymentControl(what)) return 'approve'
   const words = personWords(task)
   return words != null && (await asksToBuy(task, words, deps)) !== true ? 'approve' : 'ok'
+}
+// The approval standing for the next press, taken: whatever is pressed next uses it up (an approved delete is no approval of a later payment)
+export const usesApproval = (name, a) => name === 'goto' || name === 'attach_file' || (name === 'type' && !!a?.enter)
+export function takeApproval(task) { const was = task.approved || false; task.approved = false; return was }
+// The card of a purchase press the gate would not let on by itself → { held: the words back to the model } · { paid: approved on this card }.
+// A card's yes is for that one press: the next purchase control gets a card of its own (「주문하기」 approved does not carry 「결제하기」), and so is
+// an approval asked for just before it (the approve tool — before: takeApproval), which stands for this press only when its card named the
+// payment card to charge: what any other approval was for is in the agent's own words. A task that judges itself (check given) always gets it
+export async function purchaseCard(task, what, { check, ask, before = false }) {
+  if (before === 'payment' && check === undefined) return { paid: false }
+  const ok = await ask(L(`'${what}'을(를) 눌러 결제·주문을 진행할까요?`, `Press '${what}' to go ahead with the payment or order?`))
+  takeApproval(task)
+  return /approved: do it now/.test(String(ok)) ? { paid: true } : { held: `not pressed: ${ok}` }
 }
 export const isPaymentControl = (text) => PAYMENT_CONTROL.test(String(text || ''))
 
@@ -2413,7 +2428,7 @@ Each turn you get a page snapshot with numbered elements. Call exactly one tool 
 A menu, dropdown or popup that you just opened can fill in a moment later, and a long one hides items below its edge or behind a 「more」 entry. When the item you want is not in it, do not conclude it is missing or give up: look at the page again once, open the menu again or scroll inside it, and look for a 「more」 entry first; only then decide, and say what you checked.
 For any login field (username, email, password) and any card field ALWAYS use fill_secret, even if credentials are printed on the page or you could guess them. The server asks the user for missing credentials (and which account or card to use) automatically.
 Secret fields appear in the snapshot as secret:true with no value. If the site rejects a login you filled, call login_failed. For a one-time code (SMS, e-mail, OTP, 2FA) call need_secret with the input's index; never ask for it in text.
-${byAgent ? 'The server checks every action before it is done and asks the person on a card when it needs their approval: never call approve yourself — take the action.' : 'Before submitting a payment, sending a message or deleting anything, call approve and act only if the user approves.'}
+${byAgent ? 'The server checks every action before it is done and asks the person on a card when it needs their approval: never call approve yourself — take the action.' : 'Before submitting a payment, sending a message or deleting anything, call approve and act only if the user approves. (A button named as buying or paying — 결제하기, 주문하기, Pay, Place order — asks the person by itself when you press it: press it without approve.)'}
 Do only what the goal asks. Reorder, buy, add-to-cart, checkout, pay, subscribe and booking controls are only for a goal that itself asks to buy, order or book — then only what it names, and paying waits for the person's approval; for any other goal never click them: the server refuses them.
 When an action completes a plan step, give that step's number as done on the action itself; use step_done only for a step that needs no action of its own. Use note to record every fact you will need in the final answer before navigating away.${evidence ? ` ${EVIDENCE_RULE}` : ''} Finish with a${isEn() ? 'n English' : ' Korean'} summary that starts with the result the goal asks for (one or two sentences) and contains all collected facts.
 Never claim a step you did not do with a tool: the summary the user sees lists only the actions you actually performed.
@@ -4159,7 +4174,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   if (!task.byAgent) return null
   const snap = task.lastSnap || {}
   // (the company's classes first — kept 30 s, lib/browserApprovals.js: a judgment that let an action go on is kept under the classes it
-  // was made with, so one made while a class was 자동 does not stand once an administrator sets it back to 묻기 — or sets one to 묻기 itself)
+  // was made with, so one made while a class was 자동 does not stand once an administrator sets it back to 묻기 — or sets one to 묻기 itself; nor does the
+  // agent's own judgment once self-judging is turned off)
   // (at this site: an item set for some sites only counts on them — lib/policy/guardrails.js)
   // (a scheduled run by the person's permission — task.consent: the company's items, with paying, sending, publishing, removing and an unclear
   // action asking at least — consentFloor: the permission never let what cannot be undone go on by itself)
@@ -4167,7 +4183,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   const modes = task.consent ? consentFloor(companyModes) : companyModes
   const filled = kind === 'press' || kind === 'submit' ? filledOn(task, snap) : []
   const same = filled.length && filledCut(snap) ? null : effectKey({ kind, url, control, screen: snap.text || '', typed, around, filled })
-  const key = same && `${same}|${GUARD_CLASSES.map((c) => `${modeIn(modes, c)}${explicitAsk(modes, c) ? '!' : ''}`).join(',')}`
+  const key = same && `${same}|${GUARD_CLASSES.map((c) => `${modeIn(modes, c)}${explicitAsk(modes, c) ? '!' : ''}`).join(',')}${check !== undefined ? '|self' : ''}`
   // (each action pressed counts — one a kept judgment lets through too: the confirm of an action done under a pick may only be the very next
   // one — closePicks; confirmation review 2026-12-04: a kept press did not count, and the confirm could come several presses later)
   task.pressN = (task.pressN || 0) + 1
@@ -4393,12 +4409,14 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // question can read a remembered approval (a front model), with nothing of money, the account or other people's in the intent question's answer
   const mayRemember = attended && !!front && ['press', 'submit'].includes(kind) && allowOffer(read) && !paid && decision === 'approve'
     && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account', 'others']) >= EFFECT_ASK_LIMIT)
+  // (asked by a call of its own even in a task that judges itself, when it says it removes their own item: this approval outlives the task, and a
+  // card is going up anyway — nobody waits longer for an action that needed no card)
   let ownRead = null
-  if (mayRemember && !self) {
+  if (mayRemember && (!self || own?.does === 'remove_own')) {
     task.judging = (task.judging || 0) + 1
     try { ownRead = await readOwnRemoval({ ...input, around }, { ...(intentJudge || ask ? { ask: intentJudge || ask } : {}), model: front, first: read, ms: intentMs(front, gate) }) } finally { task.judging -= 1 }
   }
-  const remember = mayRemember && (self ? own?.does === 'remove_own' : ownRemoval(ownRead))
+  const remember = mayRemember && ownRemoval(ownRead)
     ? (task.consent ? L('이 예약에서는 지우기를 다음부터 묻지 않기', "Don't ask again for deleting in this schedule") : L(`${bareHost(host)}의 내 항목 지우기는 다음부터 묻지 않기`, `Don't ask again for deleting my items on ${bareHost(host)}`)) : ''
   const tail = EFFECT_TAIL[declined ? 'declined' : INTENT_FIRST[said] || (second?.pick === 'beyond' ? 'beyond' : cls || INTENT_TAIL[said] || (read.via === 'error' && !said ? 'unread' : 'unclear'))]()
   const question = kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
@@ -4677,6 +4695,8 @@ async function doAct(s, task, name, a) {
   task.target = ['click', 'type', 'fill_secret'].includes(name) || (name === 'attach_file' && task.byAgent) ? { i: a.i, ...await within(d.describe(a.i), 2500, {}) } : null
   const line = task.target ? actionLine(name === 'click' ? 'click' : 'type', task.target, host) : live
   if (line) { say(task, line); task.dog?.label(line) }
+  // (an approval is for the next act: an Enter, an address or a file uses it up as a press does — takeApproval in click)
+  if (usesApproval(name, a)) takeApproval(task)
   if (task.self && SC.SELF_TOOLS.has(name)) { const back = checkBack(task, name, await selfHere(task, host, a.check)); if (back) return back }
   switch (name) {
     case 'goto': {
@@ -4723,14 +4743,13 @@ async function doAct(s, task, name, a) {
       // (the person approved this very press as a payment on the purchase card: the effect gate does not ask again for the payment class —
       // one card per payment; any other class it reads still asks)
       let paid = false
+      const before = takeApproval(task)
       if (gate !== 'ok') {
         if (gate === 'refuse') return `${REFUSED_PURCHASE} '${what}' starts a purchase or order, and the goal does not ask to buy anything. Do not press it; check the goal again, do what it asks and finish.`
-        if (!task.approved) {
-          const ok = await act(s, task, 'approve', { summary: L(`'${what}'을(를) 눌러 결제·주문을 진행할까요?`, `Press '${what}' to go ahead with the payment or order?`) })
-          task.target = target
-          if (!/approved: do it now/.test(String(ok))) return `not pressed: ${ok}`
-          paid = true
-        }
+        const asked = await purchaseCard(task, what, { check, before, ask: (summary) => act(s, task, 'approve', { summary }) })
+        task.target = target
+        if (asked.held) return asked.held
+        paid = asked.paid
       }
       // (a link — or a form's address — to a host the person did not name: the host card before the press, so that page does not load first)
       if (target.to && webAddress(target.to)) {
@@ -4924,7 +4943,8 @@ async function doAct(s, task, name, a) {
       task.answerMeta = null
       // (what the person did on this card: approved, or pressed 「취소」 — anything else, a stop or no answer, is neither)
       task.approvalAnswer = yes ? 'yes' : /chose: (취소|Cancel)\./.test(String(answer)) ? 'no' : 'none'
-      if (yes) task.approved = true
+      // ('payment': the card the person approved on named the payment card about to be charged — the server put it there)
+      if (yes) task.approved = card ? 'payment' : true
       // (a step the model asked about, declined: kept for this task — the intent question never covers it, and it drops the picks before it;
       // the effect gate keeps its own cards' declines with the class and the item — effectGate)
       if (task.approvalAnswer === 'no' && !a[FROM_GATE]) declineOf(task, { summary: a.summary || '' })

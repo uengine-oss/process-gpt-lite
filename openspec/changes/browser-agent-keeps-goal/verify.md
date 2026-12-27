@@ -1,49 +1,51 @@
-# 검증 — browser-agent-keeps-goal (2026-12-27 18:27 · 단계 A+B)
+# 검증 — browser-agent-keeps-goal (2026-12-27 21:38 · 단계 A+B)
 
 ## 요약
-꼭 고쳐야 할 모순이나 빠진 것은 찾지 못했다. 로그인, 구매, 끝내기 전 확인, 파일 고르기의 요구는 서로 맞고, 읽은 코드와도 맞는다.
-주의할 것은 회사가 「묻기」로 정한 지우기의 시나리오 조건, 둘째 확인의 시간 어림, 되돌리는 스위치의 범위, 옛 값이 남은 문서다.
-파일을 읽기만 했고 시험은 돌리지 않았다. 화면 사진은 12장 가운데 4장만 열어 봤다.
+proposal · 델타 3개 · design · tasks · record를 기존 스펙, 서버 코드, 설정 화면, 시험과 견주었다. 읽기만 했고 시험은 돌리지 않았다.
+앞 검증(21:36)의 ❌였던 「결제 항목을 허용했을 때의 장바구니 담기」는 델타 본문, 설정 설명, 새 시나리오, 시험이 모두 「확인되지 않으면 묻는다」로 맞춰졌다. 새 ❌는 찾지 못했다.
+가장 중요한 남은 일은 병합 전에 기본 방식(스스로 판정)을 실제 모델로 재는 것이다(`tasks.md` 7.7). 같은 예외가 옛 시나리오 하나와 guardrails 델타에는 아직 없다.
 
 ## A. 요구사항
 | # | 항목 | 근거(파일 · 요구) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| A1 | 새 요구끼리, 그리고 다른 스펙과 맞는가 | `specs/agent-browser/spec.md` 「시킨 일의 로그인은 정해 둔 로그인 자리에서 묻지 않고 지나간다」 · 「사라는 말인지는 모델이 읽는다」, `specs/browser-handoff/spec.md` 「막힌 화면은 모델이 알아보고 바로 사람에게 넘긴다」, 원본 `scheduled-login-consent` | ✅ | 없음 |
-| A1 | 회사가 직접 「묻기」로 정한 지우기 | `specs/agent-browser/spec.md:313`은 첫 판정이 「사람이 말한 동작」이면 둘째 확인 뒤 카드 없이 진행. `specs/guardrails/spec.md:77` DIA-U-16은 「노트 지워 줘」라고 말한 일에 늘 카드. 306줄에도 313줄의 예외가 없음 | ⚠️ | DIA-U-16의 GIVEN에 「첫 판정이 지우기로 읽었다」를 넣고, 306줄에서 313줄의 예외를 가리킨다 |
-| A2 | 앱 권한 허용 시나리오의 조건 | `specs/agent-browser/spec.md:43~45` 「정해 둔 로그인 자리의 앱 권한 허용」은 늘 카드. 본문 7줄은 회사의 보내기 항목을 따름 | ⚠️ | GIVEN에 「보내기 항목이 기본값」을 더한다 |
-| A2 | 뺄 파일의 이름만 적힌 말(「초안.xlsx 말고 최신 것」) | `specs/browser-handoff/spec.md` 「이 대화의 파일을 사이트에 올린다」에 시나리오 없음. `server/lib/browser.js:2055~2059`는 적힌 이름의 파일을 들고 시작 | ⚠️ | 이 경우의 시나리오와 시험을 더한다 |
-| A3 | 숫자와 측정이 맞는가 | `design.md` 「시간과 비용」은 둘째 확인을 2~3초로 어림. `record.md` 실측은 판정 하나의 가운데 값 3.2 → 7.2초, 비용 +44%, 시간 +29% | ⚠️ | 어림을 실측으로 바꾸거나 record의 표를 가리킨다 |
-| A4 | MODIFIED 델타가 원본을 빠짐없이 옮겼는가 | 델타 3개와 원본 `openspec/specs/`의 `agent-browser` · `browser-handoff` · `guardrails`. 읽은 범위에서 빠진 시나리오 없음. 「앞단 모델이 따로 없다」와 DIA-U-18은 `PRO_JUDGE_LLM=0`의 경우로 일부러 바뀜 | ✅ | 없음 |
-| A5 | 진행 중인 다른 change와 겹치는가 | `openspec/changes/`. 같은 요구를 고치는 열린 change를 찾지 못함 | ✅ | 없음 |
+| A1-1 | 결제 「허용」일 때의 담기(앞 ❌) | agent-browser 델타 77 · 139 · 190 · 207줄과 143줄 시나리오가 같은 말을 한다. `purchaseGate`(`server/lib/browser.js:947`)와 설정 설명(`server/lib/policy/catalog.js:96`)도 같다 | ✅ | 없음 |
+| A1-2 | 옛 시나리오에 조건이 빠짐 | 「회사가 「결제 · 주문」을 자동으로 설정한다」(델타 228~232줄)는 사람이 사라고 했는지를 적지 않고 「장바구니에 담기」를 카드 없이 누른다고 한다. 143줄 시나리오와 겹쳐 읽힐 수 있다 | ⚠️ | GIVEN에 「사람이 그 물건을 사 달라고 했다」를 더한다 |
+| A1-3 | proposal과 델타의 일치 | 기본 켬, 결제는 늘 묻기, 호출이 늘지 않는 범위(`proposal.md` 36~41 · 59줄)가 델타와 같다 | ✅ | 없음 |
+| A2 | 시나리오와 흐름 | ADDED 요구 다섯에 모두 시나리오가 있다. 판정 빠짐 · 차단 · 403 · 예약 실행 · 확인이 오지 않음 · 두 번째 결제를 다룬다 | ✅ | 없음 |
+| A3-1 | 새 기본 방식의 실제 모델 값 | `tasks.md` 7.7이 미완료이고 `record.md` 「세 방식 견주기」가 「재기 전」이다. 까닭은 design 「컨스티튜션과 어긋나는 곳」에 있다 | ⚠️ | 병합 전에 재고 놓친 물음의 수를 본다 |
+| A3-2 | 이름으로 알아볼 수 없는 결제 | 「주문 완료」 · Enter · 주소로 하는 결제를 「보기」로 잘못 보면 지나갈 수 있다. 델타 141줄과 design Risks에 한계로 적혀 있다 | ⚠️ | 7.7에서 이런 단추의 사례도 함께 잰다 |
+| A3-3 | 권한 · 운영 설정 | 스위치는 관리자만 바꾼다(403). 새 환경 변수 셋이 `server/.env.example`과 `install/.env.example`에 있다 | ✅ | 없음 |
+| A4-1 | guardrails의 바닥 목록 | guardrails 델타 43줄의 「항목과 상관없이 지키는 최소 기준」에 확인되지 않은 담기가 없다. 39줄은 「허용」을 「묻지 않고 한다」로 적는다. 구체적인 예외는 agent-browser 139줄에만 있다 | ⚠️ | 43줄에 「사람이 사라고 한 것이 확인되지 않은 담기도 묻는다」를 더한다 |
+| A4-2 | 다른 기존 스펙과의 충돌 | `project-room`의 구매 범위(404 · 421~423줄), `scheduled-login-consent`의 승인 대상(220줄), agent-browser 「「내 PC」의 CLI 가 모는 …」과 부딪치는 것을 찾지 못했다 | ✅ | 없음 |
+| A4-3 | MODIFIED 누락 | agent-browser의 MODIFIED 요구 다섯은 원본과 견주어 까닭 없이 빠진 것을 찾지 못했다. browser-handoff와 guardrails의 긴 문단은 원본을 다 보지 못해 확인 못 함 | ⚠️ | 아카이브 전에 원본과의 차이를 기계로 한 번 본다 |
+| A5 | 열린 다른 change와 겹침 | `openspec/changes/*/proposal.md`는 이 change 하나뿐이다 | ✅ | 없음 |
 
 ## B. 설계
 | # | 항목 | 근거(파일 · 모듈) | 판정 | 조치 제안 |
 |---|---|---|---|---|
-| B1 | 있는 것을 다시 쓰는가 | `server/lib/judge.js`의 `sideBySide` 하나를 함께 씀. `server/lib/browserFiles.js`의 `writtenFiles`는 `namedFiles`와 같은 기준으로 비교. `goalMet`과 나눈 까닭은 `design.md` 결정 9 | ✅ | 없음 |
-| B2 | 상태와 여러 대 | `design.md` 「여러 사용자 · 여러 대일 때」. 새 상태는 작업 메모리에만 있고, 「배포 변화 없음」이 적힘 | ✅ | 없음 |
-| B3 | ADR의 꼴 | `openspec/schemas/spec-driven-lite/schema.yaml`은 결정마다 `### N.` 절을 두게 함. `design.md`는 결정 10개를 표 하나에 두고 까닭을 Decisions 첫 줄에 적음 | ⚠️ | 까닭이 적혀 있어 그대로 두어도 된다 |
-| B4 | 끝내기 전 확인이 거절과 막힌 일을 아는가 | `server/lib/browser.js:2868~2872` `finishCheck`는 성공한 동작, 메모, 지금 화면, 끝맺는 말만 넘김. 거절이 메모에 남는지는 확인 못 함 | ⚠️ | 거절하거나 실패한 동작도 판정에 넘긴다 |
-| B4 | 되돌리는 스위치 | `design.md` 「되돌리는 스위치」의 `PRO_GATE_HEDGE_MS`. `server/lib/judge.js:173` `firmJudge`는 3500으로 고정되어 이 값을 읽지 않음 | ⚠️ | `firmJudge`도 읽게 하거나, 동작 판정에만 든다고 적는다 |
-| B4 | 둘째 확인이 보는 칸 | `server/lib/browser.js:4088` `fieldsOf`는 input · textarea · select만 봄. contenteditable인 받는 사람 칸이 화면 글로 걸러지는지는 확인 못 함 | ⚠️ | contenteditable 칸도 넣고 시험을 더한다 |
-| B4 | 둘째 확인이 오지 않으면 첫 판정대로 진행 | `design.md` Risks, `record.md` 결정 4, `specs/agent-browser/spec.md:313`에 까닭이 적힘 | ⚠️ | 작업 기록의 `intent_unread`가 얼마나 나오는지 지켜본다 |
-| B4 | 문서에 남은 옛 값 | `docs/agent-browser/design.md:84`는 의도 판정 8초(코드와 델타는 15초). `e2e/README.md:6229`는 「✗(병합 전에 잰다)」(`record.md`와 `tasks.md` 6.3은 이미 잼) | ⚠️ | 두 줄을 지금 값으로 고친다 |
-| B4 | 돌지 않았거나 실패한 화면 시험 | `record.md`: F-AB-10(휴대폰)과 F-PCB-01은 고치기 전 코드에서도 실패. F-AB-11 · 12와 pc-browser의 나머지는 돌지 않음 | ⚠️ | 병합 전에 돌리거나 따로 고칠 일로 남긴다 |
-| B5 | 결정, 그림, 코드가 서로 맞는가 | 그림 셋에 모두 설명이 있음. `design.md:52` 「판정이 오지 않으면 승인 카드」에는 둘째 확인과 끝내기 전 확인의 예외가 빠짐(265 · 296줄에는 있음) | ⚠️ | 52줄에 두 예외를 짧게 적는다 |
+| B1 | 있는 것을 다시 쓰는가 | 스스로 판정도 `effectGate`와 `EFFECT_OPTIONS`를 쓴다. 스위치는 `pro_policies` · `pro_guardrail_changes`와 기존 회사별 잠금을 쓴다. `goalMet`과 나눈 까닭은 결정 9에 있다 | ✅ | 없음 |
+| B2 | 기존 계약과 책임 | 일반 정책 스위치로는 바꿀 수 없다(`isGuardrail`). 「차단」한 사이트는 따로 판정한다(`selfHere`, `browser.js:1463`). 기억한 판정의 키에 스스로 판정했는지가 들어간다(`browser.js:4186`) | ✅ | 없음 |
+| B3-1 | 사람 말의 뜻을 낱말로 읽는 코드 | `asksToBuy`는 모델이 읽는다. `PURCHASE_CONTROL` · `BUY_CONTROL`은 단추 이름으로 더 묻거나 막는 데만 쓴다. `quoted`와 `writtenFiles`는 글자가 같은지만 본다 | ✅ | 없음 |
+| B3-2 | design 형식과 여러 대 절 | classDiagram · sequenceDiagram · 「배포 변화 없음」 · 여러 대 절이 있다 | ✅ | 없음 |
+| B4-1 | 설계와 요구의 일치 | 결정 11~16이 새 요구와 맞는다. `checkBack` · `selfFinish` · `takeApproval` · `purchaseCard`가 코드에 있다 | ✅ | 없음 |
+| B4-2 | 비용 표의 「끝내기 전 확인」 | design 「시간과 비용」의 둘째 표는 「차단」한 사이트와 지켜보는 사람이 없는 작업에서도 확인을 한 번 부른다고 읽힌다. 델타 80줄과 `selfMode`(`browser.js:1456`)는 이런 작업도 끝내는 도구에서 읽어 따로 부르지 않는다 | ⚠️ | 그 줄에 「판정 모델이 따로 있거나 회사가 껐을 때만」을 적는다 |
+| B4-3 | 따로 부른 둘째 확인이 오지 않으면 첫 판정대로 진행 | design Risks와 `record.md` 결정 4에 까닭이 있다 | ⚠️ | `intent_unread`가 얼마나 나오는지 지켜본다 |
+| B5 | 그림마다 설명이 있는가 | 그림 셋 바로 아래에 요소 · 실패 길 · 까닭이 있고, 새것과 있던 것을 나눠 적었다 | ✅ | 없음 |
 
 ## C. 컨스티튜션
 | 원칙 | 판정 | 근거(파일 · 요구) | 어긋난 까닭이 적힌 곳 |
 |---|---|---|---|
-| P1 | 지킴 | 「사라는 말인지는 모델이 읽는다」, `server/test/browserKeepsGoal.test.js` KG-U-01~10, `record.md`의 실제 모델 측정(판정 17개 가운데 14 → 17) | — |
-| P2 | 지킴 | `server/lib/browser.js` `effectGate` · `purchaseGate`가 서버에서 막음 | — |
-| P3 | 지킴 | `design.md` 「여러 사용자 · 여러 대일 때」 | — |
-| P4 | 해당 없음 | 새로 생긴 무거운 일 없음 | — |
-| P5 | 해당 없음 | 여러 자료를 함께 바꾸는 동작 없음 | — |
-| P6 | 지킴 | `design.md` 「먼저 찾아본 것」(browser-use를 쓰지 않은 까닭 포함) | — |
-| P7 | 지킴 | 모델 고르기와 나란히 묻기가 `server/lib/judge.js` 한 곳에 있음. 새 표 없음 | — |
-| P8 | 어긋남 | `server/test/pcBrowser.integration.test.js` PB-I-01~07 제목에 내 PC 길의 회사 「차단」과 승인 기억의 경우가 없음 | 없음 |
-| P9 | 해당 없음 | SQL 변화 없음(`CHANGELOG.md:103`) | — |
-| P10 | 지킴 | 델타 3개, KG-U 시험, `e2e/README.md` 218절, `server/.env.example:76~77`, `install/.env.example:95~96`, `CHANGELOG.md:101~103`. 옛 값은 B4에 적음 | — |
-| P11 | 지킴 | 읽은 글과 열어 본 사진 4장(`kg-journal-1280` · `kg-pay-asks-390` · `kg-two-quotes-1280` · `kg-sheet-no-card-1280`)은 지어낸 이름만 씀. 나머지 8장은 확인 못 함 | — |
+| P1 | 어긋남 | 사람의 말을 낱말로 가르는 새 분기는 찾지 못했고 단위 시험(KG-U-01~19)이 있다. 바뀐 기본 판정을 실제 모델로 돌린 기록이 없다(`tasks.md` 7.7) | `design.md` 「컨스티튜션과 어긋나는 곳」 |
+| P2 | 지킴 | 관문은 서버에 있다. 관리자가 아니면 403인 시험이 있고(`server/test/guardrails.test.js:400`), 회사는 요청이 아니라 서버가 정한다(`server/routes/guardrails.js:49`). 다른 회사 사람의 거절 시험은 확인 못 함 | — |
+| P3 | 지킴 | `design.md` 「여러 사용자 · 여러 대일 때」에 상태의 자리와 이어받을 때가 있다. 스위치는 DB 행이고 회사별 잠금 아래서 바꾼다. 동시에 바꾸는 시험은 확인 못 함 | — |
+| P4 | 해당 없음 | 새 프로세스나 무거운 일이 없고 작업 상한을 바꾸지 않았다(`design.md` 「소유와 상한」) | — |
+| P5 | 지킴 | `setSelfCheck`가 정책 행과 변경 기록을 한 문장으로 쓴다(`server/lib/policy/guardrails.js:175`). 중간에 실패시키는 시험은 확인 못 함 | — |
+| P6 | 지킴 | `design.md` 「먼저 찾아본 것」에 그대로 · 넓힘 · 바꿈과 browser-use를 쓰지 않은 까닭이 있다 | — |
+| P7 | 지킴 | 새 표가 없다. 스위치의 원천은 `pro_policies` 행 하나다 | — |
+| P8 | 어긋남 | 내 PC의 에이전트가 직접 모는 길에 「차단」과 이미 승인한 경우의 시험이 없다. 결제를 늘 묻는 것과 승인 한 번의 범위는 KG-U-15가 본다 | `design.md` 「컨스티튜션과 어긋나는 곳」 |
+| P9 | 해당 없음 | SQL 변화가 없다(`design.md` 「배포」) | — |
+| P10 | 지킴 | 델타 3개, KG-U-01~19, F-GR-05가 있고 `e2e/README.md:6224`~6231에 올라 있다. 새 환경 변수가 설명서에 있다 | — |
+| P11 | 지킴 | 읽은 change 문서와 시험에서 실제 고객 이름 · 메일 · 내부 주소를 찾지 못했다. 시험은 `example` 주소를 쓴다. 화면 사진은 열어 보지 않아 확인 못 함 | — |
 
 ## 고칠 것
 없음
@@ -53,4 +55,4 @@
 
 판정: 통과
 
-<!-- spec-check · 2026-12-27 18:27 · 단계 all · 모델 opus · 168초 · docs=4e6d2b539aa5f0e8 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->
+<!-- spec-check · 2026-12-27 21:38 · 단계 all · 모델 opus · 122초 · docs=c496228eb164af64 · 이 파일은 spec-check.py 가 씀 — 손으로 판정을 바꾸지 않는다 -->

@@ -257,7 +257,7 @@ test('F-GR-05 에이전트가 스스로 판정: 켜진 채로 시작하고, 관�
   const c = p.getByTestId('self-check'), sw = c.getByTestId('self-check-switch')
   await expect(sw).toHaveAttribute('aria-checked', 'true')
   await expect(c).toContainText('따로 확인하는 것보다 약해요')
-  await expect(c).toContainText('결제 · 구매는 늘 먼저 물어요')
+  await expect(c).toContainText('결제 · 구매는 늘 먼저 물어요(장바구니에 담는 것은')
   await expect(c.getByTestId('self-check-unused')).toHaveCount(0)
   await shot(p, 'gr05-self-check-1280')
   await c.getByTestId('self-check-history').click()
