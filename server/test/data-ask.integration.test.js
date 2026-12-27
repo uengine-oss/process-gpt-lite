@@ -101,8 +101,10 @@ t('볼 수 없는 건은 세지도 말하지도 않는다. 모두가 보는 테�
   const mine = await lead(50000, { by: P.other, name: '내 건' }); await OB.drain(on.sales.id)
   const c = await run(P.other, COUNT); assert.equal(total(c), 1); assert.ok(c.notes.includes('내가 볼 수 있는 건만 셌어요.')); assert.ok(!JSON.stringify(c).includes(cases.a)); assert.equal(total(await run(P.other, SUM())), 50000)
   assert.equal(total(await run(P.other, TABLE)), 1800000, '모두가 보는 테이블의 행')
-  cases.f = await lead(40000, { name: '남의 새 건' })
-  const r = await run(P.other, TABLE); assert.equal(total(r), 1800000); assert.equal(r.whole, null); assert.equal(r.first, '아직 들어오지 않은 것이 있을 수 있어요.'); assert.ok(!JSON.stringify(r).includes(cases.f)); assert.equal(total(await run(P.boss, TABLE)), 1840000)
+  // (somebody else's step that has just ended is waited for, a moment: it comes in while the question is open — or it is said that some may be missing)
+  cases.f = await lead(40000, { name: '남의 새 건', startedAgo: 0.01, endedAgo: 0 })
+  const soon = S.stats.SOON.ms; S.stats.SOON.ms = 700; const r = await run(P.other, TABLE); S.stats.SOON.ms = soon; assert.ok(r.waited_ms >= 700); assert.equal(total(r), 1800000); assert.equal(r.whole, null); assert.equal(r.first, '아직 들어오지 않은 것이 있을 수 있어요.'); assert.ok(!JSON.stringify(r).includes(cases.f)); assert.equal(total(await run(P.boss, TABLE)), 1840000)
+  const from = Date.now(), open = run(P.other, TABLE); await new Promise((r) => setTimeout(r, 300)); await OB.drain(on.sales.id); const came = await open; assert.equal(total(came), 1840000); assert.equal(came.whole, true); assert.ok(Date.now() - from < soon)
   // the table shut to them: what their own case's step says
   await S.rows.edit(P.boss, null, 't-lead', await rowOf(mine), { vals: { 'l-amount': 55000 }, was: {} }); assert.equal(total(await run(P.other, SUM())), 55000)
   await S.apply(P.boss, { ops: [{ op: 'set_table', table: 't-lead', see: 'managers' }] })
@@ -115,6 +117,14 @@ t('건에서 이어진 테이블의 열로 묶고, 민감한 칸이면 함께한
   const id = await rowOf(cases.customer, 't-customer'); await S.rows.edit(P.boss, null, 't-lead', await rowOf(cases.a), { vals: { 'l-customer': id }, was: {} })
   const plan = (column) => ({ ...COUNT, group: [{ path: ['t-lead', 'l-customer'], column }] }), r = await run(P.boss, plan('c-name')); assert.deepEqual(r.rows.find((x) => x.keys[0])?.labels, ['가나정밀'])
   const hid = await run(P.other, plan('c-contact')); assert.equal(total(hid), 1); assert.ok(!JSON.stringify(hid).includes('010-')); assert.ok(hid.notes.includes('내가 함께한 건만 셌어요.'))
+})
+t('보드가 보여 주는 500건을 넘어도 모두 세고, 끝난 지 30일이 지난 건도 세며 그렇다고 말한다', async () => {
+  const id = await W.define('sales', { id: `sor_many_${W.stamp}`, name: '많은 건(가상)' }), at = { column: 'process', op: 'is', value: `@def/${id}` }
+  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, participants, start_date, end_date, updated_at, current_activity_ids)
+    select $1 || '.' || n, '건 ' || n, $1, $2, case when n <= 40 then 'COMPLETED' else 'RUNNING' end::process_status, $3, now() - interval '60 days', case when n <= 40 then now() - interval '45 days' end, now(), case when n <= 40 then '{}' else array['lead'] end from generate_series(1, 620) n`, [id, config.tenantId, [P.sales.id]])
+  for (const who of [P.boss, P.sales]) { const r = await run(who, { ...COUNT, where: [at] }); assert.equal(total(r), 620); assert.equal(r.whole, true); assert.match(r.notes.join(' '), /오래된 건 40건도/) }
+  const l = await run(P.boss, { table: 'cases', list: [{ column: 'name' }], where: [at] }); assert.equal(l.list.total, 620); assert.equal(l.list.rows.length, 50); assert.equal(total(await run(P.other, { ...COUNT, where: [at] })), 0)
+  await q('delete from bpm_proc_inst where proc_def_id=$1', [id]); await q('delete from proc_def where id=$1', [id])
 })
 t('자료의 데이터베이스에 닿지 않으면 상태만 답하고, 적힌 값은 답하지 않는다', async () => {
   await q(`update pro_sor_connections set schema_name = schema_name || '_x' where id=$1`, [conn.id])

@@ -155,9 +155,12 @@ async function reach(x, path, column) {
 }
 
 // ---------- a table of the company → its rows as they would be if everything had come in ----------
-// need: Map(table id → the columns the plan reads there); the first is the one counted → {src for query.js, unsure, over, two, total}
+const LATE_MS = 60_000
+// need: Map(table id → the columns the plan reads there); the first is the one counted → {src for query.js, unsure, short, two, all, late: the process to wait for a moment}
 export async function ofTable(x, main, need) {
-  const rel = new Map(), told = { unsure: false, short: 0, two: 0, all: null }
+  const rel = new Map(), told = { unsure: false, short: 0, two: 0, all: null, late: null }
+  // (can't be told from the step — and handed in a moment ago: the table is about to say it)
+  const lacking = (o, u) => { if (u.mine) told.short++; else told.unsure = true; if (Date.now() - doneOf(u, o.steps) < LATE_MS) told.late = o.b.id }
   for (const [tid, cols] of need) {
     const t = tableOf(x.home.cat, tid), o = await open(x, t), first = tid === main.id, made = first && (!o || !o.each)
     if (!o) continue
@@ -167,7 +170,7 @@ export async function ofTable(x, main, need) {
     if (o.each) {
       await rowsOf(x, o, [])
       // (a row for each time a step was done: how many the last ones lack is known, not what they would say)
-      if (first) for (const u of o.units) if (!u.gone && Object.values(u.done).some((d) => !(o.pairs.get(u.id) || []).some((r) => r.slot === d.todo)) && !o.none.has(u.id)) { if (u.mine) told.short++; else told.unsure = true }
+      if (first) for (const u of o.units) if (!u.gone && Object.values(u.done).some((d) => !(o.pairs.get(u.id) || []).some((r) => r.slot === d.todo)) && !o.none.has(u.id)) { lacking(o, u) }
       if (first) rel.set(tid, relation(x, o, t, cols, { edits: [], fresh: [], drop: dropped(o) }))
       continue
     }
@@ -182,7 +185,7 @@ export async function ofTable(x, main, need) {
           const v = got.get(c.id).get(u.id)
           if (o.two.has(`${u.id} ${c.id}`) && first) told.two++
           if (!v || v.table || ['before', 'blank', 'parent'].includes(v.st)) continue
-          if (v.st === 'unseen') { if (first) told.unsure = true; continue }
+          if (v.st === 'unseen') { if (first) lacking(o, u); continue }
           const e = edits.get(pair.row_id) || { id: pair.row_id, f: {}, b: [], o: [], name: u.name, inst: u.mine ? u.inst : null }
           if (v.st === 'ok') e.f[c.id] = v.v; else (v.st === 'bad' ? e.b : e.o).push(c.id)
           edits.set(pair.row_id, e)
@@ -191,9 +194,9 @@ export async function ofTable(x, main, need) {
       }
       if (!first) continue
       const out = pair || o.none.has(u.id)
-      if (!u.mine) { if (!out) told.unsure = true; continue }
+      if (!u.mine) { if (!out) lacking(o, u); continue }
       if (out) { add.push({ f: {}, b: [], o: [], g: true, name: u.name, inst: u.inst, m: true, at: null }); continue }
-      if (!fresh) { told.short++; continue } // (it was to change a row picked by a person: which one can't be told here)
+      if (!fresh) { lacking(o, u); continue } // (it was to change a row picked by a person: which one can't be told here)
       const f = {}, b = []
       for (const c of every) { const v = got.get(c.id)?.get(u.id); if (v?.st === 'ok' && v.v !== null) f[c.id] = v.v; else if (v?.st === 'bad') b.push(c.id); else if (v?.st === 'parent') { const p = o.links.find((l) => l.column === c.id && l.source.startsWith('$row:')), po = await open(x, tableOf(x.home.cat, p.source.slice(5))); if (po) { await rowsOf(x, po, []); const r = (po.pairs.get(u.id) || []).find((y) => y.slot === '' && y.there); if (r) f[c.id] = r.row_id } } }
       if (Object.keys(f).length || b.length) add.push({ f, b, o: [], g: false, name: u.name, inst: u.inst, m: x.w.cases.includes(u.id), at: new Date(doneOf(u, o.steps)).toISOString() })
@@ -203,6 +206,7 @@ export async function ofTable(x, main, need) {
   }
   // (of a table seen by one's own cases, somebody else's case would not be in it anyway)
   if (seesOf(x, main).sees !== 'all') told.unsure = false
+  if (!told.unsure && !told.short) told.late = null
   const has = rel.has(main.id)
   return { ...told, src: rel.size ? { rel: (t, alias, k) => rel.get(t.id)?.(alias, k) || null, st: (y, alias) => (y.table && rel.has(y.table.id) && !y.column.system ? `case when '${String(y.column.id).replace(/'/g, "''")}' = any(${alias}._o) then 'out' when '${String(y.column.id).replace(/'/g, "''")}' = any(${alias}._b) then 'bad' else 'ok' end` : null), ghost: has, hand: has } : null }
 }

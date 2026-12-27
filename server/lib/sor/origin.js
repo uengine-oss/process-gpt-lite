@@ -111,9 +111,9 @@ export function basesSql(s, procs, { all = false } = {}) {
         case when i.status::text = 'COMPLETED' then coalesce(${tz('i.end_date')}, i.updated_at) end as ended_at, coalesce(i.updated_at, ${tz('i.start_date')}) as moved_at, i.current_activity_ids::text[] as acts,
         i.status::text = 'COMPLETED' and coalesce(coalesce(i.end_date, i.start_date) <= ${kst} - interval '30 days', true) as old${told}
       from ${def} join bpm_proc_inst i on lower(i.proc_def_id) = d.k where i.tenant_id = $1 and ${may}`,
-    map && `select c.id::text, d.id, coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name), c.instances, i.proc_inst_id, c.status <> 'running' or i.status::text = 'COMPLETED', c.created_at,
-        case when c.status <> 'running' or i.status::text = 'COMPLETED' then coalesce(${tz('i.end_date')}, i.updated_at, c.updated_at) end, coalesce(i.updated_at, c.updated_at), i.current_activity_ids::text[],
-        (c.status <> 'running' or i.status::text = 'COMPLETED') and coalesce(i.updated_at, c.updated_at) <= now() - interval '30 days'${told}
+    map && `select c.id::text as id, d.id as process, coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name) as name, c.instances as insts, i.proc_inst_id as inst, c.status <> 'running' or i.status::text = 'COMPLETED' as done, c.created_at as started_at,
+        case when c.status <> 'running' or i.status::text = 'COMPLETED' then coalesce(${tz('i.end_date')}, i.updated_at, c.updated_at) end as ended_at, coalesce(i.updated_at, c.updated_at) as moved_at, i.current_activity_ids::text[] as acts,
+        (c.status <> 'running' or i.status::text = 'COMPLETED') and coalesce(i.updated_at, c.updated_at) <= now() - interval '30 days' as old${told}
       from ${map} join pro_po_cases c on c.bundle = d.k join bpm_proc_inst i on i.proc_inst_id = c.instances[cardinality(c.instances)] and i.tenant_id = c.tenant_id where c.tenant_id = $1 and ${may}`,
   ].filter(Boolean)
   return parts.join('\n union all ') || `select null::text as id, null::text as process, null::text as name, null::text[] as insts, null::text as inst, false as done, null::timestamptz as started_at, null::timestamptz as ended_at, null::timestamptz as moved_at, null::text[] as acts, false as old${all ? ', false as gone, false as mine' : ''} where false`

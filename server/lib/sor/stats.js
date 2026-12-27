@@ -14,8 +14,10 @@ import * as TURNS from './turns.js'
 import { read, tableOf } from './catalog.js'
 import { err, isNumeric } from './types.js'
 import { pick } from './rows.js'
+import { nudge } from './outbox.js'
 
 const T = () => config.tenantId
+export const SOON = { ms: 5000, each: 500 }
 const plainOf = (s) => (s.includes('.') ? s.replace(/\.?0+$/, '') : s)
 // exact: the database's own decimals, as whole numbers of the smallest place
 const whole = (x, places) => { const [i, d = ''] = String(x).replace('-', '').split('.'), v = BigInt(i + d.padEnd(places, '0')); return String(x).startsWith('-') ? -v : v }
@@ -40,7 +42,14 @@ export async function run(user, connId, plan, given = {}) {
   let waited = 0
   const x = { user, w, turn: async (fn) => { const r = await TURNS.count({ tenant: T(), user: w.id, signal: given.signal, onWait: () => given.live?.('wait') }, (c) => { given.live?.('count'); return fn(c) }).catch((e) => { throw e.code === '57014' ? slow() : e }); waited += r.waited; return r.out } }
   const conn = connId ? await DB.connection(connId) : O.isVirtual(plan?.table) ? null : await DB.home()
-  const at = O.isVirtual(plan?.table) && conn?.kind !== 'outside' ? await ofCases(x, plan) : await ofTables(x, conn, plan, given)
+  let at = O.isVirtual(plan?.table) && conn?.kind !== 'outside' ? await ofCases(x, plan) : await ofTables(x, conn, plan, given)
+  // what a step said a moment ago and can't be read from the step itself (somebody else's case): its turn is brought forward, and waited for (design D2)
+  if (at.told.late) {
+    const from = Date.now()
+    await nudge(at.told.late)
+    while (at.told.late && Date.now() - from < SOON.ms && !given.signal?.aborted) { await new Promise((done) => setTimeout(done, SOON.each)); x.opened = null; at = await ofTables(x, conn, plan, given) }
+    waited += Date.now() - from
+  }
   const { cat, p, sees, src, told, source, from } = at
   if (source === 'table' || source === 'outside') given.live?.('count')
   const s = Q.compile(at.conn, cat, p, w, sees, src)
@@ -82,7 +91,9 @@ export async function run(user, connId, plan, given = {}) {
   }
   // ids → names a person reads
   const names = await nameAll(groups, (i) => rows.map((r) => r[`k${i}`])), blank = L('(비어 있음)', '(blank)')
-  const out = rows.map((r) => ({ keys: groups.map((g, i) => r[`k${i}`]), labels: groups.map((g, i) => (r[`k${i}`] === null ? blank : names[i].get(r[`k${i}`]) ?? r[`k${i}`])), values: p.measures.map((m, i) => r[`v${i}`]), counted: p.measures.map((m, i) => r[`n${i}`]), n: r.n }))
+  let out = rows.map((r) => ({ keys: groups.map((g, i) => r[`k${i}`]), labels: groups.map((g, i) => (r[`k${i}`] === null ? blank : names[i].get(r[`k${i}`]) ?? r[`k${i}`])), values: p.measures.map((m, i) => r[`v${i}`]), counted: p.measures.map((m, i) => r[`n${i}`]), n: r.n }))
+  // (cases with neither an amount nor a currency are no currency of their own: they are among those said to have no amount)
+  if (p.currency) out = out.filter((r) => r.keys.at(-1) !== null || r.values.some((v) => v !== null))
   const num = (v) => (v === null ? null : isNaN(v) ? Date.parse(v) : Number(v)), dir = p.order.dir === 'asc' ? 1 : -1
   out.sort((a, b) => {
     if (p.order.by === 'group') { const y = a.keys[0], z = b.keys[0]; if (y === null || z === null) return (y === null) - (z === null); const l = p.group[0].by || p.group[0].calc ? (y < z ? -1 : y > z ? 1 : 0) : a.labels[0].localeCompare(b.labels[0], 'ko'); if (l) return l * dir } else {
@@ -100,7 +111,7 @@ export async function run(user, connId, plan, given = {}) {
   const missing = []
   for (const [i, m] of p.measures.entries()) if (m.op !== 'count' && !m.calc && measures[i].counted < n) missing.push(m.op === 'duration' ? L(`${n}건 가운데 두 날짜가 모두 있는 ${measures[i].counted}건으로 셌어요.`, `Counted from the ${measures[i].counted} of ${n} rows that have both dates.`) : L(`${n}건 가운데 「${m.column.label}」이(가) 적힌 ${measures[i].counted}건으로 셌어요.`, `Counted from the ${measures[i].counted} of ${n} rows that have "${m.column.label}".`))
   if (p.currency) {
-    const by = new Map(); for (const r of out) by.set(r.labels.at(-1), (by.get(r.labels.at(-1)) || 0) + r.n)
+    const by = new Map(); for (const r of out) by.set(r.labels.at(-1), (by.get(r.labels.at(-1)) || 0) + Math.max(0, ...r.counted.filter((_, i) => p.measures[i].op !== 'count')))
     if (by.size > 1) missing.push(L(`통화가 달라서 섞어 더하지 않았어요: ${[...by].map(([k, y]) => `${k} ${y}건`).join(' · ')}.`, `Different currencies are not added together: ${[...by].map(([k, y]) => `${k} ${y}`).join(', ')}.`))
   }
   notes.unshift(...missing)

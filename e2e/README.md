@@ -6224,3 +6224,32 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run ktd -- npx playwright test --proje
 | 나중에 지어진 건 이름이 제목에 따라가고 사람이 고친 제목은 그대로 | KT-08 | DB | ✅ |
 | 자료 쪽이 느리거나 실패해도 단계는 끝난다 | KT-07 | DB | ✅ |
 | 테이블에서 기다리는 건을 보고 채우기 · 720 · 390 · 어둡게 · 영어 | F-KTD-02 · 03 | feature | ✅ |
+
+### 219. 회사 자료에 묻기 — 다 셌는지 견주고, 모자라면 원본에서 채워 답한다 (변경 `openspec/changes/data-grows-from-questions` 묶음 1(ADR `design.md`, 운영 SQL 101 · `deploy.json`), 스펙 `company-data` · `process-board` · `top-tabs`)
+
+자기 스택(회사 `sor-test-dga` · `sor-test-dgu`), 모델은 대역. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람 · 건은 모두 지어낸 것. **화면 시험은 파일 하나씩 돌린다**: 시험의 회사 이름이 프로세스마다 한 번 정해져, 다른 회사 자료 파일과 한 명령으로 돌리면 앞 파일의 회사로 붙는다.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/data-calc.test.js test/data-calc.integration.test.js test/data-turns.integration.test.js test/data-shelf.integration.test.js test/data-ask.integration.test.js test/data-ask-maps.integration.test.js test/data-questions-company.integration.test.js
+cd e2e && ~/.claude/tools/lite/reclock.sh run dga -- npx playwright test --project=feature tests/feature/data-ask.spec.js --workers=1           # F-DGA-01~04 실제 서버에 묻기
+cd e2e && ~/.claude/tools/lite/reclock.sh run dgu -- npx playwright test --project=feature tests/feature/data-questions-ui.spec.js --workers=1  # F-DGU-01~06 답의 모든 꼴(답은 정해 둔 것)
+cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle 1   # 정답이 있는 질문 묶음(대본 모델). 실제 모델은 --env · --max-usd
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 보드는 최근에 움직인 순서, 끝난 건도 움직임 | DG-01 | WR-U-09 · WI-I-01 · `board-map.integration` | 단위 · DB | ✅ |
+| 「회사 자료 · 통계」와 옛 주소가 그 프로세스의 통계를 열고 이음 화면은 저절로 뜨지 않음 | DG-01 | F-DGU-05 · F-KTD-02 | feature | ✅ |
+| 통계 치우기 · 되살리기 · 30일 뒤 지우기 · 권한 · 뻔한 통계 옮기기 | DG-02 | `data-shelf` · F-DGU-04 · F-DGA-04 | DB · feature | ✅ |
+| 자료를 쌓지 않는 회사도 상태와 적힌 값을 바로 답하고 테이블이 생기지 않음 | DG-03 | `data-ask` 1 · F-DGA-01 | DB · feature | ✅(모델은 대역) |
+| 지금 단계 · 머문 시간이 보드의 규칙과 같음 · 500건 초과 · 30일 지난 건 · 지도의 프로세스 | DG-03 | `data-ask` 2 · 9 · DGA-M-01 | DB | ✅ |
+| 덜 찬 테이블은 원본에서 채움 · 고친 값 먼저 · 값이 둘 · 사람이 뺀 것 · 지운 값 · 버린 건 · 손으로 더한 행 | DG-08 · 11 | `data-ask` 3~6 · F-DGA-02 | DB · feature | ✅ |
+| 볼 수 없는 건은 세지도 말하지도 않음 · 민감한 칸은 함께한 건만 | DG-06 | `data-ask` 7 · 8 · F-DGA-03 | DB · feature | ✅ |
+| 자료의 DB 에 닿지 않으면 상태만 · 연결한 시스템의 이름 · 그 시스템에 닿지 않음 | DG-08 · 19 | `data-ask` 10 · `company-data` 「다른 시스템의 DB 를 …」 | DB | ✅ |
+| 정해진 연산 여섯 · 통화 · 빈 값 · 0으로 나누기 · 읽을 글이 없으면 읽지 않음 | DG-21 | `data-calc` · `data-ask` 11 | 단위 · DB | ✅ |
+| 함께 도는 수 2 · 3 · 4 · 8 · 기다림 · 그만두기 · 다시 세기 · 서버 둘 · 도중에 죽음 | DG-03 | `data-turns` · `data-ask` 12 · F-DGU-02 | DB(두 서버) · feature | ✅ |
+| 내가 물은 것: 나만 봄 · 다시 묻기 · 지우기 · 90일 | DG-18 | `data-shelf` · F-DGU-03 | DB · feature | ✅ |
+| 정답이 있는 질문 28개 가운데 묶음 1의 18개 | D11 | `measure.mjs --dry` · `data-questions-company` | DB | ✅(대본 모델) |
+| 여러 사람이 함께 물을 때 보드의 응답 | D5 | `load.mjs` | 재기 | ✅(한 컴퓨터) |
+| 720 · 390 · 어둡게 · 영어 | — | F-DGU-06 · F-DGA-03 | feature | ✅ |
+| 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --before` · `--after` | 남은 일 | ✗ |

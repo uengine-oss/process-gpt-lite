@@ -504,6 +504,12 @@ t('다른 시스템의 DB 를 읽기만으로 연결해 가리키고 통계를 �
     await assert.rejects(S.outside.disconnect(P.boss, id), (e) => e.code === 'used')
     await db.query('alter table dept add column floor int'); assert.ok((await S.rows.list(P.boss, id, 'dept')).columns.some((c) => c.name === 'floor'))
     await assert.rejects(S.outside.look(P.boss, { address: address.replace(name, 'nope') }), (e) => e.status === 422 && !e.message.includes('127'))
+    // DG-19: what is counted there says whose rows they are, and the model is told of it by its name. When it doesn't answer: its name, and no number
+    assert.equal(s.source, 'outside'); assert.equal(s.from, '「생산 시스템」에 지금 있는 행으로 셌어요.'); assert.equal(s.first, null)
+    const told = [], ask = (who, plan) => S.ask(who, { text: '부서마다 값이 얼마야' }, { chatFn: async (_, body) => { const x = JSON.parse(body).systems.find((y) => y.name === '생산 시스템'); told.push(x); return plan(x) } }), sum = (x) => ({ system: x.id, plan: { table: x.tables.find((y) => y.label === '품목' || y.id === 'item').id, measures: [{ op: 'sum', column: 'price' }] } })
+    const got = await ask(P.other, sum); assert.equal(got.kind, 'answer'); assert.equal(got.result.rows[0].values[0], '150'); assert.match(got.result.from, /생산 시스템/)
+    await DB.forgetPool(id); await db.end(); await pool.query(`drop database "${name}" with (force)`)
+    const gone = await ask(P.other, sum); assert.equal(told.at(-1).unreachable, true); assert.equal(gone.kind, 'say'); assert.match(gone.say, /「생산 시스템」에 지금 닿지 않아서/); assert.ok(!gone.result && !/\d/.test(gone.say))
   } finally { if (id) await DB.forgetPool(id); await db.end().catch(() => {}); await new Promise((r) => setTimeout(r, 200)); await pool.query(`drop database if exists "${name}" with (force)`).catch(() => {}) }
 })
 t('이 서버의 망 안 주소는 설치판이 허용하지 않으면 연결하지 않는다', async () => {
