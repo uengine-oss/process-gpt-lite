@@ -296,6 +296,28 @@ it('RM-25 · 21 고르기 전에 새 메시지가 오거나 막을 도구가 너
   assert.match(late.why, /10분/)
 })
 
+it('RM-26 고르기를 기다리는 동안 다른 사람이나 다른 하위 대화의 메시지로는 닫히지 않는다', async () => {
+  const t = await room('project')
+  const say = (by, conv) => q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2)`, [t.id, { text: '다른 말', by: { id: by.id, name: by.name }, ...(conv ? { conv } : {}) }])
+  const choosing = async (opts = {}) => {
+    const { row } = await S.claim({ tenant: T, userId: me.id, threadId: t.id, target: crypto.randomUUID(), conv: t.conv, from: 'low', to: 'mid', limit: 50 })
+    const turn = { id: crypto.randomUUID(), conv: t.conv, abort: new AbortController(), raise: { stopping: Promise.resolve(true), row: await S.move(row, ['asked'], 'taken') } }
+    const end = RR.settle({ turn, user: me, threadId: t.id, ran: [], read: async () => [{ tool: 'calendar_create_event', state: 'done' }], ...opts })
+    assert.ok(await until(async () => (await record(row.run_id)).state === 'choosing'))
+    return { id: row.run_id, end }
+  }
+  const a = await choosing()
+  await say(other, t.conv); await say(other, null); await say(me, 'rm-another'); await say(me, null)
+  await sleep(2500)
+  assert.equal((await record(a.id)).state, 'choosing')
+  await say(me, t.conv)
+  assert.match((await a.end).why, /새 메시지가 와서/)
+  // 어느 대화인지 오래 정해지지 않은 내 메시지는 이 대화의 것으로 본다
+  const b = await choosing({ untoldMs: 300 })
+  await say(me, null)
+  assert.match((await b.end).why, /새 메시지가 와서/)
+})
+
 it('RM-12 올린 등급이 두 번 실패하면 하던 모델이 한 번 잇고, 거절 오류는 다시 하지 않고, 끝난 답이면 앞 답이 남는다', async () => {
   const t = await room()
   await S.consent(T, me.id, t.id, 'OpenAI')

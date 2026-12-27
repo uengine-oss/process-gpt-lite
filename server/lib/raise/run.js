@@ -3,12 +3,13 @@
 //   stopRun  the tools under way get up to 30 s (not a browser wait — its task goes on), then the agent service's run is stopped and its
 //            stream cut; the browser tasks are left running, and the turn itself is not marked stopped
 //   settle   what it did outside is read; when there is any the person chooses, the turn kept alive meanwhile (10 minutes at most, or until
-//            the room hears something new) → how the turn goes on: up · stay · close · stopped
+//            they say something new in that conversation) → how the turn goes on: up · stay · close · stopped
 //   sweep    raises whose server is gone are closed and said in the room, never sent again by themselves
 import { L } from '../lang.js'
 import * as TP from '../turnPlan.js'
 import { addMessage } from '../store.js'
 import { hiddenLists } from '../agentMeta.js'
+import { behind } from '../turns.js'
 import * as S from './store.js'
 import { check } from './access.js'
 import { outwardOf, mergeOutward, isBrowserWait, unsettled } from './outward.js'
@@ -77,7 +78,7 @@ const why = {
 
 // ran: the turn's tool calls so far; before: what earlier parts of this work left outside; hide: the lists the turn already has; browser:
 // whether a browser task of this turn still runs → {go: 'up'|'stay'|'close'|'stopped', rung?, from?, locked, out, note, text?, why?}
-export async function settle({ turn, user, threadId, ran, before = [], hide = null, browser = false, chooseMs = CHOOSE_MS, read = outwardOf, may = check }) {
+export async function settle({ turn, user, threadId, ran, before = [], hide = null, browser = false, chooseMs = CHOOSE_MS, untoldMs = S.UNTOLD_MS, read = outwardOf, may = check }) {
   const R = turn.raise
   let row = R.row
   // (the run is over before the next request goes to its conversation)
@@ -91,13 +92,15 @@ export async function settle({ turn, user, threadId, ran, before = [], hide = nu
     if (!asked) return { go: 'stopped', out }
     row = R.row = asked
     TP.raise(turn, { state: 'choosing', id: row.run_id, to: row.to_rung, tools: out })
-    const since = new Date(), until = Date.now() + chooseMs
+    const since = new Date(), conv = turn.conv && !String(turn.conv).startsWith('none:') ? String(turn.conv) : null, until = Date.now() + chooseMs
     for (;;) {
       const now = await S.read(row.tenant_id, row.user_id, row.run_id).catch(() => null)
       if (now?.choice) { choice = now.choice; break }
       if (turn.stopped || turn.abort.signal.aborted) { await end(row, 'stopped', { counted: false }); return { go: 'stopped', out } }
       if (Date.now() >= until) return close('timeout')
-      if (await S.saidSince(threadId, since).catch(() => false)) return close('said')
+      const after = behind(turn)
+      if (conv && after.some((x) => x.conv === conv)) return close('said')
+      if (await S.saidSince(row, conv, since, { untoldMs, elsewhere: after.length > 0 && after.every((x) => x.conv && x.conv !== conv) }).catch(() => false)) return close('said')
       await sleep(Math.min(1000, Math.max(50, chooseMs / 10)))
     }
   }

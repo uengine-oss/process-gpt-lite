@@ -141,6 +141,16 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 |---|---|---|---|
 | `SHARE_LINK_START_URL` | `PRO_SHARE_LINK_START_URL` | (빈 값) | 링크 화면에서 파일을 본 사람에게 보이는 「내 회사로 시작하기」 단추의 주소(새 창, http(s) 만). 비우면 단추가 없습니다. Process GPT 운영은 `https://www.process-gpt.io/` 입니다 |
 
+## 더 높은 모델로 올리기
+
+답이 아쉽거나 일이 오래 걸릴 때 사람이 눌러 에이전트의 일을 더 높은 등급의 모델에게 맡깁니다. 아래 두 값을 넣고 다시 시작한 뒤, 관리자가 설정 → 시스템 설정 → 단계별 모델 전환에서 등급을 저장하고 켭니다. 값이 비어 있으면 단추가 보이지 않습니다. 데이터베이스에 `server/sql/100_raise_model.sql` 이 필요합니다. 쓰는 법과 등급을 정하는 법은 `docs/raise-model/README.md` 에 있습니다.
+
+| `.env` 키 | 환경 변수(서비스) | 기본값 | 의미 |
+|---|---|---|---|
+| `AGENT_MODEL_SECRET` | `PRO_AGENT_MODEL_SECRET`(server) · `MODEL_TICKET_SECRET`(deepagents) | (빈 값) | 서버가 서명하고 에이전트 서비스가 확인하는 비밀. 32자 이상이며 두 서비스가 같은 값을 씁니다 |
+| `AGENT_MODELS` | `MODEL_ALLOW_LIST`(deepagents) | (빈 값) | 올릴 수 있는 모델 이름. 쉼표로 잇고, `LLM_MODEL` 과 같은 주소(`LLM_BASE_URL`)에서 부를 수 있어야 합니다 |
+| `AGENT_RESPONSES_MODELS` | `MODEL_RESPONSES_LIST`(deepagents) | (빈 값) | 그 가운데 `/v1/responses` 로 불러야 하는 모델 |
+
 ## zip 으로 내려받기 — 한도
 
 산출물의 「모두 내려받기」 · 폴더 메뉴의 「내려받기」는 서버가 zip 을 서버의 임시 폴더(`pro-azip-*`)에 만들어 두고, 브라우저가 짧게 유효한 서명 주소로 직접 받습니다. 페이지는 zip 을 메모리에 담지 않으므로 동영상이 든 수백 MB 묶음도 휴대폰 · 태블릿에서 받을 수 있고, 끊긴 내려받기는 브라우저가 이어 받습니다. 진행(「만드는 중 N/M」 · 「묶는 중 N%」)은 서버의 상태로 보입니다. 작업본의 「따로 남긴 파일」 내려받기는 예전처럼 zip 을 만들면서 바로 보냅니다. 아래 값을 설치 폴더의 `.env`에 넣고 `./install.sh`를 다시 실행하면 한도가 바뀝니다(Kubernetes 는 Deployment 의 환경 변수 — `PRO_` 이름).

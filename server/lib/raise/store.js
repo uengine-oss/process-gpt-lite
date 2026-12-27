@@ -72,5 +72,11 @@ export async function consented(tenant, userId, threadId, provider) {
   return !!(await q(`select 1 from pro_model_consents where tenant_id=$1 and user_id=$2 and thread_id=$3 and provider=$4`, [tenant, String(userId), threadId, provider]))[0]
 }
 export const consent = (tenant, userId, threadId, provider) => q(`insert into pro_model_consents(tenant_id,user_id,thread_id,provider) values ($1,$2,$3,$4) on conflict do nothing`, [tenant, String(userId), threadId, provider])
-// has anything been said in this room since the raise was asked
-export const saidSince = async (threadId, at) => !!(await q(`select 1 from pro_messages where thread_id=$1 and role='user' and created_at > $2 limit 1`, [threadId, at]))[0]
+// has the person who raised it said something more in the same conversation since. Another member's words, or words for another conversation of the
+// room, do not count. A message is told its conversation when its turn starts, and one for this conversation waits behind this very turn: still
+// untold after UNTOLD_MS, it is taken as this conversation's (elsewhere: its turn is known to go to another one — lib/turns.js behind)
+export const UNTOLD_MS = 15_000
+export const saidSince = async (row, conv, at, { untoldMs = UNTOLD_MS, elsewhere = false } = {}) => !!(await q(
+  `select 1 from pro_messages where thread_id=$1 and role='user' and created_at > $2 and coalesce(content->'by'->>'id', $3) = $3
+     and (content->>'conv' = $4 or (not $6 and content->>'conv' is null and created_at < now() - make_interval(secs => $5))) limit 1`,
+  [row.thread_id, at, String(row.user_id), conv || row.conv || '', untoldMs / 1000, elsewhere]))[0]
