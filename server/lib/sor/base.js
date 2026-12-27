@@ -85,7 +85,7 @@ export async function take(conn, { ms = KEEP.ms, max = KEEP.bytes() } = {}) {
 // what is there now is not to be kept: somebody's data was erased while or after it was read
 export async function dropStale(conn) {
   const gone = await DB.tx(conn, { role: 'own' }, async (c) => (await c.query(`delete from ${quoted(DB.sysOf(conn))}.bases b where ${STALE(quoted(DB.sysOf(conn)))} returning id, place, parts`)).rows)
-  if (gone.length) await discard(gone)
+  if (gone.length) await discard(gone).catch((e) => console.warn('[company data] stale kept set', e.message)) // (unreadable already; sweep takes the files)
   return gone.length
 }
 // the set read back into tables of this transaction only → what past.js way() takes as `base`. ids: only these tables; slice: only that share of the rows

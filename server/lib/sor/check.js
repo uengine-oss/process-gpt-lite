@@ -45,8 +45,10 @@ async function one(conn, { kind, markId, table, label, until, rows, against }) {
       return { result: r.wrong ? 'different' : 'same', ...r, slices: slice?.of || 1, part: slice?.n || 0 }
     }))
   } catch (e) {
-    if (!['57014', '55P03', '53100'].includes(e.code) && !e.late) throw e
-    Object.assign(out, { result: 'late', why: e.code === '55P03' ? 'busy' : 'time' })
+    const slow = ['57014', '55P03', '53100'].includes(e.code) || e.late
+    if (!slow && kind !== 'base') throw e
+    if (!slow) console.warn('[company data] the kept set could not be read', conn.id, table, e.message) // (a new one is taken after this)
+    Object.assign(out, { result: 'late', why: !slow ? 'broken' : e.code === '55P03' ? 'busy' : 'time' })
   }
   return note(conn, { ...out, ms: Date.now() - t0 })
 }
@@ -92,8 +94,8 @@ async function tell(conn, key, out) {
 }
 
 // may the daily copies stop: since the last time something differed or could not be made there were 14 days of looking, and every table there is now was looked at
-// whole (each share of it), on a day about a week back as well, and against a kept set within the last 15 days (one week may be missed) — and there is a kept set
-// of the last eight days
+// whole (each share of it), and against a kept set within the last 15 days — a day a week back or more (turn: it is looked at when it is that old), and one week may
+// be missed — and there is a kept set of the last eight days. How many daily sets are left does not matter: a big company has two
 export async function state(conn) {
   const sys = quoted(DB.sysOf(conn))
   return DB.tx(conn, { role: 'own', readOnly: true }, async (c) => {
@@ -102,7 +104,6 @@ export async function state(conn) {
         (select coalesce(json_agg(json_build_object('id', x->>'id', 'label', x->>'label')), '[]') from (select shape from ${sys}.marks order by at desc limit 1) m cross join lateral jsonb_array_elements(m.shape) x
            where not coalesce((select count(distinct k.part) >= max(k.slices) from since k where k.table_id = x->>'id' and k.kind <> 'base'
                and k.slices = (select l.slices from since l where l.table_id = x->>'id' and l.kind <> 'base' order by l.at desc limit 1)), false)
-             or not exists (select 1 from since k where k.table_id = x->>'id' and k.kind = 'week')
              or not exists (select 1 from since k where k.table_id = x->>'id' and k.kind = 'base' and k.at > now() - make_interval(days => $1))) as unseen`, [NEED.looked])
     // (what is not so now: the last word on each table)
     const { rows: now } = await c.query(`select distinct on (table_id) table_id, label, result, why, at, wrong::int as wrong from ${sys}.checks where at > now() - interval '30 days' and result <> 'late' and kind <> 'past' order by table_id, at::date desc, (result = 'same'), at desc`)
@@ -129,7 +130,7 @@ export async function turn(conn) {
     if (r.at) {
       const { rows } = await DB.tx(conn, { role: 'own' }, (c) => c.query(`update ${sys}.bases set looked_at = clock_timestamp() where looked_at is null or looked_at < now() - interval '1 hour' returning id`))
       if (!rows.length) return
-      await lookBase(conn)
+      await lookBase(conn).catch((e) => console.warn('[company data] kept set', conn.id, e.message))
     }
     try { await BA.take(conn); await BA.dropStale(conn); await BA.sweep(conn) } catch (e) {
       await note(conn, { kind: 'base', mark: null, table: '', label: '', result: 'late', why: e.late || 'failed' })

@@ -97,8 +97,8 @@ t('KB-07 설정을 켜고, 열나흘 모든 표가 맞고, 기준 사본도 맞�
   const [{ shape }] = await sql('select shape from $sys.marks order by at desc limit 1')
   const seen = (ago, kind = 'day', result = 'same', list = shape) => sql(`insert into $sys.checks (at, kind, table_id, label, result) select now() - make_interval(days => $1), $2, x->>'id', x->>'label', $3 from jsonb_array_elements($4::jsonb) x`, [ago, kind, result, JSON.stringify(list)])
   for (let i = 0; i < 13; i++) await seen(i)
-  let s = await CK.state(conn); assert.deepEqual([s.ok, s.days], [false, 13]); await seen(13); assert.equal((await CK.state(conn)).ok, false, '이레 전의 표와 기준 사본을 아직 견주지 않았다')
-  await seen(1, 'week', 'same', shape.slice(1)); await seen(2, 'base', 'same', shape.slice(1)); assert.deepEqual((await CK.state(conn)).unseen.map((x) => x.id), [shape[0].id], '테이블마다 본다'); await seen(1, 'week', 'same', [shape[0]]); await seen(16, 'base', 'same', [shape[0]]); assert.equal((await CK.state(conn)).ok, false, '기준 사본은 최근에 견준 것이어야 한다'); await seen(2, 'base', 'same', [shape[0]]); s = await CK.state(conn); assert.deepEqual([s.ok, s.days, s.unseen], [true, 14, []])
+  let s = await CK.state(conn); assert.deepEqual([s.ok, s.days], [false, 13]); await seen(13); assert.equal((await CK.state(conn)).ok, false, '이레가 지난 기준 사본을 아직 견주지 않았다')
+  await seen(2, 'base', 'same', shape.slice(1)); assert.deepEqual((await CK.state(conn)).unseen.map((x) => x.id), [shape[0].id], '테이블마다 본다'); await seen(16, 'base', 'same', [shape[0]]); assert.equal((await CK.state(conn)).ok, false, '기준 사본은 최근에 견준 것이어야 한다'); await seen(2, 'base', 'same', [shape[0]]); s = await CK.state(conn); assert.deepEqual([s.ok, s.days, s.unseen], [true, 14, []])
   assert.equal(await CK.copies(conn), true, '설정의 기본은 끔이다'); process.env.PRO_SOR_DAILY_STOP = '1'
   try {
     assert.equal(await CK.copies(conn), false)
@@ -120,6 +120,9 @@ t('KB-08 이 변경 앞에 만든 집은 스스로 올라오고, 하루의 차�
   await edit(x, a, { n: 5 }); const d = await day(); await edit(x, a, { n: 6 }); assert.equal(await look(d, x), 'now')
   // the kept set is a week old: looked at, then a new one
   const old = await latest(); await sql(`update $sys.bases set at = at - interval '8 days'`); await CK.turn(conn); assert.notEqual((await latest()).id, old.id); assert.ok((await sql(`select result from $sys.checks where kind='base' and table_id=$1`, [x.id])).every((k) => k.result === 'same'))
+  // one whose files are gone is not a match, and does not stand in the way of the next
+  const broken = await latest(); await BA.discard([broken]); await sql(`delete from $sys.checks`); await sql(`update $sys.bases set at = at - interval '8 days'`); await CK.turn(conn)
+  assert.notEqual((await latest()).id, broken.id); assert.deepEqual([...new Set((await sql(`select why from $sys.checks where kind='base' and rows is null`)).map((k) => k.why))], ['broken'])
 })
 t('KB-09 지난날의 표를 꺼내면 다른 사본 곁에 놓이고, 개인정보를 지우면 거기서도 지워진다', async () => {
   const x = await shelf(), a = await add(x, { a: '가', n: 1, p: '010-1' }), b = await add(x, { a: '나', p: '010-2' }), d = await day(); await edit(x, a, { n: 9, p: '010-3' }); await S.rows.remove(boss, null, x.id, b)
