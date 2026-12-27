@@ -17,12 +17,16 @@ const bodyOf = (req) => new Promise((ok) => { let raw = ''; req.on('data', (c) =
 
 export async function startRaise({ tenant, llmPort = 8956, agentPort = 8957, apiFrom = 8958, webFrom = 5358, admin = '정하윤', person = '윤가람', slug = tenant, env = {} }) {
   const W = { runs: [], stops: 0, world: [], capable: true, plan: { understood: '올린 자료로 정리해 드릴게요.', steps: ['자료 읽기', '표로 정리하기', '문서로 만들기'], tier: 'standard', certainty: 'sure' },
-    check: 'done', script: (h) => h.answer('다 했어요.') }
+    check: 'done',
+    draft: null, left: [], // 배운 방식의 초안을 쓰는 모델의 답({name, when, steps, tools, check, stuck} 또는 함수, null 이면 답하지 않음)과 거르는 모델이 찾은 것
+    script: (h) => h.answer('다 했어요.') }
   const llm = (b) => {
     const sys = String(b.messages?.[0]?.content || ''), user = String(b.messages?.[1]?.content || '')
     if (sys.includes('what you understood and how the work will go')) return { delay: 150, content: JSON.stringify(W.plan) }
     if (sys.includes("You watch an assistant's work")) return W.check === 'none' ? { status: 500 } : { content: JSON.stringify({ off: false, kind: 'none', confidence: 0.1, steps: W.plan.steps.map((_, i) => ({ n: i + 1, state: W.check === 'missed' && i === W.plan.steps.length - 1 ? 'missed' : 'done', why: '' })) }) }
     if (sys.includes('list of tool calls an assistant made')) return { content: JSON.stringify({ calls: [...user.matchAll(/^(\d+)\. tool: (\S+)/gm)].map((m) => ({ n: Number(m[1]), outward: !/search|read/.test(m[2]) })) }) }
+    if (sys.startsWith('A higher model finished a job')) { const d = typeof W.draft === 'function' ? W.draft(user) : W.draft; return d ? { delay: 400, content: JSON.stringify(d) } : { status: 500 } }
+    if (sys.startsWith('You check a reusable work procedure')) return W.left ? { content: JSON.stringify({ left: W.left.filter((x) => user.split('PROCEDURE:\n').pop().includes(x.text)) }) } : { status: 500 }
     if (b.logprobs) {
       const pick = [...user.matchAll(/^([A-Z])\) (.+)$/gm)].map((m) => m[1]).at(-1) || 'A'
       return { body: { choices: [{ message: { content: pick }, logprobs: { content: [{ token: pick, logprob: Math.log(0.9), top_logprobs: [{ token: pick, logprob: Math.log(0.9) }] }] } }] } }
@@ -59,13 +63,18 @@ export async function startRaise({ tenant, llmPort = 8956, agentPort = 8957, api
     h.end = () => { if (!h.closed) { h.closed = true; res.end() } }
     h.todo = (active) => h.push({ type: 'plan_todos', todos: W.plan.steps.map((content, i) => ({ content, status: i < active ? 'completed' : i === active ? 'in_progress' : 'pending' })) })
     // (a tool that leaves something outside: done once, unless the run may not use it)
-    h.tool = async (tool, input = {}, { ms = 500, outside = false, connectors = null } = {}) => {
+    h.tool = async (tool, input = {}, { ms = 500, outside = false, connectors = null, output = 'ok' } = {}) => {
       if (h.closed || h.hidden.includes(tool)) return false
       h.push({ type: 'tool_start', tool, input, ...(connectors ? { connectors } : {}), ...(outside ? {} : { read_only: true }) })
       if (outside) W.world.push({ tool, model: h.model })
       await sleep(ms)
-      h.push({ type: 'tool_end', tool, output: 'ok' })
+      h.push({ type: 'tool_end', tool, output })
       return true
+    }
+    // (안내에 있는 배운 방식을 읽는다 — 안내에 없으면 아무 일도 없다)
+    h.way = async (name) => {
+      const m = h.message.match(new RegExp(`'${name}': .*?folder "([^"]+)"`))
+      return m ? h.tool('folder_read', { folder: m[1], path: 'SKILL.md' }, { ms: 200, output: JSON.stringify({ text: `---\nname: ${name}\n---` }) }) : false
     }
     h.answer = async (text, { ms = 0 } = {}) => {
       if (ms) for (const part of text.match(/[\s\S]{1,24}/g)) { if (h.closed) return; h.push({ type: 'token', content: part }); await sleep(ms) }
@@ -93,13 +102,14 @@ export async function startRaise({ tenant, llmPort = 8956, agentPort = 8957, api
       await S.q('update pro_threads set conversation_id=null, status=null where id=$1', [main.id])
       await S.q('delete from pro_model_retry where tenant_id=$1', [tenant])
       await S.q('delete from pro_model_consents where tenant_id=$1', [tenant])
+      for (const t of ['pro_learned_ways', 'pro_learned_drafts']) await S.q(`delete from ${t} where tenant_id=$1`, [tenant])
       W.runs.length = 0; W.world.length = 0; W.stops = 0
       return main.id
     },
     async stop() {
       for (const h of W.runs) h.end()
       for (const s of servers) { s.closeAllConnections?.(); await new Promise((ok) => s.close(ok)) }
-      for (const t of ['pro_model_retry', 'pro_model_consents', 'pro_model_retry_settings']) await S.q(`delete from ${t} where tenant_id=$1`, [tenant]).catch(() => {})
+      for (const t of ['pro_model_retry', 'pro_model_consents', 'pro_model_retry_settings', 'pro_learned_ways', 'pro_learned_drafts', 'pro_skill_visibility']) await S.q(`delete from ${t} where tenant_id=$1`, [tenant]).catch(() => {})
       for (const p of [A, B]) await S.q('delete from pro_threads where user_id=$1', [p.id]).catch(() => {})
       await S.q('update users set is_admin=false where tenant_id=$1', [tenant]).catch(() => {})
       await S.stop()

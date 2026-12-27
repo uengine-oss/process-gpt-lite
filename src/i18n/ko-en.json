@@ -6062,6 +6062,8 @@
   "건이 지나간 단계": "Steps cases passed",
   "」에서 끝난 단계의 값이 테이블에 들어오지 않고 있어요.": "” has finished steps whose values are not reaching a table.",
   "더 높은 모델로 올리기": "Raise to a higher model",
+  "해낸 방식 배우기": "Learn how it was done",
+  "높은 모델이 해낸 뒤 본인에게 한 번 물어, 일하는 순서만 내 스킬로 적어 둬요. 고객 이름과 금액 같은 내용이 남으면 저장하지 않고, 이어서 세 번 못 하면 저절로 쉬어요.": "After a higher model finishes the work, the person is asked once whether to keep the steps as their own skill. Nothing is kept while customer names or amounts are left in it, and a way that fails three times in a row rests by itself.",
   "일하는 중이나 끝난 답에서 사람이 눌러 다음 등급에 맡겨요. 요금제에 있는 등급까지만, 자기가 시킨 일만 올릴 수 있어요.": "People press a button on work under way or on a finished answer to hand it to the next level — only up to the levels in their plan, and only work they asked for.",
   "한 사람이 하루에 올릴 수 있는 횟수": "Raises per person per day",
   "하루 횟수": "Raises per day",

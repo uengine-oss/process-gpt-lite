@@ -105,6 +105,10 @@ export async function raisedFrom(way) {
   const [fresh] = await q(`select 1 from pro_model_retry where tenant_id=$1 and run_id=$2 and job='way' and created_at > now() - ${WATCH}`, [T(), way.run])
   return fresh ? finish({ run: way.run, skill: way.skill, state: 'missed', from: ['running', 'watching', 'unknown'] }) : null
 }
+async function noticeDone(user, msgId, skill, what) {
+  const [x] = await q(`update pro_messages set content = jsonb_set(content, '{wayNotice,done}', to_jsonb($3::text)) where id=$1 and content->'wayNotice'->>'skill'=$2 and content->'raise'->>'by'=$4 returning *`, [msgId, skill, what, String(user.id)])
+  if (x) emit(user.id, 'message', x)
+}
 export const notice = (userId, msgId, skill, kind) => patchMsg(userId, msgId, { wayNotice: { skill, kind } })
 
 // (one company) runs whose day has passed: done and never raised → did (and after three, sharing is asked once, in the person's own chat); a run
@@ -157,7 +161,9 @@ const setLearn = (user, m, from, to) => q(`update pro_messages set content = jso
   .then(([x]) => { if (x) emit(user.id, 'message', x); return x || null })
 export async function answer(user, msgId, said) {
   const m = await owned(user, msgId)
-  const x = said === 'good' ? await setLearn(user, m, ['ask'], 'offer') : await setLearn(user, m, ['ask', 'offer'], 'declined')
+  const x = said === 'good' ? await setLearn(user, m, ['ask'], 'offer') : await setLearn(user, m, ['ask', 'offer', 'draft'], 'declined')
+  // (a draft put away goes with it — one being saved stays)
+  if (x && said !== 'good') await q(`delete from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3 and state <> 'saving'`, [T(), msgId, String(user.id)])
   return { state: (x || m).content.learn.state }
 }
 
@@ -232,6 +238,8 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     await back('saved', { skill, body: null, description: null, marks: [] })
     await setLearn(user, m, ['draft', 'offer'], 'saved')
     await patchMsg(user.id, m.id, { learned: { skill, kind: d.kind } })
+    // (the notice on the answer this one was raised from asks no more)
+    if (d.kind === 'again' && m.content.raise.of) await noticeDone(user, m.content.raise.of, skill, 'again')
     return { skill }
   } catch (e) {
     await back('ready')
@@ -312,18 +320,20 @@ export async function wayText(user, skill, v = null) {
   if (!sha) throw err(404, L('그 판을 찾지 못했어요.', "Couldn't find that version."), 'none')
   return D.fieldsFrom((await G.show(f.repo_path, sha, 'SKILL.md')).toString('utf8'))
 }
-export async function act(user, skill, what, v = null) {
+// msgId: said on the notice under an answer (둘째 못 함) — the notice keeps what was chosen. keep: leave the way as it is
+export async function act(user, skill, what, v = null, msgId = null) {
   const w = await rowOf(skill, user.id)
   if (!w) throw err(404, L('배운 방식을 찾지 못했어요.', "Couldn't find that way."), 'none')
   if ((await SK.visibility(skill))?.visibility === 'tenant') throw err(409, L('회사에 공유한 스킬이에요. 스킬 화면에서 고쳐 주세요.', 'This is shared with the company. Change it on its skill page.'), 'shared')
   const set = { rest: 'paused=true', resume: 'paused=false, failures=0, since=now(), removed_at=null', remove: 'removed_at=now()', restore: 'removed_at=null' }[what]
   if (set) await q(`update pro_learned_ways set ${set} where tenant_id=$1 and skill=$2`, [T(), skill])
-  else if (what === 'version') {
+  else if (what === 'keep') { /* as it is */ } else if (what === 'version') {
     const old = w.versions.find((x) => x.v === Number(v)), f = await SK.skillFolder(skill)
     if (!old?.sha || !f) throw err(404, L('그 판을 찾지 못했어요.', "Couldn't find that version."), 'none')
     await writeWay(user, skill, (await G.show(f.repo_path, old.sha, 'SKILL.md')).toString('utf8'))
     await q('update pro_learned_ways set version=$3, paused=false, failures=0, since=now() where tenant_id=$1 and skill=$2', [T(), skill, old.v])
   } else throw err(400, L('알 수 없는 요청이에요.', 'Unknown request.'))
+  if (msgId) await noticeDone(user, msgId, skill, what)
   return (await listWays(user)).find((x) => x.skill === skill)
 }
 // the company's sums, with nothing of who or what

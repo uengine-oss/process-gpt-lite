@@ -7,13 +7,15 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import { isEnglish } from '../i18n/lang.js'
 
-const form = reactive({ enabled: false, raise: false, dayLimit: 10, budget: 0, retentionDays: 90, steps: [] })
+const form = reactive({ enabled: false, raise: false, learn: false, dayLimit: 10, budget: 0, retentionDays: 90, steps: [] })
 const models = ref(null) // the gateway's: [{id, provider, price, agent?}], or null when the list could not be read (then a name is typed)
 const lacks = ref([])
 const current = ref('')
 const loaded = ref(false)
 const suggested = ref(false)
+const learned = ref(null) // the company's sums of learned ways: counts and costs only (server routes/learned.js)
 const busy = ref(false)
 const note = ref('')
 const err = ref('')
@@ -32,7 +34,7 @@ const gone = (s) => !!s.model && !!models.value && !modelOf(s.model)
 const notAgent = (s) => modelOf(s.model)?.agent === false
 
 function fill(s) {
-  Object.assign(form, { enabled: !!s.enabled, raise: !!s.raise?.enabled, dayLimit: s.raise?.dayLimit ?? 10, budget: usd(s.budget), retentionDays: s.retentionDays })
+  Object.assign(form, { enabled: !!s.enabled, raise: !!s.raise?.enabled, learn: !!s.raise?.learn, dayLimit: s.raise?.dayLimit ?? 10, budget: usd(s.budget), retentionDays: s.retentionDays })
   models.value = Array.isArray(s.models) ? s.models : null
   lacks.value = s.lacks || []
   current.value = s.current || ''
@@ -43,7 +45,16 @@ function fill(s) {
     form.steps = s.suggest.slice(0, 3).map((id, i) => ({ key: newKey(), name: ['빠른', '중간', '높은'][i], model: id, tier: ['', 'standard', 'pro'][i], external: true, provider: modelOf(id)?.provider || '', cost: 0, on: i < 2 }))
   }
 }
+const sums = async () => { learned.value = await api('/admin/learned').catch(() => null) }
+const learnedLine = computed(() => {
+  const x = learned.value
+  if (!x?.ways) return ''
+  const en = `Last ${x.days} days · ${x.ways} learned way(s) · used ${x.used}×, done ${x.did} · missed ${x.missed} · unknown ${x.unknown}${x.watching ? ` · being watched ${x.watching}` : ''}`
+  return isEnglish ? en : `지난 ${x.days}일 · 배운 방식 ${x.ways}개 · ${x.used}번 쓰였고 ${x.did}번 해냈어요 · 못 함 ${x.missed}번 · 모름 ${x.unknown}번${x.watching ? ` · 하루 지켜보는 중 ${x.watching}번` : ''}`
+})
+const cents = (v) => (v == null ? (isEnglish ? 'unknown' : '모름') : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`)
 onMounted(async () => {
+  sums()
   try { fill(await api('/admin/model-retry')); loaded.value = true } catch { err.value = '설정을 불러오지 못했어요.' }
 })
 function add() {
@@ -65,7 +76,7 @@ async function save() {
   busy.value = true; note.value = ''; err.value = ''
   try {
     fill(await api('/admin/model-retry', { method: 'PUT', body: {
-      enabled: form.enabled, raise: { enabled: form.raise, dayLimit: Math.round(Number(form.dayLimit)) }, budget: micro(form.budget), retentionDays: Math.round(Number(form.retentionDays)),
+      enabled: form.enabled, raise: { enabled: form.raise, dayLimit: Math.round(Number(form.dayLimit)), learn: form.learn }, budget: micro(form.budget), retentionDays: Math.round(Number(form.retentionDays)),
       steps: form.steps.map((x) => ({ key: x.key, name: x.name, model: x.model, tier: x.tier || null, external: x.external, provider: x.provider, maxCost: micro(x.cost), on: x.on })) } }))
     note.value = form.enabled || form.raise ? '저장했어요. 회사의 모든 사람에게 바로 적용돼요.' : '저장했어요. 모델 올리기와 단계별 답변은 꺼져 있어요.'
     window.dispatchEvent(new CustomEvent('pgl:model-retry-changed'))
@@ -85,6 +96,12 @@ async function save() {
         <button class="switch" :class="{ on: form.raise }" role="switch" :aria-checked="form.raise" aria-label="더 높은 모델로 올리기" data-test="mr-admin-raise" @click="form.raise = !form.raise"><i /></button>
       </div>
       <div v-if="form.raise" class="li"><label class="day">한 사람이 하루에 올릴 수 있는 횟수 <input v-model.number="form.dayLimit" class="in num" type="number" min="1" max="100" aria-label="하루 횟수" data-test="mr-admin-day" /> 번</label></div>
+      <div v-if="form.raise" class="li">
+        <div class="main"><b>해낸 방식 배우기</b><small>높은 모델이 해낸 뒤 본인에게 한 번 물어, 일하는 순서만 내 스킬로 적어 둬요. 고객 이름과 금액 같은 내용이 남으면 저장하지 않고, 이어서 세 번 못 하면 저절로 쉬어요.</small>
+          <small v-if="learnedLine" data-no-i18n data-test="mr-admin-learned">{{ learnedLine }}</small>
+          <small v-if="learnedLine && (learned.before != null || learned.after != null)" data-no-i18n>{{ isEnglish ? 'Average cost of one run: higher model' : '한 번에 든 비용의 평균: 높은 모델' }} {{ cents(learned.before) }} · {{ isEnglish ? 'since learning' : '배운 뒤' }} {{ cents(learned.after) }}</small></div>
+        <button class="switch" :class="{ on: form.learn }" role="switch" :aria-checked="form.learn" aria-label="해낸 방식 배우기" data-test="mr-admin-learn" @click="form.learn = !form.learn"><i /></button>
+      </div>
       <ul v-if="lacks.length" class="lacks" data-test="mr-admin-lacks"><li v-for="x in lacks" :key="x" :data-lack="x"><Icon name="alert" :size="14" /><span>{{ LACKS[x] }}</span></li></ul>
 
       <div class="li col">

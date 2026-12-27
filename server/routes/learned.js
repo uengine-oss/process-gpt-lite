@@ -2,7 +2,7 @@
 //   POST /api/learned/answers/:msgId          {answer: good | no}
 //   GET · POST /api/learned/answers/:msgId/draft      the draft · make it
 //   POST /api/learned/answers/:msgId/save     {name, description, body}
-//   GET  /api/learned/ways · /ways/:skill?v=  ·  POST /ways/:skill {do: rest | resume | remove | restore | version, v}
+//   GET  /api/learned/ways · /ways/:skill?v=  ·  POST /ways/:skill {do: rest | resume | remove | restore | keep | version, v, msgId}
 //   GET  /api/admin/learned                   the company's sums (administrators)
 import { Router } from 'express'
 import { L } from '../lib/lang.js'
@@ -28,7 +28,7 @@ export function learnedRoutes(auth, { isAdmin, retentionDays = async () => 90, a
   r.post(`${at}/save`, auth, h((req) => W.save(req.user, req.params.msgId, req.body || {}, { ask })))
   r.get('/api/learned/ways', auth, h(async (req) => ({ on: await W.learnOn(), days: await retentionDays(), ways: await W.listWays(req.user) })))
   r.get('/api/learned/ways/:skill', auth, h((req) => W.wayText(req.user, req.params.skill, req.query.v || null)))
-  r.post('/api/learned/ways/:skill', auth, h((req) => W.act(req.user, req.params.skill, String(req.body?.do || ''), req.body?.v)))
+  r.post('/api/learned/ways/:skill', auth, h((req) => W.act(req.user, req.params.skill, String(req.body?.do || ''), req.body?.v, UUID.test(String(req.body?.msgId || '')) ? req.body.msgId : null)))
   r.get('/api/admin/learned', auth, h(async (req) => {
     if (!(await isAdmin(req.user).catch(() => false))) throw Object.assign(new Error(L('회사 관리자만 볼 수 있어요.', 'Only company administrators can see this.')), { status: 403 })
     return { days: await retentionDays(), ...(await W.totals()) }
