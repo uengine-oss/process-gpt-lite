@@ -13,7 +13,6 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 | `feature:<영역>` | 호출이 속한 기능. 사람의 요청이면 주소의 영역(`/api/<영역>/…`)에서, 뒷일이면 그 일의 기능에서 정합니다. 모르면 `other` | `feature:chat` · `feature:mail` |
 | `job:<일 종류>` | 사람이 지금 부르지 않은 일(타이머 · 대기열 · 작업 파드)의 종류. 사람의 요청에는 없습니다 | `job:mail_poll` · `job:schedule_run` |
 | `project:<id>` | 프로젝트 방 안의 일이면 그 방의 id. 그 방의 턴, 에이전트의 호출, 계획 · 마일스톤 갱신에 붙습니다 | `project:0a1b2c3d-…` |
-| `schedule:<id>` | 예약 작업의 실행이면 그 예약의 id. 실행 한 번의 비용을 더하는 데 씁니다(「팀」 화면의 아낀 크레딧) | `schedule:5d2e…` |
 | `tenant:<id>` | 회사(테넌트) id | `tenant:uengine` |
 | `user:<id>` | 호출이 누구의 것인지. 사람 id(`pro_profile.user_id`), 누구의 것도 아닌 회사의 일(과 사람 id 꼴이 아닌 값)은 `user:system` | `user:8f0c2a8e-…` · `user:system` |
 

@@ -114,14 +114,14 @@ export async function createSchedule({ userId, name, cron, prompt, threadId, not
   ontoTimer(s.id)
   return { ...s, job_name: names.join(',') }
 }
-async function cronJobs(id, cron) {
+async function cronJobs(id, cron, query = q) {
   const jobBase = `pro_${id.slice(0, 8)}`
   const url = `${config.cronCallbackBase}/api/cron/fire`
   const body = JSON.stringify({ id, secret: config.cronSecret })
   const names = []
   for (const [i, gmt] of kstToGmt(cron).entries()) {
     const job = `${jobBase}_${i}`
-    await q(`select cron.schedule($1, $2, $3)`, [job, gmt,
+    await query(`select cron.schedule($1, $2, $3)`, [job, gmt,
       `select net.http_post(url := '${url}', body := '${body}'::jsonb, headers := '{"Content-Type":"application/json"}'::jsonb)`])
     names.push(job)
   }
@@ -130,14 +130,17 @@ async function cronJobs(id, cron) {
 
 // Another time for a task that stays the same task (lib/teamJobs — a subscriber's request its provider accepted): only while it is still at
 // `from`, so two answers at once leave one. cron.schedule under a name already there replaces that job; a job no longer needed goes.
+// `query`: the caller's transaction — the row, its pg_cron jobs and the caller's own answer change together or not at all.
 // → the row, or null (changed or deleted meanwhile)
-export async function changeCron(userId, id, cron, from) {
-  const [s] = await q('update pro_schedules set cron=$3 where id=$1 and user_id=$2 and cron=$4 returning *', [id, userId, cron, from])
+export async function changeCron(userId, id, cron, from, query = q) {
+  const [s] = await query('update pro_schedules set cron=$3 where id=$1 and user_id=$2 and cron=$4 returning *', [id, userId, cron, from])
   if (!s) return null
   if (config.cronMode !== 'server') {
-    const names = await cronJobs(s.id, cron)
-    for (const job of (s.job_name || '').split(',').filter((x) => x && !names.includes(x))) await q('select cron.unschedule($1)', [job]).catch(() => {})
-    await q('update pro_schedules set job_name=$2 where id=$1', [s.id, names.join(',')])
+    const names = await cronJobs(s.id, cron, query)
+    // (only a job that is there: unscheduling a missing one is an error, and an error ends the transaction)
+    const old = (s.job_name || '').split(',').filter((x) => x && !names.includes(x))
+    if (old.length) await query('select cron.unschedule(jobname) from cron.job where jobname = any($1::text[])', [old])
+    await query('update pro_schedules set job_name=$2 where id=$1', [s.id, names.join(',')])
   }
   ontoTimer(s.id)
   return s

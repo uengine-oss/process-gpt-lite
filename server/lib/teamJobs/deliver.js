@@ -102,9 +102,12 @@ export async function deliver(scheduleId, runId) {
   if (!had) return 0
   const h = await SV.settle(had.id)
   if (!h) return 0
+  // 알릴 것이 없던 실행도 본다: 개인 자료를 읽기 시작한 작업은 결과가 나오기 전에 멈춘다
+  const [ran] = await q(`select result from pro_mission_runs where id = $1 and schedule_id = $2 and status = 'done' and trigger in ('cron', 'retry') and started_at >= $3`, [runId, scheduleId, h.open_from])
+  if (!ran) return 0
   const [run] = await S.resultsOf(scheduleId, { since: h.open_from, runId })
-  if (!run) return 0
-  if (personalTools(S.toolsOf(run), await SV.personalNames()).length) { await SV.hold(h, 'personal'); return 0 }
+  if (personalTools(S.toolsOf(run || ran), await SV.personalNames()).length) { await SV.hold(h, 'personal'); return 0 }
+  if (!run || !S.toolsKnown(run)) return 0
   const text = SV.clean(run.content?.text)
   const subs = (await S.subsOf([h.id])).filter((x) => new Date(x.created_at) <= new Date(run.finished_at || run.started_at))
   if (!text || !subs.length) return 0
@@ -128,7 +131,7 @@ export async function afterRun(scheduleId, runId) {
 // 하루 안에 보내지 못한 것, 바뀐 사정, 비용
 export async function sweep() {
   for (const { id } of await q(`select id from pro_job_shares where tenant_id = $1 and state <> 'ended'`, [S.T()])) await SV.settle(id).catch((e) => console.warn('[team-jobs] settle', e.message))
-  const late = await q(`select distinct r.id, r.schedule_id, r.started_at from pro_job_shares h join pro_mission_runs r on r.schedule_id = h.schedule_id and r.status = 'done' and r.trigger in ('cron', 'retry') and r.result ? 'said'
+  const late = await q(`select distinct r.id, r.schedule_id, r.started_at from pro_job_shares h join pro_mission_runs r on r.schedule_id = h.schedule_id and r.status = 'done' and r.trigger in ('cron', 'retry') and r.result ? 'said' and r.result ? 'tools'
         and r.started_at >= h.open_from and r.finished_at between now() - interval '1 day' and now() - interval '1 minute'
       join pro_job_subs x on x.share_id = h.id and x.ended_at is null and x.created_at <= r.finished_at
       where h.tenant_id = $1 and h.state = 'on' and not exists (select 1 from pro_job_deliveries d where d.run_id = r.id and d.sub_id = x.id) order by r.started_at limit 50`, [S.T()])
@@ -139,7 +142,15 @@ export async function tidy() {
   await q(`delete from pro_job_matches where at < now() - interval '180 days'`)
   await q(`delete from pro_job_judge_days where day < current_date - 30`)
 }
+// 서버가 여럿이면 잠금을 잡은 하나만 돈다(겹쳐 돌아도 결과는 같다: 같은 조회를 되풀이하지 않으려는 것)
 export async function sweepAll() {
+  const c = await pool.connect()
+  try {
+    if (!(await c.query('select pg_try_advisory_lock(hashtext($1)) as ok', ['pro-team-jobs-sweep'])).rows[0]?.ok) return
+    try { await sweepOnce() } finally { await c.query('select pg_advisory_unlock(hashtext($1))', ['pro-team-jobs-sweep']) }
+  } finally { c.release() }
+}
+async function sweepOnce() {
   await eachTenant(() => sweep().catch((e) => console.warn('[team-jobs] sweep', e.message)))
   await tidy().catch((e) => console.warn('[team-jobs] tidy', e.message))
   await measure().catch((e) => console.warn('[team-jobs] cost', e.message))

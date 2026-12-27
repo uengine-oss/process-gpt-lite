@@ -72,7 +72,7 @@ const ID = /^[A-Za-z0-9-]{1,64}$/
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const ok = (re, v) => (v != null && re.test(String(v)) ? String(v) : '')
 
-// The labels of a call made now: tags feature:<area> · job:<kind> · project:<room id> · schedule:<scheduled task id> · tenant:<company id> · user:<person id> (user:system
+// The labels of a call made now: tags feature:<area> · job:<kind> · project:<room id> · tenant:<company id> · user:<person id> (user:system
 // when the work is no one's — the company's own, as lib/llmKeys.js SYSTEM, or the value is no person id). LiteLLM keeps each tag's tokens
 // and spend a day (LiteLLM_DailyTagSpend) and every call's tags (LiteLLM_SpendLogs.request_tags).
 // The person is a tag, not LiteLLM's end user (2026-12-13 사용자 결정(채팅) — design.md 결정 2): production's one virtual key is shared
@@ -82,11 +82,9 @@ export const NO_ONE = 'system'
 export function labels() {
   const u = usage()
   const tags = [`feature:${ok(WORD, u.feature) || 'other'}`]
-  const job = ok(WORD, u.job), project = ok(ID, u.project), schedule = ok(ID, u.schedule), tenant = ok(TENANT, config.tenantId)
+  const job = ok(WORD, u.job), project = ok(ID, u.project), tenant = ok(TENANT, config.tenantId)
   if (job) tags.push(`job:${job}`)
   if (project) tags.push(`project:${project}`)
-  // (which scheduled task a run is of: what one run of it cost — lib/teamJobs/cost.js)
-  if (schedule) tags.push(`schedule:${schedule}`)
   if (tenant) tags.push(`tenant:${tenant}`)
   tags.push(`user:${ok(ID, u.userId) || NO_ONE}`)
   return { tags }

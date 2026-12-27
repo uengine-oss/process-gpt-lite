@@ -39,7 +39,7 @@
 ## Capabilities
 
 - 새 스펙: `shared-team-jobs`(공유 · 구독 · 전달 · 주기 요청 · 제안 · 기여 · 팀 보드)
-- 바뀌는 스펙: `chat-thread-list`(구독한 작업의 결과가 놓이는 내 대화), `llm-usage-tags`(예약마다의 비용 꼬리표와 일 이름 둘)
+- 바뀌는 스펙: `chat-thread-list`(구독한 작업의 결과가 놓이는 내 대화), `llm-usage-tags`(일 이름 둘), `thread-to-project`(구독한 작업의 대화도 옮길 수 없음)
 
 ## Impact
 

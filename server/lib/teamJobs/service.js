@@ -68,7 +68,7 @@ const iso = (t) => (t ? new Date(t).toISOString() : null)
 
 // 나누는 결과의 모양. 개인 도구를 쓴 실행의 결과는 보이지 않는다
 export async function resultOut(run, { full = false } = {}) {
-  if (!run || personalTools(S.toolsOf(run), await personalNames()).length) return null
+  if (!run || !S.toolsKnown(run) || personalTools(S.toolsOf(run), await personalNames()).length) return null
   const text = clean(run.content?.text)
   return text ? { id: run.id, at: iso(run.finished_at || run.started_at), text: full ? text : clip(text, 220) } : null
 }
@@ -245,9 +245,14 @@ export async function unsubscribe(me, id, { resumeMine = false } = {}) {
   if (!S.isId(id)) throw gone()
   const [x] = await q(`select * from pro_job_subs where tenant_id = $1 and share_id = $2 and user_id = $3 order by (ended_at is null) desc, created_at desc limit 1`, [S.T(), id, String(me.id)])
   if (!x) throw gone()
-  if (!x.ended_at) await S.endSub(x.id, 'subscriber')
-  const resumed = resumeMine ? await turnOn(me.id, x.paused_schedule) : false
-  await q(`update pro_job_asks set state = 'void', decided_at = now() where share_id = $1 and user_id = $2 and state = 'asked'`, [id, String(me.id)])
+  // 끊기와 내 작업 켜기는 함께 되거나 함께 안 된다
+  const resumed = await together(async (c) => {
+    await c.query(`update pro_job_subs set ended_at = now(), reason = 'subscriber' where id = $1 and ended_at is null`, [x.id])
+    await c.query(`update pro_job_asks set state = 'void', decided_at = now() where share_id = $1 and user_id = $2 and state = 'asked'`, [id, String(me.id)])
+    if (!resumeMine || !x.paused_schedule) return false
+    return !!(await c.query('update pro_schedules set paused = false where id = $1 and user_id::text = $2 and coalesce(paused, false) returning id', [x.paused_schedule, String(me.id)])).rows.length
+  })
+  if (resumed) { ontoTimer(x.paused_schedule); await settleOfSchedule(x.paused_schedule) }
   const h = await S.shareById(id)
   if (h) emit(h.user_id, 'team-jobs', {})
   emit(String(me.id), 'team-jobs', {})
@@ -273,17 +278,17 @@ export async function ask(me, id, { cron } = {}) {
   emit(h.user_id, 'team-jobs', {})
   return detail(me, id)
 }
-export async function decide(me, askId, { accept } = {}) {
+export async function decide(me, askId, { accept } = {}, { change = changeCron } = {}) {
   if (!S.isId(askId) || typeof accept !== 'boolean') throw gone()
   const [a] = await q('select a.* from pro_job_asks a where a.tenant_id = $1 and a.id = $2', [S.T(), askId])
   if (!a) throw gone()
   const h = await ownShare(me, a.share_id)
   if (!h.s) throw gone()
-  // 요청 줄을 잡은 채 주기를 바꾸고 답을 적는다. 사이에 서버가 죽으면 요청이 남고, 다시 수락하면 이미 바뀐 주기는 그대로 둔다
+  // 답 · 예약의 주기 · 그 시각에 부르는 pg_cron 등록이 한 트랜잭션이다: 중간에 실패하면 모두 전과 같고 요청이 남아 다시 수락할 수 있다
   await together(async (c) => {
     const won = (await c.query(`update pro_job_asks set state = $2, decided_at = now() where id = $1 and state = 'asked' returning id`, [a.id, accept ? 'accepted' : 'declined'])).rows.length
     if (!won) throw new JobError(409, 'answered', L('다른 화면에서 이미 답한 요청이에요. 다시 열어 확인해 주세요.', 'This request was already answered.'))
-    if (accept && h.s.cron !== a.cron && !(await changeCron(me.id, h.schedule_id, a.cron, h.s.cron))) throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.'))
+    if (accept && h.s.cron !== a.cron && !(await change(me.id, h.schedule_id, a.cron, h.s.cron, async (sql, p) => (await c.query(sql, p)).rows))) throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.'))
   })
   const v = await viewerOf(me)
   const subs = await S.subsOf([h.id])

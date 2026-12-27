@@ -2581,7 +2581,7 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // out: what was done outside, row, finished: from an answer already given})
 // base: the request without what an earlier hand-over added to it (set by delegate itself)
 // modelRetry: this is the once-more of a run that ended on a passing failure of the agent's model (lib/modelErrors.js — set by delegate itself)
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null }) {
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null, toolsUsed = null }) {
   // (the call as it came — sent once more, with the note, when the agent's model fails on the way: below, after the stream)
   const args0 = arguments[0]
   // (nothing is sent, and nothing written, with lists the agent would cut short)
@@ -2923,7 +2923,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const before = live ? await capture({ userId: user.id, jwt: session.access_token, open: live }) : null
   // the live editor's edit calls from here on (mcp/office.js → lib/officeEdits.js): did any of them change the document?
   const editsFrom = Date.now()
-  const usedTools = new Set()
+  // (toolsUsed: the caller's own set — every tool that ran, also when the turn posts nothing: lib/missions.js)
+  const usedTools = toolsUsed || new Set()
   // did the agent do anything that could change its working folder (a tool other than its to-do list · think step, or a file it wrote)?
   // A project's turn that did not is not waited for in storage at its end (lib/folders/threadFolders.js finishProjectWork)
   let touched = false

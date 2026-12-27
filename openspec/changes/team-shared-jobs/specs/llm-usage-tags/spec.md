@@ -1,15 +1,5 @@
 # llm-usage-tags
 
-## ADDED Requirements
-
-### Requirement: 예약 작업 하나의 실행이 쓴 비용을 가려 낼 수 있다
-「모든 모델 호출은 …」의 꼬리표 목록에 하나를 더한다. 시스템은 예약 작업의 실행 안에서 하는 모델 호출과 그 실행이 부른 에이전트의 호출에 `schedule:<예약 id>` 꼬리표를 더해야 한다(SHALL). 다른 꼬리표처럼 정해진 꼴의 id 만 보내고 이름이나 할 일은 보내지 않는다(MUST NOT). 예약의 실행이 아닌 호출에는 없다. 이 꼬리표와 실행의 시작 · 끝 시각으로 실행 한 번의 비용을 더한다. 사용 기록을 읽을 수 없는 설치에서는 비용을 알 수 없는 것으로 두고 0 으로 세지 않는다.
-
-#### Scenario: TJ-E-05 정기 작업의 실행
-- **WHEN** 정기 작업이 정해진 때 실행된다
-- **THEN** 에이전트 호출의 꼬리표에 `schedule:<그 예약 id>` 와 `job:schedule_run` 이 있다
-- **AND** 비슷한 일을 견주는 호출은 `job:job_match`, 공유해도 되는지 보는 호출은 `job:job_share_check` 를 단다
-
 ## MODIFIED Requirements
 
 ### Requirement: 사람이 지금 부르지 않은 일은 일 이름(job)과 그 일의 기능으로 센다
@@ -29,3 +19,8 @@
 - **WHEN** 서버가 일 이름을 다는 자리에 쓴 이름을 모은다
 - **THEN** 모두 일 이름 목록에 있다
 - **AND** `mail_poll` · `schedule_run` · `folder_index` · `map_step` · `mining_scan` · `away_reply` · `ask_teammate` · `browser_step` · `pdf_pages` · `agent_tool` 을 다는 곳이 있다
+
+#### Scenario: TJ-E-05 · 15 정기 작업의 실행과 비교
+- **WHEN** 정기 작업이 정해진 때 실행되고, 그 뒤 팀원의 것과 같은 일인지 견준다
+- **THEN** 실행의 에이전트 호출에는 `job:schedule_run` 과 그 사람의 `user:`, 회사의 `tenant:` 꼬리표가 있다
+- **AND** 견주는 호출은 `job:job_match`, 공유해도 되는지 보는 호출은 `job:job_share_check` 를 달아 실행의 비용과 섞이지 않는다

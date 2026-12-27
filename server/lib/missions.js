@@ -258,7 +258,9 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   const { delegate } = await import('./agent.js')
   // (in its own conversation; the agent's history of it starts afresh every few runs — ownConversations.scheduleAgentConversation)
   const agentConv = own ? scheduleAgentConversation(own.conversationId, await runNumber(s)) : null
-  const msg = await delegate({ user, session, threadId, text, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual,
+  // every tool the run used, kept with the run whether or not it had something to say (lib/teamJobs/deliver.js: what a teammate may be sent)
+  const toolsUsed = new Set()
+  const msg = await delegate({ user, session, threadId, text, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual, toolsUsed,
     schedule: { id: s.id, trigger, ...(by ? { by } : {}) },
     ...(own ? { pin: { ...pinOf(own), agent: agentConv }, background: true } : {}) })
   // listed in the chat's 대화 once it has something to show (a run that found nothing new posts nothing and does not move it up)
@@ -275,7 +277,7 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   // the same answer to Telegram when the task is marked for it (only a run that had something to say)
   const telegram = msg && out.ok ? await deliverTelegram(s, body, threadId, aside(own)) : null
   const [done] = await q(`update pro_mission_runs set finished_at=now(), status=$2, changed=$3, summary=$4, result=$5 where id=$1 returning *`,
-    [run.id, out.ok ? 'done' : 'failed', out.ok ? !!msg : null, out.summary, { agent: 'deepagents', posted: !!msg, ...(msg?.id ? { said: String(msg.id) } : {}), ...(telegram ? { telegram } : {}) }])
+    [run.id, out.ok ? 'done' : 'failed', out.ok ? !!msg : null, out.summary, { agent: 'deepagents', posted: !!msg, tools: [...toolsUsed].filter(Boolean), ...(msg?.id ? { said: String(msg.id) } : {}), ...(telegram ? { telegram } : {}) }])
   emit(s.user_id, 'mission', { scheduleId: s.id, run: done })
   if (!out.ok) await announceFailure(s, done, { posted: !!msg })
   return done
@@ -361,7 +363,7 @@ async function deliverTelegram(s, text, threadId, tag = {}) {
 // person's own tenant (lib/tenant.js asTenantOf)
 export function inScheduleTenant(s, fn) {
   // (its model calls — and its agent's — count as a scheduled run: lib/usage.js)
-  const run = () => asUser(s.user_id, fn, jobOf('schedule_run', { schedule: s.id == null ? undefined : String(s.id) }))
+  const run = () => asUser(s.user_id, fn, jobOf('schedule_run'))
   return s.tenant_id ? withTenant(s.tenant_id, run) : run()
 }
 async function runMissionAs(s, trigger, opts = {}) {

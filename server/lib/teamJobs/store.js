@@ -29,6 +29,8 @@ export const resultsOf = (scheduleId, { since, limit = 1, runId = null }) => q(`
     from pro_mission_runs r join pro_messages m on m.id::text = r.result->>'said'
     where r.schedule_id = $1 and r.status = 'done' and r.trigger in ('cron', 'retry') and r.started_at >= $2 ${runId ? 'and r.id = $4' : ''}
     order by r.started_at desc limit $3`, [scheduleId, since, limit, ...(runId ? [runId] : [])])
+// 실행이 쓴 도구를 빠짐없이 적은 기록이 있나(메시지의 work 는 30개에서 잘리고, 「변동 없음」에는 메시지가 없다). 없으면 보내지도 보이지도 않는다
+export const toolsKnown = (run) => Array.isArray(run?.result?.tools)
 export const toolsOf = (run) => [...(run?.result?.tools || []), ...(run?.content?.work || []).map((w) => w?.tool)].filter(Boolean)
 
 export const setState = async (id, from, state, reason) => (await q(`update pro_job_shares set state = $3, reason = $4, ended_at = case when $3 = 'ended' then now() end
