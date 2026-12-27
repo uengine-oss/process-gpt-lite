@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
+import { buyJudge, buys } from './buyJudge.mjs'
 
 const listen = (handler) => new Promise((r) => { const s = http.createServer(handler); s.listen(0, '127.0.0.1', () => r(s)) })
 const body = (req) => new Promise((r) => { let raw = ''; req.on('data', (c) => { raw += c }); req.on('end', () => r(JSON.parse(raw || '{}'))) })
@@ -301,8 +302,8 @@ test('PP-U-14 (검토 #1) 브라우저 작업의 계획은 배경 — 구매를 
   const B = await import('../lib/browser.js')
   const goal = '이 링크로 노트 사이트에서 요약 카드를 만든다\n사용자가 이 방에 준 것: https://a.example/x'
   const plan = N.noteText(N.normalize({ intent: '필요한 소모품을 바로 구매하고 정기 구독까지 해 두는 프로젝트', constraints: ['결제까지 해 줘'] }))
-  assert.equal(B.asksToBuy(goal), false)
-  assert.equal(B.asksToBuy(`${goal}\n\n${plan}`), true, '예전처럼 할 일에 계획을 붙이면 구매로 읽혔다')
+  assert.equal(await buys(B, goal), false)
+  assert.equal(await buys(B, `${goal}\n\n${plan}`), true, '예전처럼 할 일에 계획을 붙이면 구매로 읽혔다')
   // the background note says it is context only and asks nothing — and it is never what asksToBuy reads
   const bg = B.backgroundNote(plan)
   assert.match(bg, /not part of the goal/)
@@ -313,17 +314,17 @@ test('PP-U-15 (2차 B · E) 구매 단추는 사람이 시킨 말이 정한다 �
   const B = await import('../lib/browser.js')
   const goal = '이 링크의 소모품을 장바구니에 담아 구매한다'
   // the person's words do not ask to buy (a bare link, a rule that said 「정리해 줘」): any purchase control needs approval
-  assert.equal(B.purchaseGate({ goal, said: ['https://shop.example/x', '여기 올리는 링크는 다 정리해 줘'] }, '바로 구매'), 'approve')
-  assert.equal(B.purchaseGate({ goal, said: [''] }, '구독하기'), 'approve', '파일만 보낸 말도(말이 없음) 구매를 시킨 것이 아니다')
+  assert.equal(await B.purchaseGate({ goal, said: ['https://shop.example/x', '여기 올리는 링크는 다 정리해 줘'] }, '바로 구매', { ask: buyJudge }), 'approve')
+  assert.equal(await B.purchaseGate({ goal, said: [''] }, '구독하기', { ask: buyJudge }), 'approve', '파일만 보낸 말도(말이 없음) 구매를 시킨 것이 아니다')
   // the person asked to buy: a buy control is pressed, a payment still asks
-  assert.equal(B.purchaseGate({ goal, said: ['이거 사 줘 https://shop.example/x'] }, '바로 구매'), 'ok')
-  assert.equal(B.purchaseGate({ goal, said: ['이거 사 줘'] }, '결제하기'), 'approve')
+  assert.equal(await B.purchaseGate({ goal, said: ['이거 사 줘 https://shop.example/x'] }, '바로 구매', { ask: buyJudge }), 'ok')
+  assert.equal(await B.purchaseGate({ goal, said: ['이거 사 줘'] }, '결제하기', { ask: buyJudge }), 'approve')
   // what they told it while it ran counts as theirs
-  assert.equal(B.purchaseGate({ goal, said: ['https://shop.example/x'], heard: ['이거 구매해 줘'] }, '바로 구매'), 'ok')
+  assert.equal(await B.purchaseGate({ goal, said: ['https://shop.example/x'], heard: ['이거 구매해 줘'] }, '바로 구매', { ask: buyJudge }), 'ok')
   // the goal does not ask to buy: refused whatever was said
-  assert.equal(B.purchaseGate({ goal: '이 링크를 요약한다', said: ['사 줘'] }, '바로 구매'), 'refuse')
+  assert.equal(await B.purchaseGate({ goal: '이 링크를 요약한다', said: ['사 줘'] }, '바로 구매', { ask: buyJudge }), 'refuse')
   // no person's words started it (a schedule, a process step): the goal they set up decides, as before
-  assert.equal(B.purchaseGate({ goal }, '바로 구매'), 'ok')
+  assert.equal(await B.purchaseGate({ goal }, '바로 구매', { ask: buyJudge }), 'ok')
   assert.equal(B.personWords({ goal }), null)
   // a 2-item plan wiped by an answer: not taken
   const small = N.normalize({ intent: '목적', constraints: ['가'], decisions: ['나'] })

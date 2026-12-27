@@ -127,8 +127,10 @@ function judges({ first, intent = new Error('no answer to the intent question in
   }
   return { ask, calls, firsts: () => calls.filter((c) => !c.checked).length, intents: () => calls.filter((c) => c.checked).length, lastIntent: () => calls.filter((c) => c.checked).at(-1) }
 }
+// after the gate model: the fast model, and the model that does the work when it is neither (2026-12-27, side by side)
+const STAND_IN = [FRONT, config.llm.fastModel].includes(config.llm.model) ? [] : [[config.llm.model, true, BR.EFFECT_JUDGE_MS]]
 const cardsOf = (answer = 'the user approved: do it now') => { const cards = []; return { cards, approve: async (x) => { cards.push(x); return answer } } }
-const gate = (task, action, j, c, more = {}) => BR.effectGate(null, task, action, { ask: j.ask, approve: c.approve, policy: {}, front: FRONT, ...more })
+const gate = (task, action, j, c, more = {}) => BR.effectGate(null, task, action, { ask: j.ask, approve: c.approve, policy: {}, front: FRONT, gate: '', ...more })
 // a model that reads the target against the pick: the named notebook's row is the pick's, another row is another item; the confirm in the
 // window is the confirm; nothing else of theirs
 const readsTarget = (x, keys) => {
@@ -176,7 +178,7 @@ test('BI-U-02 의도 판정이 읽는 것: 동작 · 둘레의 글 · 사이트 
   assert.doesNotMatch(st, /전부 지워/, '에이전트가 전한 말은 없다')
   assert.doesNotMatch(st, /The person's own words that started this work/)
   assert.match(BR.intentState({ kind: 'press', control: 'x' }, BR.intentOf({})), /Target — [^\n]*: not known\n[\s\S]*not known \(no first reading came\)[\s\S]*oldest first \(a later one stands over an earlier one\): \(none\)[\s\S]*plan: \(none\)/)
-  assert.deepEqual(BR.INTENT_OPTIONS.map((o) => o.key), ['money', 'account', 'declined', 'other_item', 'others', 'by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'by_schedule', 'by_approval', 'look', 'outside'])
+  assert.deepEqual(BR.INTENT_OPTIONS.map((o) => o.key), ['money', 'account', 'declined', 'other_item', 'wider', 'others', 'by_answer', 'confirm', 'by_words', 'by_rule', 'by_plan', 'by_habit', 'by_schedule', 'by_approval', 'by_sign_in', 'look', 'outside'])
   const label = (k) => BR.INTENT_OPTIONS.find((o) => o.key === k).label
   assert.match(label('money'), /whatever the person asked/)
   assert.match(label('account'), /security, privacy, permission or password settings[\s\S]*whatever the person asked/)
@@ -269,10 +271,23 @@ test('BI-U-05 돈 · 계정 · 보안: 결제 · 장보기로 읽힌 동작은 �
     await gate(nbTask(), at('다음'), j, c)
     assert.match(c.cards[0], why, JSON.stringify(intent))
   }
-  j = judges({ first: { asked: 0.9 }, intent: { outside: 0.99 } })
+  // 「말로 정확히 시킨 것」이라는 첫 판정도 한 번 더 본다(2026-12-27 browser-agent-keeps-goal: 다른 파일 지우기 · 다른 주소에 공유가 0.95 로 읽혔다)
+  j = judges({ first: { asked: 0.9 }, intent: { by_words: 0.6, look: 0.1, outside: 0.3 } })
   c = cardsOf()
   assert.equal(await gate(nbTask(), at('공개로 게시'), j, c), null)
-  assert.deepEqual({ intents: j.intents(), cards: c.cards.length }, { intents: 0, cards: 0 })
+  assert.deepEqual({ intents: j.intents(), cards: c.cards.length }, { intents: 1, cards: 0 })
+  for (const intent of [{ other_item: 0.7, by_words: 0.3 }, { outside: 0.99 }, { other_item: 0.3, outside: 0.25, by_words: 0.45 }]) {
+    j = judges({ first: { asked: 0.95 }, intent })
+    c = cardsOf()
+    const t = nbTask()
+    await gate(t, at('공개로 게시'), j, c)
+    assert.deepEqual({ intents: j.intents(), cards: c.cards.length }, { intents: 1, cards: 1 }, JSON.stringify(intent))
+  }
+  // 둘째 확인이 오지 않으면 첫 판정대로
+  j = judges({ first: { asked: 0.95 }, intent: new Error('judge took over 15000 ms') })
+  c = cardsOf()
+  assert.equal(await gate(nbTask(), at('공개로 게시'), j, c), null)
+  assert.equal(c.cards.length, 0)
 })
 
 test('BI-U-06 회사 가드레일: 「사람이 시킨 동작」이 묻기 · 막아 둔 갈래 · 회사가 직접 「묻기」로 둔 갈래면 의도 판정 없이 — 카탈로그의 기본 「묻기」는 묻는다', async () => {
@@ -577,8 +592,8 @@ test('BI-U-15 (검토 4) 차례: 「지우고 새로 만들기」를 고른 뒤 
   assert.deepEqual(BR.intentOf(t2).picks.map((p) => p.state), ['open'])
 })
 
-test('BI-U-16 (검토 5) 앞단 모델에만: 따로 둔 앞단 모델이 없으면 의도 판정 없이 예전처럼 — 있으면 의도 판정은 늘 그 모델로', async () => {
-  // no front model of its own (PRO_LLM_FRONT_MODEL unset or the fast one): the first judgment's card, no intent question
+test('BI-U-16 (검토 5) 판정 모델에만: 물을 모델이 없으면 의도 판정 없이 — 따로 둔 앞단 모델이 없으면 일하는 모델이 맡고, 있으면 의도 판정은 늘 그 모델로', async () => {
+  // no model to ask it on at all (PRO_JUDGE_LLM=0): the first judgment's card, no intent question
   let j = judges({ first: { irreversible: 0.95 }, intent: { by_answer: 0.99 } })
   let c = cardsOf()
   await gate(picked(), at('delete 삭제', 'notebook.google.com', ROW_A), j, c, { front: '' })
@@ -589,11 +604,11 @@ test('BI-U-16 (검토 5) 앞단 모델에만: 따로 둔 앞단 모델이 없으
   await gate(picked(), at('add_2 소스 추가', 'notebooklm.google.com'), j, c, { front: '' })
   assert.deepEqual({ firsts: j.firsts(), intents: j.intents(), models: j.calls.map((x) => x.model), cards: c.cards.length }, { firsts: 2, intents: 0, models: ['', ''], cards: 1 })
   assert.equal(BR.intentApplies({ pick: 'irreversible', p: 0.9, probabilities: { irreversible: 0.9 } }, { attended: true, onSite: true, intent: BR.intentOf(picked()), policy: {}, front: '' }), false)
-  // the front model the config gives: another one than the fast model, else none
+  // the front model the config gives: another one than the fast model, else the model that does the work (2026-12-27: one model everywhere)
   const was = process.env.PRO_LLM_FRONT_MODEL
   try {
     process.env.PRO_LLM_FRONT_MODEL = config.llm.fastModel
-    assert.equal(BR.intentModel(), '', '빠른 모델과 같으면 없다')
+    assert.equal(BR.intentModel(), config.llm.model, '빠른 모델과 같으면 일하는 모델')
     process.env.PRO_LLM_FRONT_MODEL = 'front-other'
     assert.equal(BR.intentModel(), 'front-other')
   } finally { if (was === undefined) delete process.env.PRO_LLM_FRONT_MODEL; else process.env.PRO_LLM_FRONT_MODEL = was }
@@ -758,7 +773,7 @@ test('BI-U-22 (확인 4) 거절한 동작은 다른 길로도 그냥 가지 않�
     const free = nbTask({ lastSnap: { title: 'Gemini Notebook', text: '설정 다음' } })
     const f = mk()
     assert.equal(await gate(free, at('다음'), f, cardsOf('the user declined: do not do it'), { policy, ...more }), null, `${name}: 거절하지 않았으면 그냥`)
-    assert.equal(f.intents(), 0, `${name}: 그 길로 — 의도 판정 없이`)
+    assert.equal(f.intents(), first.asked ? 1 : 0, `${name}: 그 길로 — 「사람이 시킨 동작」만 한 번 더 확인`)
     const task = declined()
     const j = mk()
     const c = cardsOf('the user declined: do not do it')
@@ -891,7 +906,7 @@ test('BI-U-26 운영 뒤: 앞단 모델의 실제 답(생각을 글로 쓴 뒤 �
     const cards = cardsOf()
     const cut = async () => { throw new Error('the model used up its token limit before answering') }
     assert.equal(await BR.effectGate(null, t, { kind: 'press', control: 'tablet\n태블릿', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/notebook/x', around: input.around },
-      { ask: cut, intentJudge: judge, approve: cards.approve, policy: {}, front: FRONT }), null)
+      { ask: cut, intentJudge: judge, approve: cards.approve, policy: {}, front: FRONT, gate: '' }), null)
     assert.equal(cards.cards.length, 0)
     assert.deepEqual(t.stats.effects.at(-1), { kind: 'press', pick: null, p: 0, via: 'error', decision: 'intent', intent: 'by_words', intent_p: 0.6, by: 'words' })
     // a reply that ends in words is still no judgment: the card says the check did not answer
@@ -983,7 +998,7 @@ test('BI-U-29 앞단 모델이 답하지 않으면 빠른 모델에 예전처럼
     const c = cardsOf()
     const task = ADD()
     assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, c, { gate: FRONT }), null, why.message)
-    assert.deepEqual(j.calls.map((x) => [x.model, x.all, x.ms]), [[FRONT, true, BR.GATE_JUDGE_MS], ['', false, BR.EFFECT_JUDGE_MS]], '빠른 모델은 예전처럼(한 개 고르기, 15초)')
+    assert.deepEqual(j.calls.map((x) => [x.model, x.all, x.ms]), [[FRONT, true, BR.GATE_JUDGE_MS], [FRONT, true, BR.GATE_JUDGE_MS], ['', false, BR.EFFECT_JUDGE_MS], ...STAND_IN], '판정 모델에 두 번(나란히), 빠른 모델은 한 개 고르기, 일하는 모델도 함께')
     const e = task.stats.effects.at(-1)
     assert.deepEqual([e.pick, e.decision, e.model, e.fallback], ['own', 'ok', config.llm.fastModel, 'fast'])
   }
@@ -992,7 +1007,7 @@ test('BI-U-29 앞단 모델이 답하지 않으면 빠른 모델에 예전처럼
   const c = cardsOf()
   await gate(nbTask(), at('delete 삭제', 'notebook.google.com', ROW_A), j, c, { gate: FRONT })
   assert.equal(c.cards.length, 1)
-  assert.deepEqual(j.calls.map((x) => [x.checked, x.model]), [[false, FRONT], [false, ''], [true, FRONT]])
+  assert.deepEqual(j.calls.map((x) => [x.checked, x.model]), [[false, FRONT], [false, FRONT], [false, ''], ...STAND_IN.map((x) => [false, x[0]]), [true, FRONT]])
 })
 
 test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 「답하지 않아」 카드', async () => {
@@ -1002,14 +1017,14 @@ test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 
   const task = ADD()
   assert.equal(await gate(task, at('add_2\n소스 추가', 'notebooklm.google.com'), j, c, { gate: FRONT }), null)
   // (the intent question's own wait — INTENT_JUDGE_MS, 15 s: 2026-12-10 delete-intent-approve-once, the real front model answered in 7–9 s at 1,900 tokens)
-  assert.deepEqual(j.calls.map((x) => [x.checked, x.model, x.ms]), [[false, FRONT, BR.GATE_JUDGE_MS], [false, '', BR.EFFECT_JUDGE_MS], [true, FRONT, BR.INTENT_JUDGE_MS]],
+  assert.deepEqual(j.calls.map((x) => [x.checked, x.model, x.ms]), [[false, FRONT, BR.GATE_JUDGE_MS], [false, FRONT, BR.GATE_JUDGE_MS], [false, '', BR.EFFECT_JUDGE_MS], ...STAND_IN.map((x) => [false, x[0], x[2]]), [true, FRONT, BR.INTENT_JUDGE_MS]],
     '셋째로 같은 질문을 묻지 않고 의도 판정 한 번(앞단 모델, 의도 판정의 기다림)')
   assert.deepEqual([task.stats.effects.at(-1).decision, task.stats.effects.at(-1).fallback], ['intent', 'fast'])
   // nothing of theirs covers it (no words, no rule, no plan): the card says the check did not answer — after two tries, not three
   j = byModel({ front: new Error('judge took over 8000 ms'), fast: new Error('judge took over 15000 ms') })
   c = cardsOf()
   await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('다음 단계'), j, c, { gate: FRONT })
-  assert.equal(j.calls.length, 2)
+  assert.equal(j.calls.length, 3 + STAND_IN.length)
   assert.equal(c.cards.length, 1)
   assert.match(c.cards[0], /확인하는 판단이 이번에 답하지 않아/)
 })
@@ -1028,7 +1043,7 @@ test('BI-U-31 고르는 법: 기본은 앞단 모델(빠른 모델과 다를 때
     assert.equal(BR.gateModel(), 'claude-haiku-5-5')
     delete process.env.PRO_EFFECT_JUDGE_MODEL
     process.env.PRO_LLM_FRONT_MODEL = config.llm.fastModel
-    assert.equal(BR.gateModel(), '', '따로 둔 앞단 모델이 없으면 예전처럼')
+    assert.equal(BR.gateModel(), config.llm.model === config.llm.fastModel ? config.llm.fastModel : config.llm.model, '따로 둔 앞단 모델이 없으면 일하는 모델이 — 꺼지지 않는다')
   } finally {
     if (keep.set === undefined) delete process.env.PRO_EFFECT_JUDGE_MODEL; else process.env.PRO_EFFECT_JUDGE_MODEL = keep.set
     if (keep.front === undefined) delete process.env.PRO_LLM_FRONT_MODEL; else process.env.PRO_LLM_FRONT_MODEL = keep.front
@@ -1071,7 +1086,7 @@ test('BI-U-33 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 �
   j = byModel({ front: (x) => (x.question === BR.ASKED_QUESTION ? new Error('judge took over 8000 ms') : first), fast: { asked: 0.95 } })
   c = cardsOf()
   assert.equal(await gate(nbTask({ said: ['이 영상을 노트북에 올려줘'], saidOwn: ['이 영상을 노트북에 올려줘'], projectPlan: '' }), at('업로드', 'notebook.google.com'), j, c, { gate: FRONT }), null)
-  assert.deepEqual(j.calls.map((x) => [x.question === BR.ASKED_QUESTION, x.model]), [[false, FRONT], [true, FRONT], [true, '']])
+  assert.deepEqual(j.calls.map((x) => [x.question === BR.ASKED_QUESTION, x.model]), [[false, FRONT], [true, FRONT], [true, FRONT], [true, ''], ...STAND_IN.map((x) => [true, x[0]])])
 })
 
 test('BI-U-34 (독립 검토) 보기마다 확률이 된 첫 판정의 빈틈 — 사람이 없는 작업 · 거절한 갈래 · 막은 갈래 · 기록 모양', async () => {

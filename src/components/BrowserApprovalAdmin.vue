@@ -11,7 +11,7 @@ const router = useRouter()
   <p class="cap">브라우저 작업 승인</p>
   <div class="list glass" data-test="browser-approvals">
     <button class="li go" data-testid="browser-approvals-to-guardrails" @click="router.push('/settings/policies')">
-      <div class="main"><b>브라우저 에이전트 가드레일</b><small>에이전트가 시작한 브라우저 작업이 무엇을 묻지 않고 하고 무엇을 먼저 묻는지는 정책·가드레일에서 항목마다 정해요. 사이트별로 정할 수 있고, 바꾼 기록이 남아요.</small></div>
+      <div class="main"><b>브라우저 에이전트 가드레일</b><small>에이전트가 시작한 브라우저 작업이 무엇을 묻지 않고 하고 무엇을 먼저 묻는지는 정책·가드레일에서 항목마다 정해요. 물어야 할지 에이전트가 스스로 판정하게 할지도 거기서 켜고 꺼요.</small></div>
       <span class="chev">›</span>
     </button>
   </div>

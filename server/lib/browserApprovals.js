@@ -54,7 +54,7 @@ async function rowsFor(tenant, query) {
   const t = String(tenant)
   const hit = cache.get(t)
   if (hit && Date.now() - hit.at < TTL_MS) return hit.rows
-  const rows = await query('select id, enabled, spec from pro_policies where tenant_id=$1 and id = any($2)', [t, Object.values(POLICY_ID)])
+  const rows = await query('select id, enabled, spec from pro_policies where tenant_id=$1 and id = any($2)', [t, [...Object.values(POLICY_ID), G.SELF_CHECK.id]])
   const by = new Map(rows.map((r) => [r.id, r]))
   cache.set(t, { at: Date.now(), rows: by })
   return by
@@ -75,6 +75,12 @@ export async function approvalPolicy(tenant = config.tenantId, { query = q, host
   }
   return withSet(Object.fromEntries(G.ITEMS.map((item) => [item.key, modeOf(G.rowFor(item, by), { host, key: item.key })])),
     G.ITEMS.filter((item) => setHere(item, G.rowFor(item, by), host)).map((item) => item.key))
+}
+// May the browser agent judge its own actions where this server has no judge model apart (lib/browser.js selfMode)? The company's switch
+// (lib/policy/guardrails.js SELF_CHECK) — on unless an administrator turned it off; a table that cannot be read now: no, each action is judged by
+// a call of its own, the stronger way. deps (tests): query
+export async function selfCheckOn(tenant = config.tenantId, { query = q } = {}) {
+  try { return (await rowsFor(tenant, query)).get(G.SELF_CHECK.id)?.enabled !== false } catch (e) { return e.code === '42P01' }
 }
 // Which items the company set itself, at this host (not the catalog's default — rows are seeded with it: lib/policy/pdp.js policiesOf): one
 // whose setting differs from the catalog's, as the guardrail screen says it (lib/policy/guardrails.js standing — changed: another decision,
