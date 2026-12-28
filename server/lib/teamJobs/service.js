@@ -212,6 +212,8 @@ export async function subscribe(me, id, { pauseSchedule = null } = {}) {
   if (pauseSchedule) { mine = await S.ownSchedule(v.id, pauseSchedule); if (!mine) throw gone() }
   // 구독과 내 작업 멈춤은 함께 되거나 함께 안 된다: 멈추기만 하고 끝나면 「다시 시작」할 자리가 없다
   const stopped = await together(async (c) => {
+    // (공유 줄을 잡고 다시 본다: 그사이 끝난 공유에 구독이 남지 않게)
+    if (!(await c.query(`select 1 from pro_job_shares where id = $1 and state = 'on' for share`, [h.id])).rows.length) throw gone()
     await c.query(`insert into pro_job_subs (tenant_id, share_id, user_id) values ($1, $2, $3) on conflict (share_id, user_id) where ended_at is null do nothing`, [S.T(), h.id, v.id])
     if (!mine) return false
     // (이미 멈춰 둔 작업은 이 구독이 멈춘 것이 아니다 — 끊을 때 다시 켜지 않고, 아낀 것으로도 세지 않는다)
@@ -314,11 +316,14 @@ const NEWS = {
 async function news(h, subs, kind) {
   for (const x of subs) { emit(x.user_id, 'team-jobs', {}); await tell(x.user_id, () => ({ type: 'job_news', title: h.title, text: NEWS[kind](h, x), url: TEAM_URL })) }
 }
-// 나누기를 끝낸다: 살아 있던 구독도 함께 끝난다. 상태를 바꾼 쪽만 알린다
+// 나누기를 끝낸다: 살아 있던 구독과 요청도 함께(한 트랜잭션) 끝난다. 상태를 바꾼 쪽만 알린다
 async function end(h, reason) {
-  if (!(await S.setState(h.id, ['on', 'held'], 'ended', reason))) return false
-  const subs = await q(`update pro_job_subs set ended_at = now(), reason = $2 where share_id = $1 and ended_at is null returning *`, [h.id, `share_${reason}`])
-  await q(`update pro_job_asks set state = 'void', decided_at = now() where share_id = $1 and state = 'asked'`, [h.id])
+  const subs = await together(async (c) => {
+    if (!(await c.query(`update pro_job_shares set state = 'ended', reason = $2, ended_at = now() where id = $1 and state <> 'ended' returning id`, [h.id, reason])).rows.length) return null
+    await c.query(`update pro_job_asks set state = 'void', decided_at = now() where share_id = $1 and state = 'asked'`, [h.id])
+    return (await c.query('update pro_job_subs set ended_at = now(), reason = $2 where share_id = $1 and ended_at is null returning *', [h.id, `share_${reason}`])).rows
+  })
+  if (!subs) return false
   await news(h, subs, 'ended')
   changed(await orgOf(S.T()))
   return true

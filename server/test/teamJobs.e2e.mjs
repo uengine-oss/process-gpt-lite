@@ -375,6 +375,13 @@ try {
   assert.equal((await q(`select count(*)::int as n from pro_messages m join pro_threads t on t.id = m.thread_id where t.user_id = $1 and m.kind = 'file' and m.content->'context'->>'conversationId' = $2`, [narae.id, SO.subscriptionConversationId(S3.id, narae.id)]))[0].n, 11)
   log('결과 파일은 받는 사람의 사본으로 가고, 비공개 첨부는 가지 않는다. 한도를 넘은 파일은 빼고 알린다')
 
+  // 끝내기와 구독이 겹쳐도 끝난 공유에 살아 있는 구독이 남지 않는다
+  for (let i = 0; i < 6; i++) {
+    const x = await ok(garam, 'POST', '/team-jobs/shares', { scheduleId: garamsOther.id })
+    await Promise.all([http(narae, 'POST', `/team-jobs/shares/${x.id}/subscription`, {}, API[i % 2]), http(daon, 'POST', `/team-jobs/shares/${x.id}/subscription`, {}), http(garam, 'DELETE', `/team-jobs/shares/${x.id}`, undefined, API[(i + 1) % 2])])
+  }
+  assert.equal((await q(`select count(*)::int as n from pro_job_subs s join pro_job_shares h on h.id = s.share_id where h.state = 'ended' and s.ended_at is null and h.tenant_id = $1`, [T]))[0].n, 0)
+
   // ── 끝: 공유한 사람이 회사 조직도에서 빠지면 ──
   const { garam: _left, ...stay } = ids
   await seedOrg(q, T, stay); org.forget()
@@ -383,7 +390,7 @@ try {
   assert.equal((await q('select count(*)::int as n from pro_job_subs where share_id = $1 and ended_at is null', [S3.id]))[0].n, 0)
   assert.ok((await got(narae, S3.id)).length > 0, '받은 결과는 남는다')
   await seedOrg(q, T, ids); org.forget()
-  log('공유한 사람이 조직도에서 빠지면 공유와 구독이 끝난다')
+  log('공유한 사람이 조직도에서 빠지면 공유와 구독이 끝나고, 끝내기와 구독이 겹쳐도 구독이 남지 않는다')
 
   // ── 하루 상한 ──
   await q('delete from pro_job_matches where tenant_id = $1', [T])
