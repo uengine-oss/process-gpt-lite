@@ -504,7 +504,7 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 회사의 제약: 모든 프로세스의 할 일을 역할로 · 한 사람당, 두 프로세스에 걸친 디자이너 | `ontology-flow.e2e.mjs` S3, `ontology-flowtime.test.js` | HTTP·단위 | ✅ |
 | 실시간: 할 일에서 내면 지도 엔진이 다음 단계를 열고 할 일 수가 따라 움직임 · 관리자만 건 제목 · 지난 날짜는 그때 열린 것 | `ontology-flow.e2e.mjs` S4·S5, F-PO-16 | HTTP·feature | ✅ |
 | 건 화면에서 내 단계 내기: 맡은 사람에게만 그 단계의 양식(runView `mine` — 사람 차례이고 todolist.user_id 쉼표 목록에 그 사람, 건의 주인 · 다른 사람에게는 없음), 「프로세스」 탭(지도) › 진행 중인 루틴 · `/projects/p/<instId>` 에서 그 건의 인스턴스 화면(건의 BPMN · 목록 · 「내 입력이 필요해요」 — 2026-11-24 전에는 지도의 건 화면, 33 절)으로, 내면 지도 엔진이 다음 단계(제안서 작성)를 열고 목록에 보임(데모 출연진 김민지, 시드 다시 씀) | `ontology-case-submit.e2e.mjs` C1~C4, F-PO-18 | HTTP·feature | ✅ |
-| `/improve` 넘기기(설계 `design-improve-on-map.md` §7 · 결정 4): 목록 → 지도의 병목 보기(`?view=flow`), 지도 프로세스의 스냅샷 정의 → 그 프로세스의 병목 보기(`GET /improve/:defId/map`), 지도에 없는 정의는 옛 개선 화면 그대로, 루틴 목록에는 「프로세스 지도 →」와 「클래식 개선 분석」(`?classic=1`, 그 안에서는 클래식에 머묾) | F-PO-18·19, `improve.spec.js` F-IM-01~07 | feature | ✅ |
+| `/improve` 넘기기(설계 `design-improve-on-map.md` §7 · 결정 4): 목록 → 지도의 병목 보기(`?view=flow`), 지도 프로세스의 스냅샷 정의 → 그 프로세스의 병목 보기(`GET /improve/:defId/map`), 지도에 없는 정의는 옛 개선 화면 그대로, 루틴 목록에는 「프로세스 지도」와 「클래식 개선 분석」(`?classic=1`, 그 안에서는 클래식에 머묾) | F-PO-18·19, `improve.spec.js` F-IM-01~07 | feature | ✅ |
 | 고쳐 보기(what-if, 설계 §5): 지도의 수단(에이전트 · AI 초안 먼저 · 건너뛰기 · 빼기 · 나란히 · 다른 역할 · 사람 더하기 · 들어오는 건)을 얹으면 앞 · 뒤(지금 들어오면 · 보통 건 · 병목 할 일 · 역할 가동률 · 한 달 사람 시간), 앞 = 병목 보기의 흔한 길, 아무것도 쓰지 않음, 지도 꼬리표 「할 일 8 → n」, 규칙은 옛 what-if(얼랭 C · 같음 시험) | `ontology-improve.e2e.mjs` S6, F-PO-20·21, `ontology-flowplan.test.js` | HTTP·feature·단위 | ✅ |
 | 개선안: 앞 · 뒤를 지닌 채 저장 · 나란히 · 합의에 올림(의견) · 같은 의견 · 상충(하는 이) · 관리자가 고르면 정함(고친 기록 한 묶음 · 역할 구성원 · 효력일 · 결정 원장), 관리자 아니면 403 | `ontology-improve.e2e.mjs` S7·S8, F-PO-20·21 | HTTP·feature | ✅ |
 | 한 단계만 AI 초안 먼저(set_runner draft): 정한 뒤 지도 엔진이 그 단계를 초안 단계로 엶 · 말로 고치기 미리 보기의 예상 효과 | `ontology-improve.e2e.mjs` S9, `ontology-flowplan.test.js` | HTTP·단위 | ◐ 말로 고치기의 예상 효과는 모델이 필요해 회귀에 없음(손으로 · 영상으로 확인) |
@@ -6025,7 +6025,9 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 
 ```bash
 cd server && node --test test/goalsUi.test.js test/panelFolds.test.js test/i18n-dictionary.test.js      # GOU-U-01~09 · PPF-U-01~09
-cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~12
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~15
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js   # F-PGO-16~21 (21: 답이 한도에 닿아 끊겨도 초안이 오고, 받지 못한 것만 다시 만든다 — 변경 goals-draft-in-parts)
+cd server && node --test --test-concurrency=1 test/projectGoalParts.test.js test/projectGoalParts.integration.test.js   # PG-S-01~04 · PG-P-01~09 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # 같은 패널의 회귀
 ```
 
@@ -6231,6 +6233,7 @@ cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.m
 | 관리자가 스스로 판정을 끄고 켬, 바뀐 기록 | PO 피드백 12-27 | F-GR-05 | 화면 | ✅ |
 | 실제 모델이 끝낸 비율과 물은 횟수 | — | `measure.mjs` | 실제 모델 | 따로 판정 ✅(12-27) · 스스로 판정 첫 판 17/19(12-27, 위험 1), 고친 판 ✅ 43/43(12-27, 과제 여섯은 4~5번 · 나머지 한 번씩) |
 
+<<<<<<< HEAD
 ### 219. 브라우저 작업이 내 PC에서도 PDF로 저장하고, 막히면 내 PC로 이어 가고, 남은 일이 있으면 끝났다고 하지 않음 (변경 `openspec/changes/browser-finish-across-pc`(ADR `design.md`), 스펙 델타 `browser-handoff` · `agent-browser` · `room-rules`)
 
 사이트 · 글 · 파일은 모두 지어낸 것이고 모델은 대본이다. PC 쪽은 실제 데스크톱 코드(Electron)다.
@@ -6247,10 +6250,17 @@ cd e2e && npx playwright test tests/feature/browser-finish-across-pc.spec.js    
 ```bash
 cd server && PGL_TEST_VISIBLE_WINDOWS=1 node --test --test-force-exit test/browserDriver.test.js test/browser-local.test.js test/browser-stuck-handoff.local.test.js   # 검수 요청 직전에 한 번
 cd desktop && PGL_TEST_VISIBLE_WINDOWS=1 node --test test/browserPdf.test.js
+=======
+### 219. 보드 목록과 진행 중인 건 목록 위쪽 링크의 45도 화살표 (변경 `openspec/changes/board-link-arrows`(ADR `design.md`), 스펙 델타 `top-tabs` · `process-board` · `left-list-width`)
+
+```bash
+cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~06
+>>>>>>> origin/main
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
+<<<<<<< HEAD
 | 서버에서 막힘 → 내 PC로 한 번 저절로 → PDF → 노트 사이트가 `%PDF-` 를 받음 → 끝남 | 녹화 12-28 | AP-E-01 | 통합(Electron) | ✅ |
 | 두 브라우저의 할 수 있는 일이 같다, 다르면 시험이 실패 | 녹화 12-28 | BW-U-01 · browserDriver 공통 PDF | 단위 · 통합 | ✅ |
 | PC에서 PDF: 비밀 칸 가림 · 시간 넘김 · 너무 큼 · 옛 앱 | 녹화 12-28 | desktop browserPdf · BW-U-02 · AP-E-07 | 단위 · 통합 | ✅ |
@@ -6259,3 +6269,7 @@ cd desktop && PGL_TEST_VISIBLE_WINDOWS=1 node --test test/browserPdf.test.js
 | 남은 일이 있으면 완료가 아님, 남은 일과 고를 수 있는 길, 이어서 하기는 처음 목표를 이어받음 | 녹화 12-28 | BW-U-04~07 · AP-E-07 · 08 · F-BFP-01 · 02 | 단위 · 통합 · 화면 | ✅ |
 | 보낸 링크의 사이트는 내 PC에서만 묻지 않고 열기 · 저장, 다른 사이트 · 페이지 속 링크 · 남이 보낸 링크 · 쓰는 동작은 그대로 | A-1228-02 | SL-U-01~07 · BW-U-08 · AP-E-02 · 03 · 10~12 | 단위 · 통합 | ✅ |
 | 바뀐 끝내기 물음을 실제 모델로 | design 「남은 일」 | `server/eval/browserGoal/measure.mjs` | 실제 모델 | 아직 |
+=======
+| 나란히 놓인 링크에 「→」 대신 45도 화살표 — 이름과 한 줄 · 같은 색 · 밑줄은 이름에만 · 화면 읽기 도구는 이름만 | PO 녹화 12-28 | F-NAV-06 | feature | ✅ |
+| 390 · 768 · 1280, 밝게 · 어둡게, 영어, 지도가 없는 회사의 「개선 분석」 | design D1 · D5 | F-NAV-06 | feature | ✅ |
+>>>>>>> origin/main

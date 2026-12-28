@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from './Icon.vue'
+import OutLink from './OutLink.vue'
 import { useApp } from '../stores/app.js'
 import { routineTarget } from './ontology/caseView.js'
 
@@ -42,11 +43,12 @@ const go = (i) => router.push(routineTarget(i))
   <aside class="rlist scroll" data-testid="routine-list">
     <div class="head">
       <span class="title">프로세스</span>
-      <router-link v-if="mapOn" class="imp" to="/process-map" data-testid="routine-map-link">프로세스 지도 →</router-link>
+      <OutLink v-if="mapOn" class="imp" to="/process-map" data-testid="routine-map-link">프로세스 지도</OutLink>
       <!-- 프로세스 보드 — a process's cases as a kanban (views/BoardView.vue) -->
-      <router-link class="imp" to="/boards" data-testid="routine-boards-link">프로세스 보드 →</router-link>
-      <router-link class="imp" to="/data" data-testid="routine-data-link">회사 자료 →</router-link>
-      <router-link class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">{{ mapOn ? '클래식 개선 분석' : '개선 분석 →' }}</router-link>
+      <OutLink class="imp" to="/boards" data-testid="routine-boards-link">프로세스 보드</OutLink>
+      <OutLink class="imp" to="/data" data-testid="routine-data-link">회사 자료</OutLink>
+      <router-link v-if="mapOn" class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">클래식 개선 분석</router-link>
+      <OutLink v-else class="imp sub" :to="{ path: '/improve', query: { classic: '1' } }" data-testid="routine-classic-improve">개선 분석</OutLink>
     </div>
     <!-- 회사 프로세스 지도(Ontological)가 없는 설치: 반복 업무 찾기는 꺼져 있다(D-1209-03 — 「Lite 는 기본이 온톨로지칼 디비가 필수다 … 설정하지 않는 경우는
          어쩔 수 없이 Off」). 알림이 아닌 한 줄 안내 -->
