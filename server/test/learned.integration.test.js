@@ -1139,7 +1139,11 @@ it('LW-72 오래 걸려도 살아 있으면 만드는 중이다: 4분이 지나�
   assert.ok(await until(async () => (await row(m.id)).fresh, 2000))
   assert.equal((await api(learnUrl(m.id, '/draft'))).state, 'saving')
   assert.equal((await api(learnUrl(m.id, '/save'), d)).code, 'busy')
+  // LW-81 다른 창에서 버리려 해도 저장이 이긴다: 거절했다고 해 놓고 저장하지 않는다
+  assert.equal((await api(learnUrl(m.id), { answer: 'no' })).code, 'busy')
+  assert.equal((await msg(m.id)).content.learn.state, 'draft')
   h.open(); assert.equal((await saving).status, 200)
+  assert.equal((await msg(m.id)).content.learn.state, 'saved')
 }))
 it('LW-73 정말 죽은 배우기는 4분 뒤 실패로 보이고 이어받을 수 있다', async () => {
   const { m } = await raisedAnswer(await room())

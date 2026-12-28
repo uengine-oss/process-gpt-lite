@@ -205,6 +205,8 @@ const setLearn = (user, m, from, to) => q(`update pro_messages set content = jso
   .then(([x]) => { if (x) emit(user.id, 'message', x); return x || null })
 export async function answer(user, msgId, said) {
   const m = await owned(user, msgId)
+  // (being saved in another window: that one goes through)
+  if (said !== 'good' && (await draftOf(user, msgId))?.state === 'saving') throw busyErr()
   const x = said === 'good' ? await setLearn(user, m, ['ask'], 'offer') : await setLearn(user, m, ['ask', 'offer', 'draft'], 'declined')
   // (a draft put away goes with it — one being saved stays)
   if (x && said !== 'good') {
