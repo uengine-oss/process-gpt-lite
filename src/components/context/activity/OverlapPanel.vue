@@ -1,15 +1,30 @@
 <script setup>
 // 비슷한 주제를 하는 사람(GET /team-activity/overlaps): 최근 14일 동안 움직인 서로 다른 사람의 맥락 가운데 뜻이 가까운 쌍(유사도 0.75 이상).
+// 내 맥락이 비공개라 상대가 볼 수 없으면 「내 것 공유」로 있던 공개 등급 고르기를 연다(change team-shared-jobs).
 // 내가 당사자(두 주인·장·관리자)인 쌍만, 내가 볼 수 있는 글(제목 깊이면 제목·한 줄 목적)로만 잰 것이다. 상대 맥락은 열거나 원문을 요청한다.
 import { ref, onMounted } from 'vue'
 import { api } from '../../../api.js'
 import { DEPTH } from './fmt.js'
+import GradePicker from '../GradePicker.vue'
 
 const emit = defineEmits(['open'])
 const d = ref(null), err = ref(''), sent = ref({})
 async function load() {
-  try { d.value = await api('/team-activity/overlaps') } catch (e) { err.value = e.message }
+  try { d.value = await api('/team-activity/overlaps') } catch (e) { err.value = e.message; return }
+  loadMine()
 }
+// 다른 사람과 겹친 내 맥락의 지금 등급(내 것만 읽을 수 있다). 읽지 못하면 단추를 두지 않는다
+const grades = ref({}), wasPrivate = ref(new Set()), pickers = {}
+async function loadMine() {
+  const ids = [...new Set(d.value.pairs.filter((p) => !(p.a.mine && p.b.mine)).flatMap((p) => [p.a, p.b]).filter((s) => s.mine).map((s) => s.conversationId))]
+  const items = (await Promise.all(ids.map((id) => api(`/context/mine?conv=${encodeURIComponent(id)}`).then((r) => r.items?.[0]).catch(() => null)))).filter(Boolean)
+  grades.value = Object.fromEntries(items.map((x) => [x.id, x]))
+  wasPrivate.value = new Set(items.filter((x) => x.visibility === 'private').map((x) => x.id))
+}
+const hidden = (s) => s.mine && grades.value[s.conversationId]?.visibility === 'private'
+const took = (r) => { if (r?.item?.id) grades.value = { ...grades.value, [r.item.id]: { ...grades.value[r.item.id], ...r.item } } }
+// (고르기는 자기 칩 자리에서 열린다: 그 칩을 누른 것과 같다)
+const pick = (key) => pickers[key]?.$el?.querySelector?.('button')?.click()
 async function ask(side) {
   sent.value = { ...sent.value, [side.conversationId]: '요청 중…' }
   try {
@@ -30,6 +45,13 @@ const open = (s) => emit('open', { user: s.owner, conversationId: s.conversation
         <div v-for="s in [p.a, p.b]" :key="s.conversationId" class="side">
           <button class="t press" @click="open(s)"><b>{{ s.title }}</b><i class="dp" :class="s.depth">{{ DEPTH[s.depth] }}</i></button>
           <small>{{ s.mine ? '나' : s.owner_name }}<template v-if="s.line"> · {{ s.line }}</template><template v-else-if="s.purpose"> · {{ s.purpose }}</template></small>
+          <span v-if="s.mine && wasPrivate.has(s.conversationId)" class="mine" data-testid="overlap-mine">
+            <small v-if="hidden(s)">비공개라 팀원은 못 봐요</small>
+            <span class="mr">
+              <button v-if="hidden(s)" class="rq press" data-testid="overlap-share" @click="pick(`${i}:${s.conversationId}`)">내 작업 공유하기</button>
+              <GradePicker :ref="(el) => { pickers[`${i}:${s.conversationId}`] = el }" :conv="s.conversationId" :value="grades[s.conversationId]" :title="s.title" compact @changed="took" />
+            </span>
+          </span>
           <button v-if="s.request && !sent[s.conversationId]" class="rq press" @click="ask(s)">요청하기</button>
           <small v-else-if="sent[s.conversationId]" class="sent">{{ sent[s.conversationId] }}</small>
         </div>
@@ -56,6 +78,9 @@ const open = (s) => emit('open', { user: s.owner, conversationId: s.conversation
 .dp.summary { background: rgba(76, 141, 246, .16); color: var(--color-info); }
 .dp.content { background: rgba(59, 185, 138, .16); color: var(--color-success); }
 .rq { margin-top: 3px; font-size: 12px; padding: 3px 10px; border-radius: 10px; background: var(--ink); color: var(--ink-inverse); }
+.mine { display: flex; flex-direction: column; gap: 4px; margin-top: 3px; }
+.mr { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mr .rq { margin-top: 0; }
 .sent { color: var(--color-info) !important; }
 .sc { position: absolute; top: 8px; right: 10px; font-size: 11.5px; color: var(--text-tertiary); }
 .none { margin: 0; font-size: 13px; color: var(--text-tertiary); line-height: 1.5; }

@@ -27,6 +27,8 @@ Process GPT Lite 는 모델을 부를 때마다 그 호출이 **어디에 쓰였
 | `mail_poll` | 메일함 확인(주기 · 연결 직후)과 그 안에서 만든 초안 · 카드 | mail |
 | `mail_draft` | 서버가 다시 시작한 뒤 이어서 만드는 한글 초안 | mail |
 | `schedule_run` | 예약 작업(미션) 실행 — 그 에이전트 호출 포함 | mission |
+| `job_match` | 정기 작업이 팀원의 것과 같은 일인지 견주기(한 사람 하루 10번 · 회사 하루 200번까지) | mission |
+| `job_share_check` | 정기 작업을 공유하기 전에 개인 자료를 읽는 일인지 보기 | mission |
 | `away_reply` | 자리 비움 대신 답 | team |
 | `ask_teammate` | 팀원에게 물은 것의 답을 돌려받기 · 하루 지난 물음 알리기 | team |
 | `team_feed` | 대화방 새 글 지켜보기(팀 도움) | team |

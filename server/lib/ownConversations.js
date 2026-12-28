@@ -27,6 +27,8 @@ function idKey() {
 }
 const tag = (s) => crypto.createHmac('sha256', idKey()).update(s).digest('hex').slice(0, 24)
 export const scheduleConversationId = (scheduleId) => `sched-${tag(`schedule:${String(scheduleId).toLowerCase()}`)}`
+// a teammate's task this person subscribed to (lib/teamJobs): one conversation per share and person
+export const subscriptionConversationId = (shareId, userId) => `sub-${tag(`subscription:${String(shareId).toLowerCase()}:${String(userId).toLowerCase()}`)}`
 export const briefConversationId = (userId, tenant = config.tenantId) => `brief-${tag(`brief:${tenant}:${String(userId).toLowerCase()}`)}`
 // a mail's drafts: one conversation per mail of a person (a mail id is not a uuid — Gmail's, IMAP's, the demo box's)
 export const mailConversationId = (userId, mailId) => `mail-${tag(`mail:${String(userId).toLowerCase()}:${mailId}`)}`

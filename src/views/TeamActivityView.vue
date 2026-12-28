@@ -3,7 +3,8 @@
 //   범위 팀·부서·회사 → 사람마다 카드(지금 하는 일·주로 하는 일·자주 쓰는 프롬프트 유형·진행 중인 AI 작업·최근 산출물·양)
 //   맥락을 누르면 시간순 보기(「원문 보기」 = 참고 요청), 장·관리자는 「조직도 보기」, 오른쪽에 「비슷한 주제를 하는 사람」,
 //   「다른 사람 눈으로 내 카드 보기」. /team-activity?scope=department&view=org 로 바로 열 수 있다.
-import { ref, computed, onMounted, watch } from 'vue'
+//   카드 보기의 맨 위는 팀 보드(함께 쓰는 정기 작업 — change team-shared-jobs, components/teamjobs). ?job=<id> 는 그 작업 자세히를 연다.
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import PersonCard from '../components/context/activity/PersonCard.vue'
@@ -11,7 +12,10 @@ import TimelineDrawer from '../components/context/activity/TimelineDrawer.vue'
 import OrgNode from '../components/context/activity/OrgNode.vue'
 import OverlapPanel from '../components/context/activity/OverlapPanel.vue'
 import MeAsSheet from '../components/context/activity/MeAsSheet.vue'
-import { api } from '../api.js'
+import TeamBoard from '../components/teamjobs/TeamBoard.vue'
+import JobSheet from '../components/teamjobs/JobSheet.vue'
+import { api, events } from '../api.js'
+import { useApp } from '../stores/app.js'
 import { stamp } from '../components/context/activity/fmt.js'
 
 const route = useRoute()
@@ -34,10 +38,29 @@ async function loadOrg() {
 }
 function setScope(s) { scope.value = s; view.value = 'cards'; sync(); load() }
 function showOrg() { view.value = view.value === 'org' ? 'cards' : 'org'; sync(); if (view.value === 'org') loadOrg() }
-const sync = () => router.replace({ query: { ...(scope.value !== 'team' ? { scope: scope.value } : {}), ...(view.value === 'org' ? { view: 'org' } : {}) } })
+const sync = () => router.replace({ query: { ...(jobId.value ? { job: jobId.value } : {}), ...(scope.value !== 'team' ? { scope: scope.value } : {}), ...(view.value === 'org' ? { view: 'org' } : {}) } })
 function reloadAll() { load(); if (view.value === 'org') loadOrg() }
-onMounted(() => { load(); if (view.value === 'org') loadOrg() })
+const app = useApp()
+let off = null
+onMounted(() => {
+  load(); if (view.value === 'org') loadOrg()
+  // 이 화면을 먼저 열면(채팅을 거치지 않으면) app 저장소가 아직 이벤트를 듣지 않는다: 새 결과 · 주기 변경을 여기서 듣는다
+  off = events((t) => { if (t === 'reconnect' || (t === 'team-jobs' && !app.booted)) app.teamJobsTick++ })
+})
+onBeforeUnmount(() => off?.())
 watch(() => route.query.scope, (s) => { if (s && s !== scope.value && SCOPES.some((x) => x.id === s)) { scope.value = s; load() } })
+// 열린 작업은 주소가 정한다(?job=): 알림의 링크로도 열리고, 휴대폰의 뒤로 가기로 닫힌다
+const board = ref(null), gives = ref({})
+const jobId = computed(() => (typeof route.query.job === 'string' ? route.query.job : ''))
+let pushed = false
+watch(jobId, (id) => { if (!id) pushed = false })
+function openJob(id) { pushed = !jobId.value; router.push({ query: { ...route.query, job: id } }) }
+function closeJob() {
+  if (pushed) { pushed = false; return router.back() }
+  const { job: _job, ...query } = route.query
+  router.replace({ query })
+}
+const onBoard = (b) => { gives.value = Object.fromEntries((b.givers || []).map((g) => [g.id, g.jobs])) }
 const counts = computed(() => (d.value ? `${d.value.cards.length}명` : ''))
 </script>
 
@@ -59,6 +82,8 @@ const counts = computed(() => (d.value ? `${d.value.cards.length}명` : ''))
 
         <p v-if="d && !d.viewer.in_org" class="note glass">조직도에 내 자리가 없어서 팀 활동을 볼 수 없어요. 관리자에게 조직도에 넣어 달라고 하세요.</p>
 
+        <TeamBoard v-if="view === 'cards' && (!d || d.viewer.in_org)" ref="board" :scope="scope" @open="openJob" @loaded="onBoard" />
+
         <div class="body">
           <main>
             <template v-if="view === 'org'">
@@ -71,7 +96,7 @@ const counts = computed(() => (d.value ? `${d.value.cards.length}명` : ''))
             <template v-else>
               <p class="cap">{{ SCOPES.find((s) => s.id === scope).label }} 범위 {{ counts }}<small v-if="loading"> · 새로 고치는 중</small></p>
               <div v-if="d" class="cards">
-                <PersonCard v-for="c in d.cards" :key="c.user" :card="c" @open="target = $event" />
+                <PersonCard v-for="c in d.cards" :key="c.user" :card="c" :gives="gives[c.user] || 0" @open="target = $event" />
               </div>
               <p v-if="d && !d.cards.length && d.viewer.in_org" class="cap">이 범위에는 아직 사람이 없어요</p>
             </template>
@@ -91,6 +116,7 @@ const counts = computed(() => (d.value ? `${d.value.cards.length}명` : ''))
       </div>
     </div>
     <TimelineDrawer v-if="target" :target="target" @close="target = null" @granted="reloadAll" />
+    <JobSheet v-if="jobId" :job-id="jobId" @close="closeJob" @changed="board?.load()" />
     <MeAsSheet v-if="meAs" @close="meAs = false" />
   </div>
 </template>

@@ -7,6 +7,7 @@
 //   F-PGO-19 휴대폰 390 · 밤 테마 · 영어: 옆으로 넘치지 않음 · 한국어 화면 글자가 남지 않음
 //   F-PGO-21 답이 한도에 닿아 끊겨도(생각이 한도를 다 씀) 초안이 온다: 첫 초안은 나눠서, 정리는 줄마다 · 못 받은 줄만 「다시 만들기」 · 창을 닫아도 이어짐 · 휴대폰
 //            (고치기 전 코드에서는 「AI의 답이 너무 길어 끝까지 받지 못했어요」로 끝난다)
+//   F-PGO-22 줄마다 마일스톤의 날짜와 이를 단계를 보고 쓴다: 그 단계의 것이 아닌 마일스톤을 말한 확인할 것은 보이지 않고, 패널의 날짜와 맞는다 (change goals-draft-milestones-agree)
 //   F-PGO-20 차례를 기다림(한 사람은 동시에 둘) · 확인하는 사이 원칙의 목적이 바뀜: 덮어쓰지 않고 알린 뒤 다시 누르면 저장
 // 자기 스택(lib/localStack.js)과 그 앞의 대역 앞단: FRONT_MS 안에 답이 시작되지 않으면 504, 서버의 502 는 몸을 제 오류 페이지로 바꾼다(실제 앞단이 하는 일, 시간만 짧게).
 // 대역: 앞단 · 모델 · deepagents. 진짜: BFF · DB · 저장소의 파일 읽기 · Vite · 화면. 자료는 server/eval/goalsStart/room.mjs 의 지어낸 프로젝트.
@@ -27,8 +28,9 @@ const TENANT = 'project-goals-draft-ui', FRONT_MS = 4000
 const KEYS = ['opportunity', 'stakeholders', 'requirements', 'result', 'work', 'team', 'way']
 
 // ---- the stand-in model: quotes what it was shown, by the number it was shown under ----
+// whole(): a draft of a test's own · asked: what each line's last call was given
 // calls: the pieces of work it was asked for (a draft's lines are not among them — lines) · think(label) → the tokens it thinks before it answers, out of the call's limit
-const model = { ms: 0, fail: 0, lineMs: 0, think: null, calls: [], lines: [] }
+const model = { ms: 0, fail: 0, lineMs: 0, think: null, whole: null, calls: [], lines: [], asked: {} }
 const refOf = (text, words) => { const at = text.indexOf(words); return at < 0 ? null : [...text.slice(0, at).matchAll(/\[(plan|card|mail|[mtf]\d+)\b/g)].at(-1)?.[1] || null }
 const from = (user, quote) => ({ from: refOf(user, quote), quote })
 const first = (u) => ({ purpose: { text: '고객이 견적을 기다리지 않게 한다', ...from(u, '평균 3일이 걸려요') },
@@ -46,15 +48,15 @@ async function answer(b) {
   const kind = [['start', '한 프로젝트에 쌓인 자료를 읽고', first], ['start', 'Read what has piled up in one project', first], ['draft', '목표 초안의 뼈대를 JSON', draft], ['draft', 'the frame of a draft of the project', draft], ['interview', '프로젝트 주인에게 물을 질문', ask4]].find(([, w]) => sys.includes(w))
   const out = (x) => limited(JSON.stringify(x), { limit: b.max_tokens || 1e6, thinking: model.think?.(label) || 0 })
   if (label.startsWith('wire_')) {
-    model.lines.push(label.slice(5))
+    model.lines.push(label.slice(5)); model.asked[label.slice(5)] = user
     for (const t = Date.now(); Date.now() - t < model.lineMs;) await sleep(50)
-    return out(partOf(draft(), shape.name, shape.schema))
+    return out(partOf((model.whole || draft)(), shape.name, shape.schema))
   }
   if (!kind) return b.response_format ? '{"found": false}' : 'OK'
   model.calls.push(kind[0])
   for (const t = Date.now(); Date.now() - t < model.ms;) await sleep(50)   // (made shorter meanwhile: it answers then)
   if (model.fail > 0) { model.fail -= 1; return null }
-  const x = kind[2](user)
+  const x = kind[0] === 'draft' && model.whole ? model.whole() : kind[2](user)
   return out(x.wires ? partOf(x, shape.name, shape.schema) : x)
 }
 
@@ -105,7 +107,7 @@ test.beforeAll(async ({ browser }) => {
   await w.context().close()
 })
 // (one person's ten an hour is another test's: PGS-I-04 — here each starts from none)
-test.beforeEach(async () => { Object.assign(model, { ms: 0, fail: 0, lineMs: 0, think: null, lines: [] }); await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT]) })
+test.beforeEach(async () => { Object.assign(model, { ms: 0, fail: 0, lineMs: 0, think: null, whole: null, lines: [], asked: {} }); await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT]) })
 test.afterAll(async () => {
   for (const s of servers) { s.closeAllConnections?.(); await new Promise((ok) => s.close(ok)) }
   if (!S) return
@@ -404,4 +406,53 @@ test('F-PGO-21 답이 한도에 닿아 끊겨도 초안이 오고, 못 받은 �
   await expect(T(en, 'goals-abacus')).toBeVisible()
   await S.api(OWNER.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
   expect([...p.errors, ...ph.errors, ...en.errors]).toEqual([])
+})
+
+test('F-PGO-22 줄마다 마일스톤의 날짜와 이를 단계에 맞춰 쓴다', async ({ browser }) => {
+  const id = await room('날짜가 맞는 프로젝트'), p = await open(browser, DESK)
+  const day = (n) => new Date(Date.now() + (n * 24 + 9) * 3600_000).toISOString().slice(0, 10)
+  for (const [n, title] of [[45, '중간 점검'], [75, '시범 결과 보고']]) await S.api(OWNER.token, `/threads/${id}/milestones`, { method: 'POST', body: { title, date: day(n) } })
+  const x = (text, milestone = '') => ({ text, milestone })
+  model.whole = () => {
+    const d = draft()
+    d.goals = d.goals.map((g, i) => ({ ...g, wire: i === 1 ? 'opportunity' : 'result', milestone: 'k2' }))
+    d.targets = [{ milestone: 'k1', levels: { result: 2, opportunity: 1 } }, { milestone: 'k2', levels: { result: 4, opportunity: 3 } }]
+    // (an endpoint that does not keep to the schema: the first of these is not due by the milestone it names)
+    d.wires.result.levels[0] = [x('시범 결과 보고까지 모든 견적이 하루 안에 나갔어요', 'k2'), x('중간 점검 전에 견적 초안의 틀을 정했어요', 'k1'), x('시범할 부품 3종을 정했어요')]
+    return d
+  }
+  await begin(await panel(p, id))
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  await T(p, 'goals-make').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
+  await expect(T(p, 'recap-goal').first()).toContainText('시범 결과 보고')
+  await expect(T(p, 'recap-lack')).toHaveCount(0)
+  // what each line was given: the milestones, when each of its levels is due, and the goals' own
+  expect(Object.keys(model.asked).sort()).toEqual([...KEYS].sort())
+  for (const u of Object.values(model.asked)) for (const w of [`k1 · ${day(45)} · 중간 점검`, `마일스톤: k2 · ${day(75)} · 시범 결과 보고`]) expect(u).toContain(w)
+  expect(model.asked.result).toContain(`l2 보여 줄 수 있음 — k1 · ${day(45)} · 중간 점검까지\nl3 쓸 수 있음 — k2 · ${day(75)} · 시범 결과 보고까지`)
+  await shot(p, 'f-pgo-22-recap')
+  await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-abacus')).toBeVisible()
+  const kept = (await goals(id)).wires.find((w) => w.key === 'result').levels[0].checks.map((c) => c.text)
+  expect(kept).toEqual(['중간 점검 전에 견적 초안의 틀을 정했어요', '시범할 부품 3종을 정했어요'])
+  const seen = async (b, name) => {
+    await T(b, 'abacus-row').filter({ hasText: '결과물' }).click()
+    const d = T(b, 'goal-detail')
+    await expect(d).toContainText('중간 점검까지')
+    await expect(d).toContainText('중간 점검 전에 견적 초안의 틀을 정했어요')
+    await expect(d).not.toContainText('시범 결과 보고까지 모든 견적이')
+    await T(b, 'goal-detail-now').scrollIntoViewIfNeeded()
+    await shot(b, name)
+  }
+  await seen(p, 'f-pgo-22-detail')
+  for (const [name, theme] of [['f-pgo-22-phone', 'light'], ['f-pgo-22-night', 'dark']]) {
+    const ph = await open(browser, PHONE, { theme })
+    await (await panel(ph, id)).locator('[data-test="goals-open"]').click()
+    await seen(ph, name)
+    await noSideScroll(ph)
+    expect(ph.errors).toEqual([])
+    await ph.context().close()
+  }
+  expect(p.errors).toEqual([])
 })
