@@ -22,7 +22,7 @@ export function readAnswer(user) {
   return { found }
 }
 export function mergeAnswer(user) {
-  const c = [...user.matchAll(/^(c\d+) · (\S+(?: \S+)*?) · (.*) \(([^()]*)\)$/gm)].map(([, id, kind, body]) => ({ id, kind, body, text: body.split(' — ')[0].split(' · ')[0], about: /— ([^·]*)/.exec(body)?.[1].trim() || '', lead: /맡은 곳: ([^·]*)/.exec(body)?.[1].trim() || '', dated: /날짜: /.test(body) }))
+  const c = [...user.matchAll(/^(c[\d.]+) · (\S+(?: \S+)*?) · (.*) \(([^()]*)\)$/gm)].map(([, id, kind, body]) => ({ id, kind, body, text: body.split(' — ')[0].split(' · ')[0], about: /— ([^·]*)/.exec(body)?.[1].trim() || '', lead: /맡은 곳: ([^·]*)/.exec(body)?.[1].trim() || '', dated: /날짜: /.test(body) }))
   const names = [...new Set(c.filter((y) => y.kind === '할 일' && y.dated && y.about).map((y) => y.about))], steps = new Map(), aim = c.find((y) => y.kind === '이루려는 것')
   for (const y of c.filter((z) => z.dated)) { const s = steps.get(y.text) || { text: y.text, initiative: 0, lead: '', done: false, refs: [], dated: [] }; s.refs.push(y.id); s.dated.push(y.id); s.lead ||= y.lead; s.initiative ||= names.indexOf(y.about) + 1; steps.set(y.text, s) }
   const before = c.filter((y) => (y.kind === '할 일' && !y.dated) || y.kind === '이룬 것')

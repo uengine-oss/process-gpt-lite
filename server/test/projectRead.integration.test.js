@@ -3,10 +3,11 @@
 //   GB-J-02 문서 하나만 바꾸고 다시 읽으면 바뀐 조각만 모델에 간다 · 메시지가 지워지면 그 조각도 · 30일 안 쓴 것도 · 남의 기억은 쓰지 않는다
 //   GB-J-03 못 보는 자료: 깨진 파일 · 모르는 형식 · 큰 파일 · 읽지 못한 그림이 이름과 까닭으로 · 나머지로 초안이 온다
 //   GB-J-08 PDF: 그림이 있는 쪽만 번호로 읽고, 읽지 못한 쪽은 남긴다
-//   GB-J-04 상한: 조각 · 문서 · 그림 · 부르는 수 — 넘은 것은 limit 으로 남고 초안은 온다 · 다음에 다시 읽으면 남은 것만
+//   GB-J-04 상한: 조각 · 문서 · 그림 · 시간 — 넘은 것은 limit 으로 남고 초안은 온다 · 다음에 다시 읽으면 남은 것만
 //   GB-J-05 읽다가 멈춘 서버: 다른 서버가 읽은 조각을 다시 부르지 않고 잇는다
 //   GB-J-06 정한 뒤의 다시 읽기: 정하기 전에는 409 · 새로 찾은 것만 · 빈 칸만 채우고 덮어쓰지 않는다 · 아무것도 저장하지 않는다 · 고른 것만 저장된다
-//   GB-J-07 모델이 읽기의 답을 못 쓰게 내면 앞부분으로 초안을 만들고, 읽지 못했다고 남긴다 · 모델이 아예 답하지 않으면 실패로 알린다
+//   GB-J-07 읽기의 답을 못 쓰게 내거나 에이전트의 모델이 답하지 않으면, 지어낸 초안이 아니라 까닭이 온다 · 읽은 것은 남아 다시 하면 이어서 한다
+// 읽고 판단하는 것은 가짜 에이전트다(eval/goalsStart/fakeAgent.mjs — 진짜 도구를 부른다). 도구의 권한과 멈춤 · 이어 하기는 test/projectGoalAgent.integration.test.js
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=120000 test/projectRead.integration.test.js  (needs a database with 107)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,6 +20,7 @@ Object.assign(process.env, { PRO_BACKGROUND: '0', PRO_TENANT_ID: TENANT, PRO_TEN
 const { q, pool } = await import('../lib/supa.js')
 const { partOf, breaks } = await import('./fixtures/goalsModel.mjs')
 const { ROOMS, put, plan, pdf } = await import('../eval/goalsStart/rooms.mjs')
+const { fakeAgent } = await import('../eval/goalsStart/fakeAgent.mjs')
 const { readAnswer, mergeAnswer, placesOf, plannedLine, PICTURE_TEXT } = await import('../eval/goalsStart/fakeReader.mjs')
 const poppler = (() => { try { execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); return true } catch { return false } })()
 const RD = await import('../lib/projectRead.js'), PG = await import('../lib/projectGoals.js'), J = await import('../lib/projectGoalJobs.js'), PB = await import('../lib/projectBoard.js')
@@ -30,7 +32,7 @@ const KPI = { name: '', unit: '', base: null, target: null, now: null, direction
 const WHOLE = { goals: [{ id: 'g1', wire: 'result', milestone: '', kpi: KPI }], wires: Object.fromEntries(R.wires.map((w) => [w.key, { about: `${w.ko}의 뜻`, sources: [], levels: w.levels.ko.map((_, i) => [CHECK(w, i)]) }])), custom: null, stakeholders: [], targets: [], evidence: [] }
 const model = { seen: [], answer: null }
 const firstOf = (text) => { const at = (re) => { const m = re.exec(text); return { from: m?.[1] || '', quote: m?.[2] || '' } }
-  const contract = at(/^\[(c\d+)\] 대화: (.*도장은.*)$/m), aim = at(/^\[(c\d+)\] [^:]*: (감사에 필요한.*)$/m)
+  const contract = at(/^\[(c[\d.]+)\] 대화: (.*도장은.*)$/m), aim = at(/^\[(c[\d.]+)\] [^:]*: (감사에 필요한.*)$/m)
   // (a model that takes the contract for the purpose, whatever it was told)
   return { purpose: { text: '용역 계약을 맺는다', ...contract, question: '' }, goals: [{ title: '계약서에 도장을 찍는다', ...contract, success: { text: '', from: '', quote: '', question: '' }, kpi: KPI }, { title: '품질 기록을 10분 안에 찾는다', ...aim, success: { text: '', from: '', quote: '', question: '무엇을 보나요?' }, kpi: KPI }].filter((g) => g.from), asks: [{ id: 'decider', answer: '', from: '', quote: '', question: '누가 정하나요?', hint: '' }] } }
 const call = async (_sys, text, { schema: s } = {}) => {
@@ -68,7 +70,7 @@ async function setup(name = 'contract', change = () => {}) {
   await change(room)
   const at = await put({ q, userId: u.id }, room), looks = []
   Object.assign(K, was); Object.assign(model, { seen: [], answer: null })
-  J._test.set({ call, deps: { bytes: at.bytes, look: async () => { looks.push(1); return PICTURE_TEXT } } })
+  J._test.set({ call, agent: fakeAgent(call), deps: { bytes: at.bytes, look: async () => { looks.push(1); return PICTURE_TEXT } } })
   return { u, room, looks, tid: at.threadId, cards: at.cards, bytes: at.bytes }
 }
 async function over({ u, tid }) { for (let i = 0; i < 1200; i++) { const { job } = await J.read(u.id, tid); if (['done', 'failed'].includes(job?.status)) { await J._test.idle(); return job } await new Promise((ok) => { setTimeout(ok, 15) }) } throw new Error('not over') }
@@ -131,7 +133,7 @@ test('GB-J-03 볼 수 없는 자료는 이름과 까닭으로', { skip }, async 
   const x = await setup('contract', (room) => { room.files.push({ name: '깨진.docx', buf: Buffer.from('zip 이 아니다') }, { name: '영상.mp4', buf: Buffer.alloc(9) }, { name: '큰것.pdf', buf: Buffer.alloc(9) }, { name: '사라진.docx', buf: null, size: 1 }) ; room.files.at(-1).buf = Object.assign(Buffer.alloc(1), {}) })
   await q(`update pro_messages set content = content || '{"size": 99000000}' where id=$1`, [x.cards['큰것.pdf']])
   x.room.files.at(-1).buf = null
-  J._test.set({ call, deps: { bytes: x.bytes, look: async () => { throw new Error('no picture') } } })
+  J._test.set({ call, agent: fakeAgent(call), deps: { bytes: x.bytes, look: async () => { throw new Error('no picture') } } })
   const j = await go(x)
   assert.equal(j.status, 'done')
   assert.deepEqual(j.result.unread.map((u) => [u.name, u.why, u.place || '']).sort(), [['깨진.docx', 'open', ''], ['사라진.docx', 'open', ''], ['영상.mp4', 'kind', ''], ['일정.pptx', 'picture', '2쪽 그림'], ['큰것.pdf', 'limit', '']].sort())
@@ -142,7 +144,7 @@ test('GB-J-08 PDF 의 그림 쪽', { skip: skip || (!poppler && 'poppler 가 없
   const x = await setup('license', (room) => { room.files = [{ name: '일정.pdf', buf: pdf([{ text: 'Words only' }, { text: 'Schedule', picture: true }, { text: 'Another', picture: true }]) }] }), asked = []
   let busy = 0
   const pdfPages = async (buf, o) => { assert.ok(Buffer.isBuffer(buf)); asked.push(o.pages); if (!busy++) throw Object.assign(new Error('busy'), { code: 'busy' }); return { read_pages: [2], text: `[2쪽]\n${PICTURE_TEXT}` } }
-  J._test.set({ call, deps: { bytes: x.bytes, pdfPages } })
+  J._test.set({ call, agent: fakeAgent(call), deps: { bytes: x.bytes, pdfPages } })
   const was = RD.WAIT.ms; RD.WAIT.ms = 5
   let j
   try { j = await go(x) } finally { RD.WAIT.ms = was }
@@ -152,7 +154,7 @@ test('GB-J-08 PDF 의 그림 쪽', { skip: skip || (!poppler && 'poppler 가 없
 })
 
 test('GB-J-04 상한에 걸린 것은 남기고, 초안은 온다', { skip }, async () => {
-  const x = await setup()
+  const x = await setup(), { endMs } = R.agent
   Object.assign(K, { chunks: 3, pictures: 0 })
   let j = await go(x)
   assert.deepEqual([j.status, count('read'), j.result.read.chunks], ['done', 3, 3])
@@ -164,13 +166,10 @@ test('GB-J-04 상한에 걸린 것은 남기고, 초안은 온다', { skip }, as
   Object.assign(K, { files: 2 })
   assert.deepEqual((await go(x)).result.unread.map((u) => [u.name, u.why]).sort(), [['용역계약서_초안.docx', 'limit'], ['추진계획서.docx', 'limit']].sort(), '새 문서부터')
   await q('delete from pro_project_read_chunks where project_id=$1', [x.tid])
-  Object.assign(K, was, { calls: K.mergeCalls + 4 })
+  Object.assign(K, was); R.agent.endMs = R.agent.totalMs
   j = await go(x)
-  assert.ok(count('read') >= 4 && count('read') < 4 + K.parallel && j.status === 'done' && j.result.unread.every((u) => u.why === 'limit'), '부르는 수의 상한 — 합칠 몫은 남긴다')
-  await q('delete from pro_project_read_chunks where project_id=$1', [x.tid])
-  Object.assign(K, was, { totalMs: K.mergeMs - 1 })
-  j = await go(x)
-  assert.deepEqual([count('read'), j.error.code], [0, 'timeout'], '시간의 상한')
+  R.agent.endMs = endMs
+  assert.deepEqual([count('read'), j.error.code], [0, 'timeout'], '읽을 시간이 없었으면 빈 화면을 만들지 않는다')
 })
 
 test('GB-J-05 읽다가 멈춘 서버의 일을 잇는다', { skip }, async () => {
@@ -178,7 +177,7 @@ test('GB-J-05 읽다가 멈춘 서버의 일을 잇는다', { skip }, async () =
   let frees = [], hold = true
   model.answer = (label) => (label === 'read' && hold && count('read') > 4 ? new Promise((ok) => { frees.push(ok) }).then(() => null) : null)
   await J.enqueue(x.u.id, x.tid, { kind: 'start' })
-  for (let i = 0; i < 300 && frees.length < K.parallel; i++) await new Promise((ok) => { setTimeout(ok, 15) })
+  for (let i = 0; i < 300 && frees.length < 4; i++) await new Promise((ok) => { setTimeout(ok, 15) })
   const kept = (await chunks(x.tid)).filter((c) => Array.isArray(c.found)).length, before = model.seen.map((c) => c.text)
   assert.equal(kept, 4)
   await q(`update pro_project_goal_jobs set worker='gone', lease_until=now() - interval '1 second' where project_id=$1`, [x.tid])
@@ -191,7 +190,7 @@ test('GB-J-05 읽다가 멈춘 서버의 일을 잇는다', { skip }, async () =
   assert.ok(model.seen.filter((c) => c.label === 'read').every((c) => !before.slice(0, 4).includes(c.text)), '읽은 조각은 다시 부르지 않는다')
   frees.forEach((f) => f()); await J._test.idle()
   // stopped after the parts were put together: not put together again
-  await q(`update pro_project_goal_jobs set status='running', finished_at=null, worker='gone', attempts=1, lease_until=now() - interval '1 second', result=jsonb_build_object('parts', (result->'parts') || '{"read":{"messages":1,"files":1,"chunks":1,"reused":0},"unread":[]}') where project_id=$1`, [x.tid])
+  await q(`update pro_project_goal_jobs set status='running', finished_at=null, worker='gone', attempts=1, lease_until=now() - interval '1 second', result=jsonb_build_object('parts', (result->'parts') || '{"sorted":true,"read":{"messages":1,"files":1,"chunks":1,"reused":0},"unread":[]}') where project_id=$1`, [x.tid])
   model.seen = []
   await J.tick(); await J._test.idle()
   assert.deepEqual([(await over(x)).status, model.seen.map((c) => c.label)], ['done', ['start']])
@@ -227,11 +226,14 @@ test('GB-J-06 정한 뒤의 다시 읽기', { skip }, async () => {
 
 test('GB-J-07 읽기의 답을 쓸 수 없을 때', { skip }, async () => {
   const x = await setup()
-  model.answer = (label) => (label === 'read' ? { found: 'x' } : label === 'start' ? { purpose: { text: '', from: '', quote: '', question: '왜 하나요?' }, goals: [], asks: [{ id: 'decider', answer: '', from: '', quote: '', question: '누가 정하나요?', hint: '' }] } : null)
+  model.answer = (label) => (label === 'read' ? { found: 'x' } : null)
   let j = await go(x)
-  assert.deepEqual([j.status, j.result.unread.map((u) => u.why).every((w) => w === 'open'), j.result.unread.length, j.result.read.chunks], ['done', true, 5, 0], '읽지 못했다고 남긴다')
-  assert.ok(model.seen.at(-1).text.includes('[f1]') && count('read') <= (K.parallel * 2 - 1) * 2, `${count('read')}`)
-  model.answer = (label) => { if (label === 'read') throw Object.assign(new Error('down'), { llm: 'refused', http: 500 }); return null }
+  assert.deepEqual([j.status, j.error.code, (await chunks(x.tid)).filter((c) => Array.isArray(c.found)).length], ['failed', 'unread', 0], '읽은 것이 없는데 초안을 지어내지 않는다')
+  model.answer = (label) => { if (label === 'read' && count('read') > 6) throw Object.assign(new Error('down'), { llm: 'refused', http: 500 }); return null }
   j = await go(x)
-  assert.deepEqual([j.status, j.error.code, count('start')], ['failed', 'model', 0])
+  const kept = (await chunks(x.tid)).filter((c) => Array.isArray(c.found)).length
+  assert.deepEqual([j.status, j.error.code, count('start'), kept > 0, j.progress.chunk > 0], ['failed', 'agent', 0, true, true], '어디까지 읽었는지 남긴다')
+  model.answer = null
+  j = await go(x)
+  assert.deepEqual([j.status, j.result.read.reused, j.result.unread], ['done', kept, []], '다시 하면 이어서')
 })

@@ -38,6 +38,7 @@ const PS = await import('../lib/projectStore.js')
 const { partOf } = await import('./fixtures/goalsModel.mjs')
 const PG = await import('../lib/projectGoals.js')
 const J = await import('../lib/projectGoalJobs.js')
+const { fakeAgent } = await import('../eval/goalsStart/fakeAgent.mjs')
 const PGS = await import('../lib/projectGoalStore.js')
 const PM = await import('../lib/projectMethods.js')
 const PMS = await import('../lib/projectMilestones.js')
@@ -84,7 +85,7 @@ const CUSTOM = { title: '공장장의 만족', view: 'customer', about: '결정�
 const model = (answer) => { const f = async (...a) => { const s = a[2]?.schema; if (!s?.name.startsWith('goals_wire_')) f.calls.push(a); return typeof answer === 'function' ? answer(...a) : answer.wires ? partOf(answer, s.name, s.schema) : answer }; f.calls = []; return f }
 // 「목표 정하기」, whose work goes on behind: put in, waited for → its result
 async function worked(userId, tid, body, call) {
-  J._test.set({ call })
+  J._test.set({ call, agent: fakeAgent(call) })
   await J.enqueue(userId, tid, body)
   for (;;) { const { job } = await J.read(userId, tid); if (['done', 'failed'].includes(job.status)) { await J._test.idle(); return job.result } await new Promise((r) => setTimeout(r, 20)) }
 }

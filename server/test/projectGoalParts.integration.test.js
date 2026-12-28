@@ -1,7 +1,8 @@
 // 목표 초안을 나눠 받기(change goals-draft-in-parts) — 실제 DB · 실제 모델 호출 코드(lib/llm.js), 모델 끝점만 가짜: 토큰 한도가 있고 생각도 그 한도에서 쓴다.
-//   PG-P-01 한도에 닿아 끊긴 첫 읽기: 같은 크기로 되풀이하지 않고 목표부터 나눠 받는다 · 나머지 반을 못 받아도 초안은 온다
-//   PG-P-02 정리는 뼈대와 줄로 나눠 부른다: 정한 모양(strict 스키마) · 동시에 넷까지 · 자료 전체는 한 번만 · 사람이 확인한 목표는 그대로
-//   PG-P-03 생각이 한도를 다 쓴 줄은 단계를 나눠 더 넉넉히 다시 받는다 · 뼈대가 끊겨도 나눠 받는다
+// 「목표 정하기」의 정리는 이제 에이전트가 한다(change goals-board — 가짜 에이전트가 진짜 도구로). 모델을 직접 부르는 것은 대화에서 찾은 초안(fill)과 못 받은 줄만 다시(redo)다.
+// (PG-P-01 — 끊긴 첫 읽기를 나눠 받는 것은 그 길이 없어져 뺐다)
+//   PG-P-02 정리는 뼈대와 줄로 나뉜다: 자료 전체는 한 번만 · 사람이 확인한 목표는 그대로 · 직접 부르는 초안은 한 서버에서 정한 수까지만 나란히
+//   PG-P-03 직접 부른 답이 끊기면: 생각이 한도를 다 쓴 줄은 단계를 나눠 더 넉넉히 다시 받는다 · 뼈대가 끊겨도 나눠 받는다
 //   PG-P-04 끝내 못 받은 줄만 빈 채로 초안이 온다 → 그 줄만 다시 → 횟수(사람의 한 시간 횟수에 세지 않음 · 줄마다 세 번까지)
 //   PG-P-05 다시 하기가 실패해도, 그동안 서버가 두 번 멈춰도 초안은 그대로다 · 그사이 새로 정리하면 그것이 먼저
 //   PG-P-06 서버가 멈추면 다른 서버가 받은 줄 다음부터 잇는다 · 먼저 하던 서버는 더 부르지 않는다
@@ -51,10 +52,12 @@ const PG = await import('../lib/projectGoals.js')
 const PS = await import('../lib/projectStore.js')
 const PMS = await import('../lib/projectMilestones.js')
 const J = await import('../lib/projectGoalJobs.js')
+const { chatJson } = await import('../lib/llm.js'), { fakeAgent } = await import('../eval/goalsStart/fakeAgent.mjs')
 const { LANES } = await import('../lib/projectGoalParts.js')
 const skip = !(await q('select 1 from pro_project_goal_jobs limit 1').then(() => true, () => false)) && 'no database'
 const { rules: R } = await PG.goalsSkill(), P = R.parts, KEYS = R.wires.map((w) => w.key)
-J._test.set({ deps: { readFile: async () => '' } })
+// (the part of the deep agent is played by it, with the same endpoint behind: each thing it thinks of is one call, never cut in two)
+J._test.set({ agent: fakeAgent((sys, text, o) => chatJson(sys, text, { ...o, maxTokens: 9000 })), deps: { readFile: async () => '' } })
 
 const src = (quote = '') => ({ from: quote ? 'm1' : '', quote }), KPI = { name: '', unit: '', base: null, target: null, now: null, direction: 'up' }
 const PART = (text, quote) => ({ text, ...src(quote), question: '' })
@@ -107,28 +110,6 @@ const go = async (tid, body) => { await J.enqueue(me.id, tid, body); return over
 const labels = () => model.seen.map((c) => c.label), ofLine = (key) => model.seen.filter((c) => c.label === `wire_${key}`)
 const line = (j, key) => j.result.draft.wires.find((w) => w.key === key)
 
-test('PG-P-01 끊긴 첫 읽기는 목표부터 나눠 받는다', { skip }, async () => {
-  let tid = await room()
-  // half an object: its answer reaches the limit after a long thinking
-  model.think = (label) => (label === 'start' ? P.start[0] - 200 : 3000)
-  let j = await go(tid, { kind: 'start' })
-  assert.equal(j.status, 'done', JSON.stringify(j.error))
-  assert.deepEqual(model.seen.map((c) => [c.label, c.limit, c.asked.join()]), [['start', P.start[0], 'purpose,goals,asks'], ['start_goals', P.start[1], 'purpose,goals'], ['start_asks', P.start[1], 'asks']], '같은 크기로 되풀이하지 않는다')
-  assert.deepEqual([j.result.purpose.text, j.result.goals.length, j.result.goals[0].kpi.target, j.result.asks.length, model.bad], ['회신을 빠르게 한다', 1, 1, 3, null])
-  assert.ok(model.seen[2].user.includes('견적을 하루 안에 회신한다'), '둘째 반은 앞에서 쓴 목표를 보고 쓴다')
-  // the thinking used up all of it: nothing came · and the second half does not come either
-  tid = await room()
-  model.think = (label) => (label === 'start_goals' ? 100 : 1e6)
-  j = await go(tid, { kind: 'start' })
-  assert.deepEqual([j.status, j.result.goals.length, j.result.asks.every((a) => a.question.length > 5)], ['done', 1, true], '물을 말은 스킬의 것으로')
-  // not even the goals: said why
-  tid = await room()
-  model.think = () => 1e6
-  j = await go(tid, { kind: 'start' })
-  assert.deepEqual([j.status, j.error.code, labels()], ['failed', 'cut', ['start', 'start_goals']])
-  assert.equal((await go(tid, { kind: 'start' })).error.code, 'cut', '다시 하기는 새로 한다')
-})
-
 test('PG-P-02 정리는 뼈대와 줄로 나눠, 정한 모양으로 받는다', { skip }, async () => {
   const tid = await room()
   const j = await go(tid, SET)
@@ -147,20 +128,22 @@ test('PG-P-02 정리는 뼈대와 줄로 나눠, 정한 모양으로 받는다',
   assert.equal((await q('select count(*)::int as n from pro_project_call_log where tenant_id=$1', [TENANT]))[0].n, 1, '사람에게는 한 번')
   // all drafts on this server together: only so many at once
   LANES.atOnce = 2; model.most = 0
-  try { await Promise.all([go(await room(), SET), go(tid, { ...SET, purpose: '다시' })]) } finally { LANES.atOnce = 12 }
+  const [a, b] = [await room(), await room()]
+  model.answer = null
+  try { await Promise.all([a, b].map((t) => PG.fill({ user: me, threadId: t }))) } finally { LANES.atOnce = 12 }
   assert.equal(model.most, 2)
 })
 
 test('PG-P-03 생각이 한도를 다 쓴 줄과 뼈대는 나눠서 더 넉넉히 다시 받는다', { skip }, async () => {
   const tid = await room()
   model.think = (label, c) => (label === 'frame' ? 1e6 : label === 'wire_team' && c.levels.length === 5 ? 1e6 : label === 'wire_way' && c.levels.length === 5 ? P.wire[0] - 30 : 900)
-  const j = await go(tid, SET)
-  assert.deepEqual([j.status, j.result.missing], ['done', []])
-  assert.deepEqual(model.seen.slice(0, 3).map((c) => [c.label, c.limit, c.asked.join()]), [['frame', P.frame[0], 'goals,stakeholders,custom,wires,targets'], ['frame_goals', P.frame[1], 'goals,stakeholders,custom'], ['frame_lines', P.frame[1], 'wires,targets']])
+  model.answer = null
+  const s = await PG.fill({ user: me, threadId: tid }), at = (k) => s.doc.draft.wires.find((w) => w.key === k)
+  assert.deepEqual(model.seen.slice(0, 3).map((c) => [c.label, c.limit, c.asked.join()]), [['frame', P.frame[0], 'found,goals,stakeholders,custom,wires,targets'], ['frame_goals', P.frame[1], 'found,goals,stakeholders,custom'], ['frame_lines', P.frame[1], 'wires,targets']])
   for (const k of ['team', 'way']) {
     assert.deepEqual(ofLine(k).map((c) => [c.levels.join(), c.limit]), [['l1,l2,l3,l4,l5', P.wire[0]], ['l1,l2,l3', P.wire[1]], ['l4,l5', P.wire[1]]])
     assert.ok(ofLine(k)[2].user.includes(WHOLE.wires[k].levels[2][0]), '위 단계는 아래 단계를 보고 쓴다')
-    assert.deepEqual(line(j, k).levels.map((l) => l.checks.map((c) => c.text)), WHOLE.wires[k].levels)
+    assert.deepEqual(at(k).levels.map((l) => l.checks.map((c) => c.text)), WHOLE.wires[k].levels)
   }
   assert.equal(ofLine('work').length, 1, '온 줄은 다시 부르지 않는다')
 })
@@ -253,37 +236,31 @@ test('PG-P-07 스키마를 받지 않는 모델에서도 온다', { skip }, asyn
   for (const refuse of ["'response_format.type' must be 'json_object' or 'text', not json_schema", 'this argument is not supported here']) {
     const tid = await room()
     model.refuse = refuse
-    const j = await go(tid, SET)
-    assert.deepEqual([j.status, j.result.missing], ['done', []], refuse)
+    model.answer = null
+    const s = await PG.fill({ user: me, threadId: tid })
+    assert.deepEqual([s.doc.draft.goals.length, s.doc.draft.wires.length], [1, 8], refuse)
     const answered = model.seen.filter((c) => !c.refused)
     assert.ok(answered.length === 9 && answered.every((c) => c.format === 'json_object' && c.user.includes('"additionalProperties":false')), '모양은 글로 간다')
   }
-  // the draft found in the talk: the same, though nothing else is asked twice there
-  const tid = await room()
-  model.answer = null; model.refuse = 'this argument is not supported here'
-  const s = await PG.fill({ user: me, threadId: tid })
-  assert.deepEqual([s.doc.draft.goals.length, s.doc.draft.wires.length], [1, 8])
 })
 
 test('PG-P-08 부르는 수에는 상한이 있고, 실패한 까닭은 숫자와 종류만 남는다', { skip }, async () => {
   const tid = await room()
   model.answer = (label, c) => (label.startsWith('wire_') ? 500 : confirmed(label, c))
   let j = await go(tid, SET)
-  assert.deepEqual([j.status, j.result.missing.length, model.seen.length], ['done', 8, 17], '빠른 실패는 줄마다 한 번 더')
-  model.answer = confirmed; model.seen = []
+  assert.deepEqual([j.status, j.result.missing.length], ['done', 8])
+  const ids = j.result.missing.map((m) => m.id), redo = (n) => { model.seen = []; return go(tid, { kind: 'redo', wires: ids.slice(0, n) }) }
+  await redo(2)
+  assert.equal(model.seen.length, 4, '빠른 실패는 줄마다 한 번 더')
+  model.answer = confirmed
   model.think = (label) => (label.startsWith('wire_') ? 1e6 : 0)
-  const cap = R.parts.calls.draft
-  R.parts.calls.draft = 5
-  try { j = await go(tid, { ...SET, purpose: '둘째' }) } finally { R.parts.calls.draft = cap }
-  assert.ok(model.seen.length <= 5 && j.result.missing.length === 8, `${model.seen.length}`)
+  const cap = R.parts.calls.redo
+  R.parts.calls.redo = 1
+  try { j = await redo(3) } finally { R.parts.calls.redo = cap }
+  assert.ok(model.seen.length === 3 && j.result.missing.length === 8, `${model.seen.length}`)
   const kept = await row(tid), [f] = kept.progress.fails
   assert.deepEqual([f.why, f.limit, f.out, f.thinking, f.finish, Object.keys(f).sort()], ['cut', P.wire[0], P.wire[0], P.wire[0], 'length', ['call', 'finish', 'limit', 'ms', 'out', 'thinking', 'why']])
   assert.ok(!JSON.stringify(kept.progress).includes('견적') && !JSON.stringify(j).includes('fails'), '글은 남기지 않고, 화면에도 보내지 않는다')
-  // failed altogether: kept too
-  const t2 = await room()
-  model.think = () => 1e6
-  j = await go(t2, SET)
-  assert.deepEqual([j.status, j.error.code, (await row(t2)).progress.fails.map((x) => x.call), JSON.stringify(j).includes('fails')], ['failed', 'cut', ['frame', 'frame_goals'], false])
 })
 
 test('PG-P-09 대화에서 찾는 초안도 나눠 받는다', { skip }, async () => {
@@ -319,7 +296,7 @@ test('PG-P-10 줄마다 마일스톤의 날짜와 이를 단계, 목표의 마�
     assert.match(c.user, new RegExp(`- ${title}\n(  .*\n)*  마일스톤: ${K2}`), `${why}: 목표의 마일스톤`)
   }
   const dated = (c, why) => assert.ok(c.user.includes([`l1 ${levels[0]} — ${K1}까지`, `l2 ${levels[1]} — ${K2}까지`, `l3 ${levels[2]} — ${K2}까지`, `l4 ${levels[3]} — 마지막 마일스톤 뒤(날짜 없음)`].join('\n')), `${why}: 이를 단계`)
-  // 1 · 2 — put in order; 「팀」 is cut, and asked for in halves, which do not come either
+  // 1 — put in order; 「팀」 does not come
   const tid = await two()
   model.answer = mine
   model.think = (label) => (label === 'wire_team' ? 1e6 : 0)
@@ -328,7 +305,6 @@ test('PG-P-10 줄마다 마일스톤의 날짜와 이를 단계, 목표의 마�
   assert.ok(wires.length > 8)
   for (const c of wires) holds(c, '사람이 고친 목표', c.label)
   for (const c of ofLine('team')) dated(c, c.levels.join())
-  assert.deepEqual(ofLine('team').map((c) => c.levels.length), [5, 3])
   assert.ok(ofLine('work')[0].user.includes('이 줄은 단계마다의 날짜를 정하지 않았다'), '뼈대가 정하지 않은 줄')
   assert.deepEqual([j.result.draft.goals[0].title, j.result.draft.goals[0].by], ['사람이 고친 목표', 'person'], '목표의 말은 그대로')
   // 3 — asked for again, whole and then in halves
@@ -347,11 +323,11 @@ test('PG-P-10 줄마다 마일스톤의 날짜와 이를 단계, 목표의 마�
   // the frame's second half did not come: the names, the dates and the goal's milestone are still said, the levels' are not made up
   const t3 = await two()
   const say = (list) => list.map(([text, milestone]) => ({ text, milestone }))
-  Object.assign(model, { answer: (label, c) => (label !== 'wire_team' ? mine(label, c) : { levels: { l1: say([['마지막 보고 전에 정했다', 'k2'], ['없는 날까지 했다', 'k7']]), l2: say([['함께 했다', '']]), l3: say([['함께 봤다', 'k1']]), l4: say([['넓혔다', '']]), l5: say([['마쳤다', '']]) }, evidence: [] }), think: (label) => (['frame', 'frame_lines'].includes(label) ? 1e6 : 0) })
-  j = await go(t3, SET)
-  assert.deepEqual([j.status, j.result.missing, j.result.draft.targets], ['done', [], {}])
-  for (const c of model.seen.filter((x) => x.label.startsWith('wire_'))) { holds(c, '사람이 고친 목표', '반쪽 뼈대'); assert.ok(c.user.includes('이 줄은 단계마다의 날짜를 정하지 않았다')) }
-  assert.deepEqual(line(j, 'team').levels.slice(0, 3).map((l) => l.checks.map((c) => c.text)), [['마지막 보고 전에 정했다'], ['함께 했다'], ['함께 봤다']], '견줄 날짜가 없으면 있는 마일스톤은 두고 없는 것만 뺀다')
+  Object.assign(model, { seen: [], answer: (label, c) => (label !== 'wire_team' ? answer(label, c) : { levels: { l1: say([['마지막 보고 전에 정했다', 'k2'], ['없는 날까지 했다', 'k7']]), l2: say([['함께 했다', '']]), l3: say([['함께 봤다', 'k1']]), l4: say([['넓혔다', '']]), l5: say([['마쳤다', '']]) }, evidence: [] }), think: (label) => (['frame', 'frame_lines'].includes(label) ? 1e6 : 0) })
+  const half = (await PG.fill({ user: me, threadId: t3 })).doc.draft
+  assert.deepEqual([half.wires.length, half.targets], [8, {}])
+  for (const c of model.seen.filter((x) => x.label.startsWith('wire_'))) { holds(c, '견적을 하루 안에 회신한다', '반쪽 뼈대'); assert.ok(c.user.includes('이 줄은 단계마다의 날짜를 정하지 않았다')) }
+  assert.deepEqual(half.wires.find((w) => w.key === 'team').levels.slice(0, 3).map((l) => l.checks.map((c) => c.text)), [['마지막 보고 전에 정했다'], ['함께 했다'], ['함께 봤다']], '견줄 날짜가 없으면 있는 마일스톤은 두고 없는 것만 뺀다')
   // an endpoint that does not keep to the schema: a check that names a milestone its level is not due by is left out, the rest stay
   const t4 = await two()
   Object.assign(model, { think: () => 0, answer: (label, c) => (label !== 'wire_team' ? mine(label, c) : { levels: { l1: say([['첫 보고까지 정했다', 'k1'], ['마지막 보고까지 정했다', 'k2']]), l2: say([['없는 날까지 했다', 'k7'], ['함께 했다', '']]), l3: say([['함께 봤다', 'k2']]), l4: say([['마지막 보고까지 넓혔다', 'k2']]), l5: say([['마쳤다', '']]) }, evidence: [] }) })

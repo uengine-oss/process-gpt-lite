@@ -3,7 +3,7 @@
 //   GB-R-02 깨진 파일 · 모르는 형식 · 모델이 볼 수 없는 그림은 까닭과 함께 · PDF 는 쪽마다의 글과 그림이 있는 쪽
 //   GB-R-03 조각: 상한을 넘지 않고, 빠지는 글이 없고, 가운데를 고쳐도 먼 조각은 그대로다 · 갈린 표에는 머리글이 다시 붙는다
 //   GB-R-04 후보: 조각에 없는 구절 · 틀린 날짜는 버린다 · 표시를 빼고 옮긴 구절은 찾는다
-//   GB-R-05 합치기: 같은 날짜는 하나로, 다른 날짜는 둘 다 · 후보가 많으면 나눠 묶고 한 번 더 · 끊기면 반씩
+//   GB-R-05 합치기: 같은 날짜는 하나로, 다른 날짜는 둘 다 · 없는 번호와 빠뜨린 일은 알려 준다 · 나눠 보낸 답은 더해진다
 //   GB-R-06 연산: 준비하는 일은 「일」 줄 앞 단계 · 날짜와 담당과 자리는 정리의 것 · 아무도 말하지 않은 일도 들어간다 · 못 하는 연산만 빠진다
 //   GB-R-07 다시 읽기: 있는 것은 덮어쓰지 않고 빈 칸만 채운다 · 사람이 뺀 것은 다시 내지 않는다 · 날짜가 다르면 알린다
 // Run: cd server && node --test test/projectRead.test.js
@@ -70,31 +70,27 @@ test('GB-R-04 후보는 꼴만 본다', () => {
 
 const doc = (place, text) => ({ messageId: M1, kind: 'file', name: '계획.docx', place, text }), told = (text) => ({ messageId: M1, kind: 'message', text })
 const FINDS = [{ kind: 'task', text: '계약서 초안', from: told('계약서 초안을 써 줘') }, { kind: 'aim', text: '기록을 빨리 찾는다', from: doc('', '사흘에서 10분으로') }, { kind: 'task', text: '화면을 만든다', lead: '개발팀', starts: '2027-01-04', due: '2027-02-05', from: doc('표 1', '화면 | 개발팀') },
-  { kind: 'date', text: '화면 끝', due: '2027-02-05', from: told('화면은 2월 5일까지') }, { kind: 'date', text: '모의 감사', due: '2027-04-16', from: doc('표 1', '모의 감사 | 4-16') }, { kind: 'date', text: '모의 감사', due: '2027-04-23', from: told('모의 감사는 23일') }, { kind: 'done', text: '도장을 찍음', from: told('도장은 1월 8일에 찍었어') }]
-const say = (answers) => { const seen = []; return Object.assign(async (o) => { seen.push(o); const x = answers(o, seen.length); if (x instanceof Error) throw x; return o.read(x) ?? assert.fail('쓸 수 없는 답') }, { seen }) }
+  { kind: 'date', text: '화면 끝', due: '2027-02-05', from: told('화면은 2월 5일까지') }, { kind: 'date', text: '모의 감사', due: '2027-04-16', from: doc('표 1', '모의 감사 | 4-16') }, { kind: 'date', text: '모의 감사', due: '2027-04-23', from: told('모의 감사는 23일') }, { kind: 'done', text: '도장을 찍음', from: told('도장은 1월 8일에 찍었어') }].map((c, i) => ({ id: `c${i + 1}`, ...c }))
 const ANSWER = { purpose: { text: '품질 기록을 빨리 찾는다', refs: ['c2', 'c99'] }, initiatives: [{ title: '기록 전산화', about: '', lead: '', refs: ['c3'], dated: [] }, { title: '근거 없는 과제', about: '', lead: '', refs: [], dated: [] }], prepare: [{ text: '계약을 맺었다', done: true, refs: ['c1', 'c7'], dated: [] }],
   steps: [{ text: '화면을 만들었다', initiative: 1, lead: '개발팀', done: false, refs: ['c3', 'c4'], dated: ['c3', 'c4'] }, { text: '모의 감사를 마쳤다', initiative: 2, lead: '', done: false, refs: ['c5', 'c6'], dated: ['c5', 'c6'] }, { text: '지어낸 일', initiative: 0, lead: '', done: false, refs: ['c50'], dated: [] }], keep: [] }
-const digest = () => M.merge({ sk: { rules: RULES }, say: say(() => ANSWER), finds: FINDS, title: '시범' })
-test('GB-R-05 합치기', async () => {
-  const d = await digest()
+const digest = () => M.sorted(ANSWER, FINDS, K).digest
+test('GB-R-05 합치기', () => {
+  const d = digest()
   assert.equal(breaks(ANSWER, M.mergeSchema()), '')
   assert.deepEqual([d.purpose.refs, d.initiatives.map((i) => i.title), d.steps.map((s) => [s.text, s.initiative])], [['c2'], ['기록 전산화'], [['화면을 만들었다', 'i1'], ['모의 감사를 마쳤다', '']]], '근거가 없는 것은 싣지 않는다')
   assert.deepEqual([d.steps[0].starts, d.steps[0].due, d.steps[1].due, d.steps[1].conflict.map((c) => [c.due, c.from.kind])], ['2027-01-04', '2027-02-05', undefined, [['2027-04-16', 'file'], ['2027-04-23', 'message']]])
   assert.deepEqual([d.prepare[0].proof, [...M.onlyPrepare(d)]], ['c7', ['c1', 'c7']])
   assert.deepEqual(M.conflictsOf(d).map((c) => [c.title, c.dates.length]), [['모의 감사를 마쳤다', 2]])
-  // more than one answer can hold: in parts, then the parts together — the numbers still point at the first ones
-  const many = Array.from({ length: 60 }, (_, i) => ({ kind: 'task', text: `일 ${i} ${'가'.repeat(60)}`, due: `2027-03-${String(1 + (i % 28)).padStart(2, '0')}`, from: doc('', `일 ${i}`) }))
-  const each = ({ blocks }) => { const ids = [...blocks.at(-1).matchAll(/^(c\d+) · .*?일 (\d+)/gm)]; return { purpose: { text: '', refs: [] }, initiatives: [], prepare: [], steps: ids.map(([, id, n]) => ({ text: `일 ${n}`, initiative: 0, lead: '', done: false, refs: [id], dated: [id] })), keep: [] } }
-  let s = say(each)
-  const small = { sk: { rules: { ...RULES, read: { ...K, mergeChars: 2500 } } }, finds: many, title: '' }, big = await M.merge({ ...small, say: s })
-  assert.ok(s.seen.length > 3, `${s.seen.length}`)
-  assert.deepEqual(big.steps.map((x) => [x.text, x.due, M.fromOf(big, x).text]), many.map((x, i) => [`일 ${i}`, x.due, `일 ${i}`]))
-  s = say((o, n) => (n === 1 ? Object.assign(new Error('cut'), { llm: 'cut' }) : each(o)))
-  assert.deepEqual([(await M.merge({ sk: { rules: RULES }, say: s, finds: many, title: '' })).steps.length, s.seen.map((x) => x.tokens).slice(0, 3)], [60, [K.mergeTokens[0], K.mergeTokens[1], K.mergeTokens[1]]], '끊기면 반씩, 더 넉넉히')
+  const { problems } = M.sorted(ANSWER, [...FINDS, { id: 'c8', kind: 'task', text: '교육', due: '2027-05-07', from: doc('', '교육') }], K)
+  assert.ok(problems.length === 3 && problems[0].includes('c99, c50') && problems[1].includes('근거 없는 과제 / 지어낸 일') && problems[2].endsWith(': c8'), JSON.stringify(problems))
+  // sent in parts: put together, and the same thing sent again takes the place of the one before
+  const [one, two] = [{ ...ANSWER, steps: ANSWER.steps.slice(0, 1) }, { steps: [{ ...ANSWER.steps[0], lead: '품질팀' }, ANSWER.steps[1]], keep: ['c2'], skip: ['r4'] }], all = M.added(M.added(null, one), two)
+  assert.deepEqual([all.purpose.text, all.initiatives.length, all.steps.map((x) => x.lead), all.keep, all.skip], [ANSWER.purpose.text, 2, ['품질팀', ''], ['c2'], ['r4']])
+  assert.equal(M.sorted({}, [], K).digest, null)
 })
 
 const setOf = () => ({ wires: RULES.wires.map((w) => ({ id: `id-${w.key}`, key: w.key, levels: w.levels.ko.map((n) => ({ checks: [{ text: `「${n}」 확인` }] })) })), targets: { ms1: { 'id-result': 2 }, gone: { 'id-work': 1 } } })
-const draftOps = async (got = {}, steps = { result: [{ ref: 's1', level: 2 }], work: [{ ref: 'p1', level: 1 }] }) => O.opsOf({ d: await digest(), bones: { steps }, got, set: setOf(), R: RULES, milestones: [{ id: 'ms1', title: '시연', date: '2027-03-01' }] })
+const draftOps = async (got = {}, steps = { result: [{ ref: 's1', level: 2 }], work: [{ ref: 'p1', level: 1 }] }) => O.opsOf({ d: digest(), bones: { steps }, got, set: setOf(), R: RULES, milestones: [{ id: 'ms1', title: '시연', date: '2027-03-01' }] })
 test('GB-R-06 정리에서 보드의 연산까지', async () => {
   const { toBoard } = await import('../lib/projectBoardStore.js'), empty = toBoard(null, { initiatives: [], abouts: [], milestones: [] }, { R: RULES, milestones: [{ id: 'ms1', title: '시연', date: '2027-03-01' }], set: false }).board
   const got = { result: RULES.wires.find((w) => w.key === 'result').levels.ko.map((_, i) => ({ checks: i === 1 ? ['기록 화면을 보여 주었다', '검사실이 써 보았다'] : [], fields: i === 1 ? [{ ref: 's1' }, { initiative: 'i1' }] : [], about: i === 1 ? '한 공장에서 끝까지 보인다' : '', evidence: i === 1 ? [{ check: 2, confidence: 0.9, evidence: told('써 봤어') }] : [] })) }
@@ -116,7 +112,7 @@ test('GB-R-06 정리에서 보드의 연산까지', async () => {
 })
 
 test('GB-R-07 다시 읽기는 덮어쓰지 않는다', async () => {
-  const d = await digest(), check = (id, o) => ({ id, text: id, state: 'open', initiative: null, assignee: null, starts: null, due: null, ...o })
+  const d = digest(), check = (id, o) => ({ id, text: id, state: 'open', initiative: null, assignee: null, starts: null, due: null, ...o })
   const board = { canEdit: true, people: [], milestones: [], targets: {}, initiatives: [{ id: 'old', title: '전산화', about: null, lead: { text: '품질팀' }, starts: null, due: null }], warnings: [],
     wires: ['work', 'result'].map((k) => ({ id: `w-${k}`, key: k, view: 'work', title: k, frame: k, levels: [1, 2].map((n) => ({ id: `${k}.${n}`, n, name: `${n}`, about: null, abouts: {}, checks: n === 1 ? [check(`${k}-1`, k === 'result' ? { assignee: { text: '사람이 정한 팀' }, due: '2027-02-10' } : {})] : [] })) })) }
   let r = O.rereadOps({ d, board, R: RULES, same: { i1: 'old', s1: 'result-1' }, place: { s2: { wire: 'w-result', level: 2 } } })

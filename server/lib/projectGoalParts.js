@@ -4,7 +4,8 @@
 // 같은 스키마를 글로도 붙인다(스키마를 받지 않는 모델은 그것을 읽고 쓴다 — lib/llm.js 가 json_object 로 바꿔 부른다). strict 의 제약대로 모든 칸이 required 이고 없는 것은 "" · null · [] 다.
 // 전체를 읽은 정리(lib/projectReadMerge.js — change goals-board)가 있으면 그 일들도 자리를 받는다: 뼈대가 일마다 줄과 단계를 정하고(steps), 줄은 체크마다 어느 일인지(ref) ·
 // 어느 과제의 것인지(initiative)와 단계마다 한 줄(abouts)을 함께 쓴다. 날짜와 담당은 모델이 옮겨 쓰지 않는다(lib/projectReadOps.js 가 정리의 것을 쓴다).
-// 부르는 곳: lib/projectGoalStart.js(「목표 정하기」) · lib/projectGoals.js fill(대화에서 찾은 초안). 저장하지 않는다.
+// 부르는 곳: lib/projectGoals.js fill(대화에서 찾은 초안) · lib/projectGoalStart.js redo(받지 못한 줄만 다시) — 모델을 직접 부른다(asker).
+// 「목표 정하기」의 초안은 딥에이전트가 같은 재료와 같은 규칙으로 쓴다(lib/projectGoalAgent.js 의 goals_frame · goals_row 가 여기의 readFrame · rowOf · readLine 을 쓴다). 저장하지 않는다.
 import { config } from '../config.js'
 import { L, isEn } from './lang.js'
 import { msLine, promptOf, readDraft, refEvidence } from './projectGoals.js'
@@ -158,7 +159,7 @@ export function dueOf(def, bones, m) {
 // the milestones a check may name at each level: the one the level is to be reached by, no other; any of them where the frame set none
 const mayName = (due, def, m) => (m.ms.length ? def.levels.map((_, i) => (due ? (due[i] ? [due[i].key] : []) : m.ms.map((x) => x.key))) : null)
 // what every line is written against, the same for all of them (so that they do not say different things): never the whole material again
-function context({ bones, R, m, purpose, answers }) {
+export function context({ bones, R, m, purpose, answers }) {
   const due = (g) => { const x = m.ms.find((y) => y.id === g.milestone); return `\n  ${L('마일스톤', 'Milestone')}: ${x ? msLine(x) : L('정하지 않음', 'not set')}` }
   const goal = (g) => `- ${g.title}${g.success ? `\n  ${L('성공 기준', 'Reached when')}: ${g.success}` : ''}${g.kpi ? `\n  kpi: ${JSON.stringify(g.kpi)}` : ''}${m.ms.length ? due(g) : ''}`
   return [...m.blocks.slice(0, 2), m.ms.length && `${L('다가오는 마일스톤', 'Milestones ahead')}:\n${m.ms.map((x) => `- ${msLine(x)}`).join('\n')}`, purpose && `${L('이 프로젝트의 목적', "The project's purpose")}: ${purpose}`, `${L('목표', 'Goals')}:\n${bones.goals.map(goal).join('\n')}`,
@@ -191,15 +192,19 @@ export function readLine(j, R, refs, from, to, may = null, plan = null) {
   }
   return levels
 }
-// One line. Cut off: its lower levels, then — given those — its upper ones, each with more room. Still not: it is left out, and said so by the caller
-async function line({ sk, say, m, common, bones, def }) {
-  const R = sk.rules, n = def.levels.length, [tokens, more] = R.parts.wire, due = dueOf(def, bones, m), may = mayName(due, def, m)
+// What one line is written from, besides what they all share (context) → { n, due, may, plan, own(below): its blocks }
+export function rowOf({ R, m, bones, def }) {
+  const n = def.levels.length, due = dueOf(def, bones, m), may = mayName(due, def, m)
   const plan = m.plan && def.key !== 'custom' ? m.plan.of(bones.steps?.[def.key] || []) : null
   const levels = due ? `\n${def.levels.map((x, i) => `l${i + 1} ${x} — ${due[i] ? L(`${msLine(due[i])}까지`, `by ${msLine(due[i])}`) : L('마지막 마일스톤 뒤(날짜 없음)', 'after the last milestone (no date)')}`).join('\n')}`
     : `\n${def.levels.map((x, i) => `l${i + 1} ${x}`).join(' → ')}${m.ms.length ? `\n${L('이 줄은 단계마다의 날짜를 정하지 않았다.', 'No date was set for the levels of this wire.')}` : ''}`
-  const ask = (from, to, o = {}, below = []) => say({ label: `wire_${def.key}`, prompt: 'wire', tokens, schema: wireSchema(def, from, to, may, plan), read: (j) => readLine(j, R, m.refs, from, to, may, plan), ...o,
-    blocks: [...common, sourceText(m.refs, def.sources, R.parts), `${L('이번에 쓸 줄', 'The line to write')}: ${def.key} · ${def.title}${levels}`, ...(plan ? [plan.text] : []),
-      ...(below.length ? [`${L('이미 쓴 아래 단계 — 되풀이하지 말고 이보다 나아간 사실을 쓴다', 'The lower levels already written — do not repeat them; go further')}:\n${below.map((l, i) => `l${i + 1}: ${l.checks.join(' / ')}`).join('\n')}`] : [])] })
+  return { n, may, plan, own: (below = []) => [sourceText(m.refs, def.sources, R.parts), `${L('이번에 쓸 줄', 'The line to write')}: ${def.key} · ${def.title}${levels}`, ...(plan ? [plan.text] : []),
+    ...(below.length ? [`${L('이미 쓴 아래 단계 — 되풀이하지 말고 이보다 나아간 사실을 쓴다', 'The lower levels already written — do not repeat them; go further')}:\n${below.map((l, i) => `l${i + 1}: ${l.checks.join(' / ')}`).join('\n')}`] : [])] }
+}
+// One line. Cut off: its lower levels, then — given those — its upper ones, each with more room. Still not: it is left out, and said so by the caller
+async function line({ sk, say, m, common, bones, def }) {
+  const R = sk.rules, [tokens, more] = R.parts.wire, { n, may, plan, own } = rowOf({ R, m, bones, def })
+  const ask = (from, to, o = {}, below = []) => say({ label: `wire_${def.key}`, prompt: 'wire', tokens, schema: wireSchema(def, from, to, may, plan), read: (j) => readLine(j, R, m.refs, from, to, may, plan), ...o, blocks: [...common, ...own(below)] })
   try { return await ask(1, n) } catch (e) {
     if (!isCut(e) || n < 2) throw e
     const half = Math.ceil(n / 2), o = { tokens: more, ms: R.parts.moreMs }, low = await ask(1, half, o)
