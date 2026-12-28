@@ -9,6 +9,9 @@ import { shapesIn } from '../folders/secrets.js'
 import { piiIn } from '../policy/pii.js'
 import { isEn } from '../lang.js'
 
+// The company's model thinks before it answers and its thinking counts in the limit: with 600~2,500 tokens every one of the first eight real
+// learnings (2026-12-28, record 「실제 모델 측정」) ended before its answer. A ceiling, not what is spent.
+export const ROOM = { maxTokens: 8000, timeoutMs: 150_000 }
 export const clip = (s, n) => String(s ?? '').replace(/\r\n?/g, '\n').trim().slice(0, n)
 export const line = (s, n) => clip(s, n * 2).replace(/\s+/g, ' ').slice(0, n)
 export const list = (xs, max, n) => (Array.isArray(xs) ? xs : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, max).map((x) => line(x, n))
@@ -97,7 +100,7 @@ async function write(job, kind, avoid, ask) {
       avoid.length ? `Your last draft still held these, which must not be there: ${avoid.map((m) => JSON.stringify(m.text)).join(', ')}` : '',
       `Write in ${isEn() ? 'English' : 'Korean (해요체 is not needed; short plain sentences)'}. Answer with JSON only: {"name":"<2-4 words for this kind of job>","when":"<one sentence: when to use it, and when not>","steps":["…"],"tools":["<tool name>"],"check":["<how to see it was done right>"],"stuck":["<where the lower model got stuck → what to do instead>"]}`].filter(Boolean).join('\n'),
     [sourceOf(job), job.before ? `${kind === 'fork' ? 'THE COMPANY SKILL' : 'THE WAY NOW'}:\n${clip(job.before, 6000)}` : '', casesText('EARLIER CASES', job.cases), casesText('OTHER CASES OF THIS KIND', job.apart), job.besides ? `NEIGHBOUR: ${line(job.besides, 400)}` : ''].filter(Boolean).join('\n\n'),
-    { model: config.llm.model, temperature: 0.2, maxTokens: 2500, timeoutMs: 60_000 })
+    { model: config.llm.model, temperature: 0.2, ...ROOM })
   return fieldsOf(j, kind)
 }
 // → {fields, marks}: drafted, screened, and drafted once more when something was caught. Throws when a model does not answer.

@@ -222,3 +222,27 @@ test('LW-51 (다) 함께 불리는 두 방식에 상위 방식을 제안한다. 
   const no = await ST.tie({ a, b, ways, times: 3, known: {} }, { ask: steal })
   assert.deepEqual([no.out, no.failed, w.calls.filter((c) => c === 'tie').length], ['none', true, 2])
 })
+
+test('생각하는 모델에게 묻는 호출은 생각할 자리까지 넉넉하다 (2026-12-28 실제 모델: 600~2,500토큰에서 여덟 번 모두 답 앞에서 끝남)', async () => {
+  const w = world(), asked = []
+  const ask = (sys, user, o = {}) => { asked.push(o); return w.ask(sys, user) }
+  const have = blank()
+  const job = { request: '정산 일: [합계] [날짜]', tools: ['read_file'], steps: [] }
+  assert.equal((await ST.study({ job, known: {}, have, name: String }, { ask })).out, 'ready')
+  await ST.tie({ a: { skill: '가', description: '가', body: '- 가' }, b: { skill: '나', description: '나', body: '- 나' }, ways: [], times: 3, known: {} }, { ask })
+  const thinks = asked.filter((o) => o.think !== false)
+  assert.ok(thinks.length >= 5, '사례 · 판단 · 초안 · 해 보기 · 잇기')
+  for (const o of thinks) assert.ok(o.maxTokens >= 8000 && o.timeoutMs >= 120_000, JSON.stringify(o))
+})
+
+test('생각하다 끊긴 답은 생각 없이 한 번 더 묻고, 그래도 끊기거나 다른 까닭이면 그대로 알린다', async () => {
+  const cut = () => Promise.reject(Object.assign(new Error('cut'), { llm: 'cut' })), seen = []
+  const m = ST.meter((s, u, o) => { seen.push(o); return o.think === false ? Promise.resolve({ ok: 1 }) : cut() })
+  assert.deepEqual(await m.ask('s', 'u', { maxTokens: 8000 }), { ok: 1 })
+  assert.deepEqual(seen, [{ maxTokens: 8000 }, { maxTokens: 8000, think: false }])
+  assert.equal(m.calls, 2)
+  let n = 0
+  await assert.rejects(ST.meter(() => { n++; return cut() }).ask('s', 'u', {}), /cut/); assert.equal(n, 2)
+  await assert.rejects(ST.meter(() => { n++; return Promise.reject(new Error('down')) }).ask('s', 'u', {}), /down/); assert.equal(n, 3)
+  await assert.rejects(ST.meter(() => { n++; return cut() }, 1).ask('s', 'u', {}), (e) => e.learn === 'over'); assert.equal(n, 4)
+})

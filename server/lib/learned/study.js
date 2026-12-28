@@ -23,9 +23,11 @@ const { line, list } = D
 export const LIMITS = { live: 20, cases: 8, calls: 100, held: 0.4, look: 240, chunk: 60, atOnce: 4, together: 3, share: 3 }
 export const sha = (...xs) => crypto.createHash('sha256').update(xs.map((x) => String(x || '').trim()).join('\n\u0000')).digest('hex').slice(0, 16)
 const over = () => Object.assign(new Error('the calls of this learning are used up'), { learn: 'over' })
-// one learning's model calls, counted; the one over the limit is never made
+// one learning's model calls, counted; the one over the limit is never made. An answer cut off while the model was still thinking is asked for
+// once more without thinking (2026-12-28: two of eight real learnings thought past 8,000 tokens)
 export function meter(ask = chatJson, limit = LIMITS.calls) {
-  const m = { calls: 0, ask: (...a) => { if (m.calls >= limit) return Promise.reject(over()); m.calls++; return ask(...a) } }
+  const once = (a) => { if (m.calls >= limit) return Promise.reject(over()); m.calls++; return ask(...a) }
+  const m = { calls: 0, ask: (sys, user, o = {}) => once([sys, user, o]).catch((e) => { if (e.llm !== 'cut' || o.think === false) throw e; return once([sys, user, { ...o, think: false }]) }) }
   return m
 }
 // (everything already started is waited for: nothing goes on calling models after this one is over)
@@ -49,7 +51,7 @@ export async function makeCase(job, { known, ask }) {
       'situation: what was asked, as another person could ask for the same kind of job tomorrow, with what made it special (one or two sentences). must: 2 to 5 conditions one can check in a description of how somebody would do this job, that a good way of working meets and a poor one misses. steps: how it was done. stuck: where the lower model went wrong, and the way round.',
       'General words only. Never the name of a customer, person, company, project or file, an address, an amount, a date of this job, a password, key or token.',
       avoid.length ? `These must not be there: ${avoid.map((m) => JSON.stringify(m.text)).join(', ')}` : '', DATA,
-      `Write in ${lang()}. Answer with JSON only: {"situation":"…","must":["…"],"steps":["…"],"stuck":["…"]}`].filter(Boolean).join('\n'), source, { model: config.llm.model, temperature: 0, maxTokens: 1500, timeoutMs: 60_000 })
+      `Write in ${lang()}. Answer with JSON only: {"situation":"…","must":["…"],"steps":["…"],"stuck":["…"]}`].filter(Boolean).join('\n'), source, { model: config.llm.model, temperature: 0, ...D.ROOM })
     const c = { situation: line(j?.situation, 400), must: list(j?.must, 5, 200), solved: { steps: list(j?.steps, 10, 200), stuck: list(j?.stuck, 5, 200) } }
     if (!c.situation || !c.must.length) throw new Error('the case is not whole')
     avoid = await D.screen([c.situation, ...c.must, ...c.solved.steps, ...c.solved.stuck].join('\n'), { known, source, ask })
@@ -99,7 +101,7 @@ export async function decide(c, { ways = [], company = [], habits = [], processe
       ...acts.map((a) => `- ${a}`),
       'Judge by the kind of job, never by words that look alike. Prefer what exists over something new, and nothing over a change that helps only this one job. A job that differs in one condition belongs to the same way. Two jobs that share words but want different results do not.',
       'alike: the ids of cases kept apart (K) that are the same kind of job as CASE.', DATA,
-      `Answer with JSON only: {"do":"${acts.map((a) => a.split(' ')[0]).join('|')}","to":["<id>"],"alike":["<K id>"],"why":"<one short sentence in ${lang()} for the person, with no ids>"}`].join('\n'), text, { model: config.llm.model, temperature: 0, maxTokens: 600, timeoutMs: 60_000 })
+      `Answer with JSON only: {"do":"${acts.map((a) => a.split(' ')[0]).join('|')}","to":["<id>"],"alike":["<K id>"],"why":"<one short sentence in ${lang()} for the person, with no ids>"}`].join('\n'), text, { model: config.llm.model, temperature: 0, ...D.ROOM })
     const act = acts.map((a) => a.split(' ')[0]).includes(j?.do) ? j.do : null, to = (Array.isArray(j?.to) ? j.to : []).map((r) => byRef.get(r)).filter(Boolean)
     const fits = act === 'add' ? to.length === 1 && (to[0].type === 'skill' || (to[0].type === 'way' && !to[0].links?.length)) && (!only || to[0].skill === only)
       : act === 'link' ? to.length === 2 && to.every((x) => x.type === 'way' && !x.links?.length) : !!act
@@ -111,7 +113,7 @@ export async function decide(c, { ways = [], company = [], habits = [], processe
 // ---------- the gate ----------
 export async function tryCase(body, c, { ask, model }) {
   const p = await ask(['You are about to do a job. Do not do it: say what you would do, step by step, and what you would check before handing it over.', 'Follow WAY where it speaks to this request. Do not add steps only because they sound good.', DATA, `Write in ${lang()}. Answer with JSON only: {"steps":["…"]}`].join('\n'),
-    `WAY:\n${D.clip(body, 8000)}\n\nREQUEST:\n${line(c.situation, 400)}`, { model: model || config.llm.model, temperature: 0, maxTokens: 1200, timeoutMs: 60_000 })
+    `WAY:\n${D.clip(body, 8000)}\n\nREQUEST:\n${line(c.situation, 400)}`, { model: model || config.llm.model, temperature: 0, ...D.ROOM })
   const steps = list(p?.steps, 20, 400)
   if (!steps.length) throw new Error('the trial gave nothing')
   const g = await ask(['You check a plan against conditions. For each condition: true only when the plan really says it, in any words. Not said, or said the other way round: false.', DATA, `Answer with JSON only: {"ok":[${c.must.map(() => 'true|false').join(',')}]} — one for each condition, in order.`].join('\n'),
@@ -264,7 +266,7 @@ export async function tie({ a, b, ways, times, known }, { ask = chatJson } = {})
   for (let i = 0; i < 2; i++) {
     const j = await m.ask(['Two ways of working are often opened in the same job. Decide whether a short guide above them would help: one that says when to open the first, when the second, and when both and in what order.',
       'none, when they only happen to meet and each description already says enough. Do not repeat their steps in the guide. General words only: no name of a customer, person, company, project or file.', bad, DATA,
-      `Write in ${lang()}. Answer with JSON only: {"do":"link|none","why":"<one short sentence for the person>","name":"<2-4 words>","when":"<one sentence: the kind of job where one of the two is needed>","rules":["<what to look at> → '<name of the way>'"]}`].filter(Boolean).join('\n'), `Opened in the same job ${times} times.\n\nA ${show(a)}\n\nB ${show(b)}`, { model: config.llm.model, temperature: 0, maxTokens: 900, timeoutMs: 60_000 })
+      `Write in ${lang()}. Answer with JSON only: {"do":"link|none","why":"<one short sentence for the person>","name":"<2-4 words>","when":"<one sentence: the kind of job where one of the two is needed>","rules":["<what to look at> → '<name of the way>'"]}`].filter(Boolean).join('\n'), `Opened in the same job ${times} times.\n\nA ${show(a)}\n\nB ${show(b)}`, { model: config.llm.model, temperature: 0, ...D.ROOM })
     if (j?.do === 'none') return { out: 'none', why: line(j.why, 200), calls: m.calls }
     const rules = list(j?.rules, 8, 300), fields = { name: line(j?.name, 40), description: line(j?.when, 200), body: `## ${isEn() ? 'Which one, when' : '언제 어떤 방식을 쓰나'}\n\n${rules.map((r) => `- ${r}`).join('\n')}` }
     if (!fields.name || !fields.description || rules.length < 2 || ![a, b].every((w) => rules.some((r) => r.includes(w.skill)))) { bad = 'Your last answer was not whole: a rule must name each of the two ways.'; continue }

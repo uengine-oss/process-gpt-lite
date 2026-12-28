@@ -7,6 +7,8 @@
 //     --plan               부르지 않고 몇 번 · 얼마쯤인지만 보인다(돌리기 전에 이것을 보이고 승인을 받는다)
 //     --writer · --judge   배우는 모델(기본 첫 env 의 PRO_LLM_MODEL) · 거르고 채점하는 모델(기본 PRO_LLM_FAST_MODEL)
 //     --runs 5  --planted 30  --only sheets,ledger  --price 모델=입력,출력(달러/100만 토큰)  --max-usd 10 --max-min 120 --max-calls 6000 --at-once 4  --out <파일.json>
+//     --responses 모델     그 모델은 /responses 로 부른다(Chat 으로는 도구와 추론을 함께 쓰지 못하는 모델)
+//     --low-only           배우지 않은 낮은 모델만 과제마다 재서 과제가 쉬운지 먼저 본다(80% 이상이면 배우기의 효과를 볼 수 없는 과제)
 //     --dry                키 없이 대본 모델로 채점기와 흐름만 확인     --dry-bad 는 배워도 나아지지 않는 대본(못 미침으로 나와야 한다)
 //   끝 코드 0 여섯 기준을 넘김 · 1 못 미침 · 2 인자 · 3 상한에 닿아 다 못 잼
 //
@@ -27,6 +29,7 @@ const env = (f) => (DRY || PLAN ? { base: 'http://dry.invalid', key: 'dry-key', 
 const main = env(process.env.LEARN_EVAL_ENV) || quit('LEARN_EVAL_ENV=<.env> 가 필요합니다'), alt = env(process.env.LEARN_EVAL_ENV_ALT) || main
 const low = arg('low', DRY ? 'dry-low' : ''), high = arg('high', DRY ? 'dry-high' : ''), writer = arg('writer', main.model), judge = arg('judge', main.fast)
 if (!low || !high || low === high || !tasks.length) quit('--low 와 --high 에 서로 다른 모델을 주세요')
+const RESPONSES = arg('responses').split(',').filter(Boolean)
 const prices = Object.fromEntries(process.argv.flatMap((x, i) => (x === '--price' ? [process.argv[i + 1]] : [])).map((p) => { const [m, v] = p.split('='); return [m, v.split(',').map(Number)] }))
 const price = (m) => prices[m] || [5, 25]
 if (PLAN) {
@@ -54,15 +57,22 @@ const SYS = '회사 직원의 일을 돕는 에이전트다. 도구로 받은 �
 async function work(model, { request, files = {}, want }, ways = []) {
   const out = { usd: 0, ran: [], read: null }, box = { ...files }
   const messages = [{ role: 'system', content: SYS }, { role: 'user', content: request + (ways.length ? noteOf(ways) : '') }]
+  const items = [...messages], resp = RESPONSES.includes(model) // (--responses 로 부르는 모델: 추론한 것까지 그대로 이어 준다)
   for (let turn = 0; turn < 16; turn++) {
     let j
     try {
-      const r = await fetch(`${proxy.url}/chat/completions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages, tools: TOOLS }) })
+      const body = resp ? { model, input: items, tools: TOOLS.map((t) => ({ type: 'function', ...t.function })), store: false, include: ['reasoning.encrypted_content'] } : { model, messages, tools: TOOLS }
+      const r = await fetch(`${proxy.url}/${resp ? 'responses' : 'chat/completions'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       j = await r.json()
       if (!r.ok) throw new Error(j.error?.message || `status ${r.status}`)
     } catch (e) { out.error = proxy.clean(e.message).slice(0, 200); return out }
-    out.usd += ((j.usage?.prompt_tokens || 0) * price(model)[0] + (j.usage?.completion_tokens || 0) * price(model)[1]) / 1e6
-    const m = j.choices?.[0]?.message || {}
+    out.usd += ((j.usage?.prompt_tokens || j.usage?.input_tokens || 0) * price(model)[0] + (j.usage?.completion_tokens || j.usage?.output_tokens || 0) * price(model)[1]) / 1e6
+    let m = j.choices?.[0]?.message || {}
+    if (resp) {
+      items.push(...(j.output || []))
+      m = { content: (j.output || []).filter((x) => x.type === 'message').flatMap((x) => x.content.map((c) => c.text || '')).join(''),
+        tool_calls: (j.output || []).filter((x) => x.type === 'function_call').map((x) => ({ id: x.call_id, type: 'function', function: { name: x.name, arguments: x.arguments } })) }
+    }
     messages.push({ role: 'assistant', content: m.content || '', ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) })
     if (!m.tool_calls?.length) break
     for (const c of m.tool_calls) {
@@ -75,6 +85,7 @@ async function work(model, { request, files = {}, want }, ways = []) {
       out.ran.push(c.function.name)
       out.read ||= wayRead(ways, c.function.name, a, text)?.skill || null
       messages.push({ role: 'tool', tool_call_id: c.id, content: text })
+      items.push({ type: 'function_call_output', call_id: c.id, output: text })
     }
   }
   out.file = box['result.csv'] || ''
@@ -90,13 +101,22 @@ const say = (s) => console.log(s), mean = (xs) => (xs.length ? xs.reduce((a, b) 
 const knownOf = (v) => ({ people: Object.keys(v.files).concat(Object.values(v.files)).join(' ').match(/[가-힣]{3}(?=\.csv|:|,| 담당)/g) || [], places: [v.co], files: Object.keys(v.files) })
 const res = { at: new Date().toISOString(), low, high, writer, judge, dry: DRY, pending: PENDING, learned: [], runs: [], unrelated: [], planted: [] }
 
+if (has('low-only')) {
+  const jobs = tasks.flatMap((t) => [...t.variants, t.twist].filter(Boolean).flatMap((v, k) => Array.from({ length: RUNS }, () => ({ t, v, k }))))
+  res.runs = await each(jobs, async ({ t, v, k }) => { const r = await work(low, v); return { task: t.key, variant: k + 1, arm: 'low', ok: !!r.ok, usd: r.usd, error: r.error } })
+  for (const t of tasks) { const xs = res.runs.filter((r) => r.task === t.key && !r.error); say(`${t.key.padEnd(10)} ${pct(mean(xs.map((r) => (r.ok ? 1 : 0))))} (${xs.filter((r) => r.ok).length}/${xs.length})`) }
+  say(`오류 ${res.runs.filter((r) => r.error).length} · 쓴 비용 어림 $${proxy.usd().toFixed(3)}${proxy.stopped() ? ` · ${proxy.stopped()}에 닿아 멈춤` : ''}`)
+  if (arg('out')) fs.writeFileSync(arg('out'), proxy.clean(JSON.stringify(res, null, 2)))
+  await proxy.close(); process.exit(proxy.stopped() ? 3 : 0)
+}
+
 // ---- 1 · 2. 차례로 배우기: 높은 모델이 해낸 것만. 앞의 것이 뒤의 판단에 들어가므로 하나씩 한다 ----
 const have = { ways: [], company: [], habits: [], processes: [], apart: [] }
 let n = 0
 async function learn(t, v, round) {
   let h, row = { task: t.key, round, twist: v === t.twist }
   for (let i = 0; i < 3 && !proxy.stopped() && !h?.ok; i++) h = await work(high, v)
-  if (!h?.ok) return { ...row, out: 'none', why: '높은 모델도 못 함' }
+  if (!h?.ok) return { ...row, out: 'none', why: '높은 모델도 못 함', error: h?.error }
   const l = await work(low, v), usd = proxy.usd()
   let r
   try { r = await ST.study({ job: { request: v.request, tools: h.ran, below: l.ran, steps: [] }, known: knownOf(v), have, name: (s) => String(s).trim().replace(/\s+/g, '-') }) } catch (e) { return { ...row, out: 'error', why: proxy.clean(e.message).slice(0, 200), usd: proxy.usd() - usd } }
@@ -120,6 +140,12 @@ for (const [round, key, at] of [[1, 'before', (t) => t.variants[0]], [2, 'after'
 }
 const count = (f) => res.learned.filter(f).length
 say(`배우기 ${res.learned.length}번 → 방식 ${sets.before.length}개 → ${sets.after.length}개 · 이미 됨 ${count((r) => r.why === 'enough')} · 회귀에서 떨어져 두지 않음 ${count((r) => r.why === 'broken')} · 못 배움 ${count((r) => ['none', 'error'].includes(r.out))} · 한 번에 모델 ${mean(res.learned.filter((r) => r.calls).map((r) => r.calls)).toFixed(0)}번 · $${mean(res.learned.filter((r) => r.calls).map((r) => r.usd)).toFixed(3)}`)
+// (하나도 못 배웠으면 잴 것이 없다. 돈을 더 쓰지 않고 까닭을 알린다)
+if (!sets.after.length) {
+  say(`배운 방식이 없어 멈춤 — ${[...new Set(res.learned.map((r) => r.error || r.why))].join(' · ')} · $${proxy.usd().toFixed(3)}`)
+  if (arg('out')) fs.writeFileSync(arg('out'), proxy.clean(JSON.stringify(res, null, 2)))
+  await proxy.close(); process.exit(3)
+}
 
 // ---- 3. 재기 ----
 const plan = tasks.flatMap((t) => Array.from({ length: RUNS }, () => [['low', 2], ['high', 2], ['before', 0], ['before', 2], ['after', 0], ['after', 2]].map(([arm, k]) => ({ t, k, arm }))).flat())
