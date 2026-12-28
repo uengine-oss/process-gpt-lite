@@ -6026,8 +6026,8 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 ```bash
 cd server && node --test test/goalsUi.test.js test/panelFolds.test.js test/i18n-dictionary.test.js      # GOU-U-01~09 · PPF-U-01~09
 cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~15
-cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js   # F-PGO-16~21 (21: 답이 한도에 닿아 끊겨도 초안이 오고, 받지 못한 것만 다시 만든다 — 변경 goals-draft-in-parts)
-cd server && node --test --test-concurrency=1 test/projectGoalParts.test.js test/projectGoalParts.integration.test.js   # PG-S-01~04 · PG-P-01~09 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js   # F-PGO-16~22 (21: 답이 한도에 닿아 끊겨도 초안이 오고, 받지 못한 것만 다시 만든다 — 변경 goals-draft-in-parts · 22: 줄마다 마일스톤의 날짜와 이를 단계에 맞춰 쓴다 — 변경 goals-draft-milestones-agree)
+cd server && node --test --test-concurrency=1 test/projectGoalParts.test.js test/projectGoalParts.integration.test.js   # PG-S-01~05 · PG-P-01~10 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # 같은 패널의 회귀
 ```
 
@@ -6075,6 +6075,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 
 | 대화에서 찾은 초안은 사람이 정하기 전까지 초안 | 계약 | F-PGO-10 | feature | ✅ |
 | 영문판: 화면 글자 · 줄과 단계 이름이 영어, 줄 이름이 낱말 가운데서 잘리지 않음 | 규칙 | F-PGO-11 | feature | ✅ |
 | 오른쪽 목록의 원칙과 마일스톤 사이 · 접으면 한 줄 요약 · 산출물은 1440×800 에서도 6줄 | 스펙 `chat-artifacts` | F-PGO-12 · F-PPF-01 · PPF-U-08 · 09 | feature · 단위 | ✅ |
+| 줄을 쓰는 부름마다 다가오는 마일스톤 · 단계마다 이를 날짜 · 목표의 마일스톤이 같게 가고, 그 단계의 것이 아닌 마일스톤을 단 확인할 것은 빠짐(정리 · 나눠 다시 · 다시 만들기 · 대화에서 찾은 초안) | 변경 goals-draft-milestones-agree | F-PGO-22 · PG-P-10 · PG-S-05 | feature · DB · 단위 | ✅(모델은 대역, 실제 모델은 change 의 record.md 「측정」) |
 | 실제 모델이 질문 · 초안 · 근거 · 검색어를 쓸 만하게 쓰는지 | — | — | 판정 평가 | ✗(여기서는 대역) |
 | 실제 바깥 목록(기본은 api.github.com 하나, skillsmp.com 은 회사가 더했을 때만)의 답 | — | — | — | ✗(여기서는 대역) |
 
@@ -6244,7 +6245,19 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwr
 | 나란히 놓인 링크에 「→」 대신 45도 화살표 — 이름과 한 줄 · 같은 색 · 밑줄은 이름에만 · 화면 읽기 도구는 이름만 | PO 녹화 12-28 | F-NAV-06 | feature | ✅ |
 | 390 · 768 · 1280, 밝게 · 어둡게, 영어, 지도가 없는 회사의 「개선 분석」 | design D1 · D5 | F-NAV-06 | feature | ✅ |
 
-### 220. 팀원의 정기 작업을 공유하고 구독하기 (변경 `openspec/changes/team-shared-jobs`(ADR `design.md`), 스펙 `shared-team-jobs`, 델타 `chat-thread-list` · `llm-usage-tags` · `thread-to-project`)
+### 220. Home 알림 카드의 단추 — 「길 안내」와 「열기」 · 「받음」이 함께, 자기 단추가 있는 카드에는 덤 없음 (변경 `openspec/changes/notice-card-open-button`(ADR `design.md`), 스펙 델타 `context-app-links`)
+
+```bash
+cd e2e && ~/.claude/tools/lite/reclock.sh run notice-buttons -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/notice-card-buttons.spec.js   # F-NCB-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 카드 종류마다 단추를 전부 견줌: 약속(장소 · 온라인 · 아주 긴급 · 한 메시지에 둘) · 출장 준비 · 참고 요청 · 초대 · 자리 비움 · 일반 · 아주 긴급 | 시험 중 찾은 결함 12-28 | F-NCB-01 | feature | ✅ |
+| 390 밝은 · 밤: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않음, 앱 고르기를 펼쳐도 | design D2 | F-NCB-02 | feature | ✅ |
+| 출장 준비 알림의 「열기」 → 그 「출장 준비」 카드 | 스펙 `agenda-reminders` | F-NCB-03 | feature | ✅ |
+
+### 221. 팀원의 정기 작업을 공유하고 구독하기 (변경 `openspec/changes/team-shared-jobs`(ADR `design.md`), 스펙 `shared-team-jobs`, 델타 `chat-thread-list` · `llm-usage-tags` · `thread-to-project`)
 
 한 사람의 정기 작업 결과를 팀원이 구독해 홈과 자기 대화로 받는다. 모델과 에이전트는 대역이고 사람과 회사는 지어냈다. 이 작업 트리의 서버와 화면을 스스로 띄운다. 시험용 DB 에 SQL 105 가 있어야 한다.
 

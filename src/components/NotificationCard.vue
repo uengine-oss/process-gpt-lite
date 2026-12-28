@@ -149,6 +149,9 @@ async function act(choice) {
     <p v-if="n.type === 'project_invite'" class="ctx shared" data-test="project-invite-shared">함께하면 누가 맡겼든 AI가 이 방에 가져온 내용은, 각자의 메일 · 드라이브 · 브라우저 작업에서 가져온 것도 방 사람 모두가 봐요.</p>
     <!-- a step to decide: the earlier steps' outputs open right here (IeumOffice · ArtCraft) -->
     <StepOutputs v-if="n.type === 'workitem' && n.todoId" :todo-id="n.todoId" />
+    <!-- 길 안내 adds to the card's buttons: it stays above — never between — the one chain below (AccessDecide → 초대 → AwayBack → the rest),
+         or 「열기」 · 「받음」 go missing (notice-card-open-button) -->
+    <PlaceButton v-if="placePlan" :plan="placePlan" class="nplace" />
     <!-- 팀 맥락 공유: 팀원의 참고 요청은 이 카드에서 바로 허락·거절(깊이·기간·뺄 턴) -->
     <AccessDecide v-if="n.type === 'context_access'" :n="n" />
     <div v-else-if="n.type === 'project_invite'" class="btns" data-test="project-invite-card">
@@ -156,7 +159,6 @@ async function act(choice) {
       <button class="b press" :disabled="!!busy" data-test="project-invite-decline" @click="answerInvite('decline')">{{ busy === 'decline' ? '처리 중…' : '거절' }}</button>
       <p v-if="inviteErr" class="ierr" data-test="project-invite-error">{{ inviteErr }}</p>
     </div>
-    <PlaceButton v-if="placePlan" :plan="placePlan" class="nplace" />
     <!-- 자리 비움 대신 답: what the agent said for me while I was away — each one opens, or gets my correction -->
     <AwayBack v-else-if="n.type === 'away_back'" :n="n" />
     <div v-else class="btns">
