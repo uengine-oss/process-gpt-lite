@@ -3,10 +3,12 @@
 //   realOf      잇거나 제안하려는 것이 그런 정의면 → 그 프로세스(kind 'map')
 //   toProcess   이미 만든 이음을 옮긴다. 뜻을 고르지 않는다: 같은 단계의 같은 칸, 그리고 「요청 접수」의 글 → 그 글이 채우는 첫 단계의 글 칸,
 //               제목 → 건 이름(요청에 제목이 있으면 그 제목). 짝이 하나로 정해지지 않는 칸은 이음을 만들지 않고 사람에게 알린다(def_change)
-//   retitle     제목의 짝을 잃은 채 이미 옮겨진 이음을 한 번 바로잡는다(change keep-title-on-moved-binding). 사람이 확인한 이음은 건드리지 않는다
+//   retitle     제목의 짝을 잃은 채 이미 옮겨진 이음을 한 번 바로잡는다(change keep-title-on-moved-binding · title-after-saved-link). 건 이름을 고를 수 있던 화면에서
+//               사람이 비워 둔 것은 건드리지 않는다
 // 두 번 돌려도 같다. 테이블 · 행 · 사람이 고친 값은 건드리지 않고, 지난 건은 보통의 차례(outbox.js)가 한 번씩 보낸다.
 import { config } from '../../config.js'
 import { pool, q } from '../supa.js'
+import { mustFill, read } from './catalog.js'
 import * as DB from './db.js'
 import * as SRC from './sources.js'
 import { quoted } from './types.js'
@@ -94,20 +96,29 @@ export async function toProcess(p) {
 }
 
 // A linking moved while a first step with fields of its own had no place for the request's title: the title goes on as the case's name, in one new version
-// — the ordinary turn then sends it for the cases that waited (outbox.js). A version kept without its steps is one that was moved with something left over
-// and that nobody has confirmed since; whatever a person confirmed is as they want it. Where it can't be told which linking the title was of, nothing is
-// changed and the screen goes on asking (def_change). → the process's row as it is now, or null when there was nothing to put right
+// — the ordinary turn then sends it for the cases that waited (outbox.js). Two kinds of version are put right: one kept without its steps (moved with
+// something left over, confirmed by nobody since), and one a person kept on a screen that had no case name to choose — the steps kept with it say so
+// (change title-after-saved-link). Where it could be chosen, what a person left out stays out. Where it can't be told which linking the title was of,
+// nothing is changed and the screen goes on asking. → the process's row as it is now, or null when there was nothing to put right
+const names = (b, step, key) => (b.steps || []).some((s) => (!step || s.id === step) && (s.fields || []).some((f) => f.key === key))
 export async function retitle(p) {
-  const [b] = await q(`select * from pro_sor_bindings where process_id=$1 and version=$2 and steps='[]'`, [p.id, p.binding_version])
+  const [b] = await q(`select * from pro_sor_bindings where process_id=$1 and version=$2 and not steps @> $3::jsonb`, [p.id, p.binding_version, JSON.stringify([{ fields: [{ key: SRC.CASE }] }])])
   if (!b) return null
   const titles = (x) => (x.links || []).filter((l) => l.step === 'intake' && l.source === 'subject'), on = (l) => b.links.some((x) => x.table === l.table && x.column === l.column)
-  const all = await q('select * from pro_sor_bindings where process_id=$1 and version < $2 order by version desc', [p.id, b.version]), tail = all.findIndex((x) => x.steps.length), before = tail < 0 ? null : all[tail]
-  let from = before && titles(before).length ? [before] : []
-  // (one that was moved into this process: its own row stays, turned off. As many as were moved since a person last confirmed, or it can't be told)
+  const all = await q('select * from pro_sor_bindings where process_id=$1 and version < $2 order by version desc', [p.id, b.version]), saved = b.steps.length > 0
+  // back to the linking that had the title, no further than a version where a person could have chosen it. unsaid: the versions nobody confirmed on the way
+  let before = null, unsaid = saved ? 0 : 1
+  for (const x of all) { if (titles(x).length) { before = x; break } if (names(x, 'intake', 'subject') || names(x, null, SRC.CASE)) break; if (!x.steps.length) unsaid++ }
+  let from = before ? [before] : []
+  // (one that was moved into this process: its own row stays, turned off. No more than the versions nobody confirmed, or it can't be told)
   const mine = new Set((await q('select table_id from pro_sor_owners where tenant_id=$1 and proc_kind=$2 and lower(proc_key)=lower($3)', [p.tenant_id, p.proc_kind, p.proc_key])).map((o) => o.table_id))
   const into = (await q(`select distinct on (b.process_id) b.* from pro_sor_bindings b join pro_sor_processes m on m.id = b.process_id where m.tenant_id=$1 and m.proc_kind='def' and m.state='off' and m.binding_version=0 and b.links @> '[{"step":"intake","source":"subject"}]' order by b.process_id, b.version desc`, [p.tenant_id])).filter((x) => titles(x).some((l) => mine.has(l.table) && !on(l)))
-  if (into.length <= (tail < 0 ? all.length : tail) + (from.length ? 0 : 1)) from = [...from, ...into]
-  if (!from.some((x) => titles(x).some((l) => mine.has(l.table) && !on(l)))) return null
+  if (into.length <= unsaid - from.length) from = [...from, ...into]
+  // (what a person kept: only a table they still link, whose title must be filled — nothing waits for the others)
+  const lost = (l) => mine.has(l.table) && !on(l) && (!saved || b.links.some((x) => x.table === l.table))
+  if (!from.some((x) => titles(x).some(lost))) return null
+  const must = saved ? await required(p) : null, open = (l) => lost(l) && (!saved || must.has(`${l.table} ${l.column}`))
+  if (!from.some((x) => titles(x).some(open))) return null
   let now
   try { now = await SRC.stepsOf('map', p.proc_key) } catch (e) { if (e.status === 404) return null; throw e }
   const { snapshot } = await import('./bind.js'), steps = snapshot(now.steps), links = [...b.links], left = []
@@ -115,19 +126,27 @@ export async function retitle(p) {
     // (its first step: where its words went, else the one that came after the request)
     const words = x.links.find((l) => l.step === 'intake' && l.source === 'body'), at = b.links.find((l) => words && l.table === words.table && l.column === words.column)?.step || x.steps[x.steps.findIndex((s) => s.id === 'intake') + 1]?.id
     const to = moved(x.links, now.steps, at)
-    for (const l of to.links) if (l.source === SRC.CASE && mine.has(l.table) && !links.some((y) => y.table === l.table && y.column === l.column) && !b.ignored.some((y) => y.step === l.step && y.source === l.source)) links.push(l)
+    for (const l of to.links) if (l.source === SRC.CASE && open(l) && names(now, l.step, SRC.CASE) && !links.some((y) => y.table === l.table && y.column === l.column) && !b.ignored.some((y) => y.step === l.step && y.source === l.source)) links.push(l)
     left.push(...to.left)
   }
   if (links.length === b.links.length) return null
+  // a person's version keeps the steps they saw, and the case's name beside them: what the definition got since is still told, and this is done once
+  const put = links.slice(b.links.length), kept = !saved ? (left.length ? [] : steps) : b.steps.map((s) => (put.some((l) => l.step === s.id) ? { ...s, fields: [...s.fields, steps.find((x) => x.id === s.id).fields.find((f) => f.key === SRC.CASE)] } : s))
+  if (saved && !put.every((l) => names({ steps: kept }, l.step, SRC.CASE))) return null // (the step came after they saved it)
   const c = await pool.connect()
   try {
     await c.query('begin')
     const { rows: [is] } = await c.query('select * from pro_sor_processes where id=$1 for update', [p.id])
     if (is?.binding_version !== b.version) { await c.query('commit'); return is || null } // (another server, or a person, was first)
-    await c.query('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [p.id, b.version + 1, JSON.stringify(links), JSON.stringify(b.tables), JSON.stringify(b.ignored), JSON.stringify(left.length ? [] : steps), b.confirmed_by])
-    const { rows: [out] } = await c.query('update pro_sor_processes set binding_version=$2, def_change=$3, def_checked_at=now(), deep_at=null where id=$1 returning *', [p.id, b.version + 1, left.length ? JSON.stringify({ added: [], gone: left.map((l) => ({ step: l.step, key: l.source })), retyped: [] }) : null])
+    await c.query('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [p.id, b.version + 1, JSON.stringify(links), JSON.stringify(b.tables), JSON.stringify(b.ignored), JSON.stringify(kept), b.confirmed_by])
+    const { rows: [out] } = await c.query('update pro_sor_processes set binding_version=$2, def_change=$3, def_checked_at=now(), deep_at=null where id=$1 returning *', [p.id, b.version + 1, saved ? (is.def_change && JSON.stringify(is.def_change)) : left.length ? JSON.stringify({ added: [], gone: left.map((l) => ({ step: l.step, key: l.source })), retyped: [] }) : null])
     await c.query('commit')
     console.log('[company data] the title of a moved linking put back', p.id, `links +${links.length - b.links.length}, left ${left.length}`)
     return out
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
+// the columns that must be filled, as the company's database has them: 「<table> <column>」
+async function required(p) {
+  const cat = await read(await DB.home(p.tenant_id))
+  return new Set(cat.tables.flatMap((t) => t.columns.filter(mustFill).map((c) => `${t.id} ${c.id}`)))
 }
