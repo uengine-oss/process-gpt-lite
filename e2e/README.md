@@ -6025,7 +6025,9 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 
 ```bash
 cd server && node --test test/goalsUi.test.js test/panelFolds.test.js test/i18n-dictionary.test.js      # GOU-U-01~09 · PPF-U-01~09
-cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~12
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~15
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js   # F-PGO-16~21 (21: 답이 한도에 닿아 끊겨도 초안이 오고, 받지 못한 것만 다시 만든다 — 변경 goals-draft-in-parts)
+cd server && node --test --test-concurrency=1 test/projectGoalParts.test.js test/projectGoalParts.integration.test.js   # PG-S-01~04 · PG-P-01~09 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # 같은 패널의 회귀
 ```
 

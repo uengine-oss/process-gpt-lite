@@ -7,6 +7,7 @@ const kept = new Map()
 // goals and how each will be known to be reached, every part with the words it was read from. What was not found is left empty and only that is
 // asked. A project with next to nothing in it starts with the questions, one at a time. Then what the AI made of it to look over and change — nothing
 // is kept before 「이대로 정하기」. A first set the AI found by itself (draft) opens at the looking over.
+// The levels are written line by line: a line that did not come stands empty with a word about it, and is asked for again on its own while the rest is looked over.
 // The reading and the writing go on at the server (server/lib/projectGoalJobs.js): this asks how it goes, and closing it stops nothing.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import Icon from '../Icon.vue'
@@ -51,9 +52,17 @@ function fill(first, input = null) {
 }
 function show(j) {
   if (gone) { if (j) app.loadGoals(id); return }   // (closed before the answer came: the panel says how it goes)
+  // (being looked over already: only the lines are news)
+  const same = !['load', 'make', 'fail'].includes(at.value) && !!draft.value && job.value?.id === j?.id
   job.value = j
   if (!j) return fail('start', '초안을 만들지 못했어요. 다시 해 주세요.')
-  if (['queued', 'running'].includes(j.status)) { at.value = j.kind === 'draft' ? 'make' : 'load'; clearTimeout(timer); timer = setTimeout(look, POLL); return }
+  const live = ['queued', 'running'].includes(j.status)
+  if (j.result?.draft) {
+    if (live) { clearTimeout(timer); timer = setTimeout(look, POLL) }
+    if (same) return came(j, live)
+    lacks.value = j.result.missing || []; asking.value = live ? j.result.redo || [] : []
+  }
+  if (live && !j.result?.draft) { at.value = j.kind === 'draft' ? 'make' : 'load'; clearTimeout(timer); timer = setTimeout(look, POLL); return }
   if (j.status === 'failed') return fail(j.kind === 'draft' ? 'make' : 'start', j.error?.text || '초안을 만들지 못했어요. 다시 해 주세요.')
   const mine = kept.get(id)
   // (changed again after it was put in order, and closed: those words are what the person comes back to)
@@ -64,7 +73,24 @@ function show(j) {
 }
 // (the line drops for a moment — a train, a server coming back: it is asked again, the work does not depend on it)
 async function look() {
-  try { const j = await app.goalsJob(id); misses = 0; show(j) } catch (e) { if (gone) return; if (++misses > 8) fail('look', e.message); else timer = setTimeout(look, POLL * 2) }
+  try { const j = await app.goalsJob(id); misses = 0; show(j) } catch (e) { if (gone) return; if (++misses > 8) { if (asking.value.length) { asking.value = []; err.value = e.message } else fail('look', e.message) } else timer = setTimeout(look, POLL * 2) }
+}
+// ---- the lines that did not come ----
+const lacks = ref([])            // [{id, again}] — again: may still be asked for
+const asking = ref([])           // the ids asked for again just now
+const lackOf = (w) => lacks.value.find((x) => x.id === w.id)
+const lackNames = computed(() => wires.value.filter(lackOf).map((w) => w.title).join(', '))
+const askable = computed(() => lacks.value.filter((x) => x.again).map((x) => x.id))
+// (the goals changed here meanwhile stay as they are: only the lines are taken)
+function came(j, live) {
+  draft.value = { ...draft.value, wires: j.result.draft.wires }
+  lacks.value = j.result.missing || []
+  if (!live && asking.value.some((x) => lacks.value.some((y) => y.id === x))) err.value = '이번에도 만들지 못했어요. 잠시 뒤 다시 해 보거나 이대로 정해 주세요.'
+  asking.value = live ? j.result.redo || [] : []
+}
+async function redo(ids) {
+  asking.value = ids; err.value = ''
+  try { show(await app.startGoalsJob(id, { kind: 'redo', wires: ids })) } catch (e) { asking.value = []; err.value = e.message || '다시 만들기를 시작하지 못했어요. 이미 만든 내용은 그대로 있으니 잠시 뒤 다시 해 주세요.' }
 }
 async function begin(fresh = false) {
   // (「다시 읽기」 that is refused — the hour's count, the line: what there was is still here)
@@ -109,6 +135,7 @@ const blanks = computed(() => (form.value ? [form.value.purpose, ...form.value.g
 async function make() {
   // (the work there was, till the new one is taken: refused, what was written is still kept by it)
   const was = job.value
+  clearTimeout(timer)
   at.value = 'make'; err.value = ''; job.value = { kind: 'draft', progress: {} }
   try { show(await app.startGoalsJob(id, { kind: 'draft', ...(form.value ? confirmedForm(form.value) : { answers: said() }) })) } catch (e) { job.value = was; fail('make', e.message || '목표를 정리하지 못했어요. 답은 그대로 있어요.') }
 }
@@ -190,8 +217,12 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
           <p class="note" data-test="recap-stakeholders"><span data-no-i18n>{{ draft.stakeholders.map((h) => `${h.role}${h.key ? (en ? ' (decides)' : '(핵심)') : ''}`).join(', ') }}</span></p></template>
         <h4>지금 어디까지 왔나요</h4>
         <p v-if="found" class="note" data-test="recap-found"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `Evidence found: ${found}. Each shows as “to confirm” once you set the goals, and a level moves only when you confirm.` : `근거를 찾은 체크 ${found}개는 정한 뒤 「확인할 것」으로 보여요. 하나씩 확인해야 단계가 올라가요.` }}</span></p>
+        <div v-if="lacks.length" class="lack" data-test="recap-lack"><p><span data-no-i18n>{{ en ? `Not all of the AI's answer came through, so there is nothing to confirm yet for: ${lackNames}. Set as it is, each level gets one standard check, and it can't be made again after that.` : `AI의 답을 다 받지 못해 ${lackNames}만 확인할 것이 비어 있어요. 이대로 정하면 단계마다 기본 확인할 것이 하나씩 들어가고, 정한 뒤에는 다시 만들 수 없어요.` }}</span></p>
+          <button v-if="lacks.length > 1 && askable.length" class="b press" :disabled="!!asking.length || saving" data-test="recap-redo-all" @click="redo(askable)">못 만든 것 다시 만들기</button></div>
         <dl class="ws"><div v-for="w in wires" :key="w.id" class="wr" data-test="recap-wire"><dt data-no-i18n><small>{{ viewName(w.view, en) }}</small>{{ w.title }}</dt>
-          <dd><span v-if="levelName(w)" data-no-i18n>{{ levelName(w) }}</span><span v-else class="no">첫 단계 전</span><small v-if="ifConfirmed(w)" class="fa" data-no-i18n data-test="recap-if">✦ {{ ifConfirmed(w, en) }}</small><small v-else-if="asksOf(w)" class="fa" data-no-i18n>✦ {{ en ? `${asksOf(w)} to confirm` : `확인할 것 ${asksOf(w)}개` }}</small></dd></div></dl>
+          <dd v-if="asking.includes(w.id)" role="status" class="no" data-test="recap-redoing"><span class="spin" aria-hidden="true" /> <span>다시 만들고 있어요…</span></dd>
+          <dd v-else-if="lackOf(w)" data-test="recap-missing"><span class="no">아직 만들지 못했어요</span><button v-if="lackOf(w).again" class="ln" :disabled="!!asking.length || saving" data-test="recap-redo" @click="redo([w.id])"><span>다시 만들기</span><span class="sr" data-no-i18n>{{ w.title }}</span></button></dd>
+          <dd v-else><span v-if="levelName(w)" data-no-i18n>{{ levelName(w) }}</span><span v-else class="no">첫 단계 전</span><small v-if="ifConfirmed(w)" class="fa" data-no-i18n data-test="recap-if">✦ {{ ifConfirmed(w, en) }}</small><small v-else-if="asksOf(w)" class="fa" data-no-i18n>✦ {{ en ? `${asksOf(w)} to confirm` : `확인할 것 ${asksOf(w)}개` }}</small></dd></div></dl>
       </template>
     </div>
     <template #foot>
@@ -245,7 +276,12 @@ h4 small { font-weight: 400; color: var(--g-soft); }
 .wr dd { margin: 0; text-align: right; }
 .wr .no { color: var(--g-soft); }
 .wr .fa { display: block; font-size: 12px; color: var(--g-ai); }
+.wr dd .ln { display: block; margin-left: auto; font-size: 13px; }
+.wr dd .spin { display: inline-block; vertical-align: -2px; }
+.lack { display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--g-line); border-radius: 10px; }
+.lack p { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; line-height: 1.5; }
+.lack .b { flex: none; }
 .sp { flex: 1; }
 footer .bad, .bad { flex-basis: 100%; }
-@media (max-width: 560px) { .ws { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .ws { grid-template-columns: minmax(0, 1fr); } .lack { flex-direction: column; align-items: stretch; } }
 </style>
