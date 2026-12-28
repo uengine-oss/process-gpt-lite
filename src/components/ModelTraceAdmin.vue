@@ -19,7 +19,7 @@ async function save(body) {
   busy.value = true; err.value = ''
   try { fill(await api('/admin/model-trace/settings', { method: 'PUT', body })) } catch (e) { err.value = e?.message || '설정을 저장하지 못했어요.'; days.value = s.value.body.days } finally { busy.value = false }
 }
-const saveDays = () => { const n = Math.round(Number(days.value)); if (n >= 1 && n <= s.value.body.max) save({ body: { on: true, days: n } }); else days.value = s.value.body.days }
+const saveDays = () => { const n = Math.round(Number(days.value)); if (n >= 1 && n <= s.value.body.max) save({ body: { on: true, days: n } }); else { days.value = s.value.body.days; err.value = `보관 기한은 1일부터 ${s.value.body.max}일까지 입력해 주세요.` } }
 </script>
 
 <template>

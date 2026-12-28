@@ -128,6 +128,13 @@ test('MT-I-03 본문은 켠 본인의 실행만, 본인에게만', T, async () =
   // a call that did not say it may
   await work(boss, t, () => say('메일 글', { prompt: own.prompt }))
   assert.equal(state(await lastRun()), 'excluded')
+  // fewer days shorten what is kept already, more days do not bring them back, a number out of the range changes nothing
+  const left = async () => (await q('select round(extract(epoch from max(expires_at - at)) / 86400)::int as n from pro_model_bodies where user_id=$1 and body is not null', [boss.id]))[0].n
+  assert.equal(await left(), 3)
+  await MT.saveSettings(boss, { body: { on: true, days: 1 } }); assert.equal(await left(), 1)
+  await MT.saveSettings(boss, { body: { on: true, days: 7 } }); assert.equal(await left(), 1)
+  for (const days of [0, 15]) await assert.rejects(MT.saveSettings(boss, { body: { on: true, days } }), { status: 400 })
+  assert.equal((await MT.readSettings(boss)).body.days, 7)
   await MT.saveSettings(boss, { body: { on: false } })
   assert.equal((await q('select count(body)::int as n from pro_model_bodies where user_id=$1', [boss.id]))[0].n, 0)
   doc = await MT.readRun(boss, doc.run.id)
