@@ -2,6 +2,8 @@
 
 - 상태: 제안 · 2026-12-28
 - 스펙: `openspec/specs/desktop-app` 「보드 · 데이터 · 패키지 화면의 링크도 앱 창에서 열고, 화면 목록이 웹 앱과 어긋나면 그 PR 에서 드러난다」
+- PR: uengine-oss/process-gpt-lite#354
+- 결정 기록: 따로 없음(작은 결함 수정, 정한 것은 아래 Decisions)
 
 ## 기존 설계와의 관계
 
