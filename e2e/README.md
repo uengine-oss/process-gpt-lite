@@ -6243,3 +6243,15 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwr
 |---|---|---|---|---|
 | 나란히 놓인 링크에 「→」 대신 45도 화살표 — 이름과 한 줄 · 같은 색 · 밑줄은 이름에만 · 화면 읽기 도구는 이름만 | PO 녹화 12-28 | F-NAV-06 | feature | ✅ |
 | 390 · 768 · 1280, 밝게 · 어둡게, 영어, 지도가 없는 회사의 「개선 분석」 | design D1 · D5 | F-NAV-06 | feature | ✅ |
+
+### 220. Home 알림 카드의 단추 — 「길 안내」와 「열기」 · 「받음」이 함께, 자기 단추가 있는 카드에는 덤 없음 (변경 `openspec/changes/notice-card-open-button`(ADR `design.md`), 스펙 델타 `context-app-links`)
+
+```bash
+cd e2e && ~/.claude/tools/lite/reclock.sh run notice-buttons -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/notice-card-buttons.spec.js   # F-NB-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 카드 종류마다 단추를 전부 견줌: 약속(장소 · 온라인 · 아주 긴급 · 한 메시지에 둘) · 출장 준비 · 참고 요청 · 초대 · 자리 비움 · 일반 · 아주 긴급 | 시험 중 찾은 결함 12-28 | F-NB-01 | feature | ✅ |
+| 390 밝은 · 밤: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않음, 앱 고르기를 펼쳐도 | design D2 | F-NB-02 | feature | ✅ |
+| 출장 준비 알림의 「열기」 → 그 「출장 준비」 카드 | 스펙 `agenda-reminders` | F-NB-03 | feature | ✅ |
