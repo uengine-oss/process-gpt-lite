@@ -8,6 +8,7 @@
 //   PG-J-07 자료가 거의 없으면 질문으로 시작한다 · 모르는 사람 · 함께하는 사람은 못 한다
 //   PG-J-08 그사이 바뀐 목적은 말없이 덮어쓰지 않는다 · 목표를 저장하지 못하면 목적도 그대로
 //   PG-J-09 한 사람 · 한 회사가 동시에 하는 수 · 넘으면 차례를 기다린다 · 다시 읽는 중에는 정리를 받지 않고 알린다
+// 자료 전체를 읽는 호출(read · merge)은 여기서 늘 답한다. 그 자체의 시험은 projectRead.integration.test.js 다(change goals-board).
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=120000 test/projectGoalStart.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,7 +31,15 @@ const sk = await PG.goalsSkill(), R = sk.rules
 const FILE = '단가 오류를 월 12건에서 3건 이하로 줄인다.'
 const asked = []           // { mode, text } — what the model was given (a draft's frame; its lines' calls are not counted here)
 let says = () => ({})      // (mode, text) → its answer; a whole draft is given in the parts asked for
+const reads = []           // what the reading of it all was given
+const FINDS = [['aim', '회신이 늦다', '견적 회신이 지금은 3일 걸려요'], ['aim', '하루 안에', '시범이 끝나면 하루 안에 나가야 합니다'], ['aim', '단가 오류', '월 12건에서 3건 이하로']]
+const readsAll = (sys, text) => {
+  reads.push(text)
+  if (sys === PG.promptOf(sk, 'read')) return { found: FINDS.map(([kind, t, quote]) => ({ kind, text: t, about: '', lead: '', starts: '', due: '', when: '', from: 'm1', quote })) }
+  return { purpose: { text: '회신을 빠르게 한다', refs: ['c1'] }, initiatives: [], prepare: [], steps: [], keep: ['c1', 'c2', 'c3', 'c4'] }
+}
 const call = async (sys, text, { schema: s } = {}) => {
+  if (['read', 'merge'].some((k) => sys === PG.promptOf(sk, k))) return readsAll(sys, text)
   const mode = ['interview', 'start', 'frame', 'wire'].find((k) => sys === PG.promptOf(sk, k))
   if (mode === 'wire') return partOf(DRAFT, s.name, s.schema)
   asked.push({ mode, text })
@@ -82,7 +91,8 @@ async function http(u, method, p, body) {
 const put = async (u, tid, body = { kind: 'start' }) => { const r = await http(u, 'POST', `${tid}/goals/job`, body); assert.equal(r.status, 200, JSON.stringify(r.body)); return r }
 const look = async (u, tid) => (await http(u, 'GET', `${tid}/goals/job`)).body.job
 async function over(u, tid) { for (let i = 0; i < 400; i++) { const j = await look(u, tid); if (['done', 'failed'].includes(j?.status)) return j; await new Promise((r) => setTimeout(r, 25)) } throw new Error(`not over: ${JSON.stringify(await look(u, tid))}`) }
-const say = async (tid, role, content, kind = 'text') => (await q('insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,$3,$4,clock_timestamp()) returning id::text', [tid, role, kind, typeof content === 'string' ? { text: content } : content]))[0].id
+// (two messages of one millisecond have no order in roomRows: a little apart, as people write)
+const say = async (tid, role, content, kind = 'text') => { await new Promise((ok) => { setTimeout(ok, 2) }); return (await q('insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,$3,$4,clock_timestamp()) returning id::text', [tid, role, kind, typeof content === 'string' ? { text: content } : content]))[0].id }
 let cast
 // (a new owner each time: how often one person may ask is counted)
 const setup = async () => { { await (await import('../lib/tenant.js')).ensureTenantRow(TENANT).catch(() => {}); cast = { me: await person('정하윤'), mate: await person('윤가람'), stranger: await person('한서준') } } return cast }
@@ -96,7 +106,7 @@ async function filled(u) {
   return { tid, m1, card }
 }
 const FIRST = { purpose: { text: '회신을 빠르게 한다', from: 'm1', quote: '견적 회신이 지금은 3일 걸려요', question: '' },
-  goals: [{ title: '견적을 하루 안에 회신한다', from: 'm1', quote: '시범이 끝나면 하루 안에 나가야 합니다', success: { text: '단가 오류가 월 3건 이하다', from: 'f1', quote: '월 12건에서 3건 이하로' }, kpi: { name: '회신 시간', unit: '일', base: 3, target: 1, now: null } },
+  goals: [{ title: '견적을 하루 안에 회신한다', from: 'm1', quote: '시범이 끝나면 하루 안에 나가야 합니다', success: { text: '단가 오류가 월 3건 이하다', from: 'c3', quote: '월 12건에서 3건 이하로' }, kpi: { name: '회신 시간', unit: '일', base: 3, target: 1, now: null } },
     { title: '영업팀이 계속 쓴다', from: 'm1', quote: '시범이 끝나면', success: { text: '지어낸 기준', from: 'm1', quote: '자료에 없는 말이에요', question: '무엇을 보면 계속 쓴다고 할 수 있나요?' } },
     { title: '지어낸 목표', from: 'm99', quote: '아무 데도 없는 말' }],
   asks: [{ id: 'decider', answer: '구매팀장이에요', from: 'm2', quote: '그런 말은 없어요', question: '누가 정하나요?', hint: '역할로 적어 주세요' }] }
@@ -173,13 +183,15 @@ test('PG-J-04 부탁한 사람이 볼 수 있는 것만 읽는다 · 파일 하�
   await say(tid, 'agent', { name: '깨진.docx', key: `x/${crypto.randomUUID()}.docx`, size: 100 }, 'file')
   await q(`insert into pro_shares (owner_id, recipient_id, name, tenant_id, bucket, object_key) values ($1,$2,'공유받은.docx',$3,'files','x')`, [mate.id, me.id, TENANT]).catch((e) => { throw new Error(`share row: ${e.message}`) })
   const opened = []
+  reads.length = 0
   readFile = async (c, u) => { opened.push([c.name, u]); if (c.name === '깨진.docx') throw new Error('broken'); return FILE }
   says = () => FIRST
   await put(me, tid)
   assert.equal((await over(me, tid)).status, 'done')
   assert.deepEqual(opened.sort(), [['계획.docx', me.id], ['깨진.docx', me.id]], '그 사람으로, 이 프로젝트의 파일만 연다')
-  const { text } = asked.at(-1)
-  assert.ok(text.includes(FILE) && text.includes('깨진.docx') && !text.includes('공유받은') && !text.includes('남의 비공개 구절'))
+  const text = [...reads.splice(0), asked.at(-1).text].join('\n')
+  assert.ok(text.includes(FILE) && !text.includes('공유받은') && !text.includes('남의 비공개 구절'))
+  assert.deepEqual((await look(me, tid)).result.unread, [{ name: '깨진.docx', why: 'open' }], '열리지 않은 파일은 이름과 까닭이 보인다')
   await q('delete from pro_shares where tenant_id=$1', [TENANT])
 })
 
