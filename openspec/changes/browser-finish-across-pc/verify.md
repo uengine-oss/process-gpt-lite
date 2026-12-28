@@ -45,7 +45,7 @@ proposal · design · tasks · record · 스펙 델타 넷을 기존 스펙, 서
 | P7 | 지킴 | 새 테이블이 없고 옮기기와 되돌리기 규칙은 `server/lib/browserWays.js` 에 있다 | 없음 |
 | P8 | 어긋남 | 시킨 일(AP-E-02), 쓰는 동작의 카드(BW-U-08), 차단(AP-E-12 · SL-U-05)의 시험은 있다. PC로 옮긴 길의 결제와 이미 승인한 경우는 이 change 의 시험에서 찾지 못했다 | 없음 |
 | P9 | 해당 없음 | proposal 과 design 에 SQL 변경이 없다고 적혀 있다 | 없음 |
-| P10 | 지킴 | 시나리오, 회귀 시험, `e2e/README.md` 222절, `docs/local-agents/browser.md`, `desktop/README.md` 가 함께 있다. 새 환경 변수는 없다. 다만 F-BFP-01~04 는 `browser-followup-place.spec.js` 도 쓰는 ID 다 | 없음 |
+| P10 | 지킴 | 시나리오, 회귀 시험, `e2e/README.md` 223절, `docs/local-agents/browser.md`, `desktop/README.md` 가 함께 있다. 새 환경 변수는 없다. 다만 F-BFP-01~04 는 `browser-followup-place.spec.js` 도 쓰는 ID 다 | 없음 |
 | P11 | 지킴 | 읽은 change 문서와 시험에서 실제 고객 이름 · 비밀값을 찾지 못했다. 화면 사진은 확인 못 함 | 없음 |
 
 ## 고칠 것

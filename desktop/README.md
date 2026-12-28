@@ -64,6 +64,7 @@ npm run smoke -- "release/mac-arm64/Process GPT Lite.app" arm64   # 묶은 앱 �
 - Developer ID 서명과 공증은 하지 않습니다. 묶은 뒤 임시(ad hoc) 서명을 합니다(`scripts/adhoc-sign.js`). Windows 설치 파일도 코드 서명을 하지 않습니다. 처음 여는 방법은 위 「설치」.
 - `scripts/smoke-packaged.js` 는 묶은 앱의 실행 파일로 확인합니다: node-pty 가 그 시스템 · 아키텍처 것으로 풀려 있는지(macOS 는 `lipo` 로 앱 · `pty.node` · `spawn-helper` 아키텍처와 실행 권한), `--pgl-hook` 이 훅 줄을 쓰고 앱은 뜨지 않는지, 앱을 Node 로(`ELECTRON_RUN_AS_NODE`) 띄워 묶인 node-pty 로 터미널을 여는지(Windows 는 ConPTY 에서 `.cmd` 배치 파일에 까다로운 인자를 넘겨 그대로 받는지, 돌고 있는 `cmd.exe` 를 kill 로 끝내는지), 앱이 새 프로필로 첫 창까지 뜨는지.
 - **GitHub Actions** `.github/workflows/desktop.yml`: `feat/desktop-release` 에 올리거나 `desktop/**` 를 바꾼 PR, 또는 손으로 실행(workflow_dispatch). macos-latest(Apple Silicon)에서 시험 → arm64 · x64 패키지 → 둘 다 smoke(Intel 은 Rosetta) → DMG 검사, windows-latest 에서 시험 → NSIS 설치 파일 → smoke → 조용히 설치(`/S`)한 사본도 smoke. 결과물은 그 실행의 artifact(`Process-GPT-Lite-mac-arm64` · `-mac-x64` · `-win-x64`)로만 남고, 릴리스는 만들지 않습니다.
+- **화면 목록 검사** `.github/workflows/desktop-screens.yml`: 웹 앱의 `src/main.js` 를 바꾼 PR 에서 `test/policy.test.js` 만 돕니다(설치본은 만들지 않음). 웹 앱에 화면을 더했으면 `src/policy.js` 의 `APP_SCREENS` 에도 더해야 통과합니다.
 - Linux(AppImage) 설정은 `electron-builder.yml` 에 있지만 빌드하거나 시험하지 않았습니다.
 
 ## 구조

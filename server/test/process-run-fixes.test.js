@@ -80,7 +80,7 @@ test('파일 이름이 없는 결과 문서 링크는 "<단계> 결과 문서"�
 //    안내 끝에 원인(상태 코드·네트워크 오류)을 붙여 로그를 볼 수 없는 운영에서도 이유가 보이게 한다.
 test('에이전트 연결: 일시 실패는 다시 시도하고, 다른 응답은 그대로, 원인은 안내에 붙는다', async () => {
   const { connect, causeOf } = await import('../lib/agent.js')
-  const seq = (...xs) => { let i = 0; const calls = []; return { calls, open: async () => { const x = xs[Math.min(i++, xs.length - 1)]; calls.push(x); if (x instanceof Error) throw x; return { status: x, ok: x < 400 } } } }
+  const seq = (...xs) => { let i = 0; const calls = []; return { calls, open: async () => { const x = xs[Math.min(i++, xs.length - 1)]; calls.push(x); if (x instanceof Error) throw x; return { status: x, ok: x < 400, text: async () => '' } } } }
   const netErr = Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
   let s = seq(503, 200); assert.equal((await connect(s.open, () => false, [1, 1])).status, 200); assert.equal(s.calls.length, 2)
   s = seq(netErr, 502, 200); assert.equal((await connect(s.open, () => false, [1, 1])).status, 200); assert.equal(s.calls.length, 3)

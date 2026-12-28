@@ -21,6 +21,8 @@ export async function list(user, { process = null, table = null } = {}, given = 
   if (!rows.length) return []
   const w = given.w || await AC.who(user), cat = given.cat || await read(conn), owns = await AC.owners(conn), cases = new Set(w.cases)
   const names = await namesOf([...new Set(rows.map((r) => r.detail.by).filter(Boolean))])
+  // (a row not made yet has no name to go by: the case's own — what its title would be)
+  const called = new Map((await q(`select k.id, coalesce((select coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name) from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[1] where c.tenant_id=$1 and c.id::text = k.id limit 1), (select i.proc_inst_name from bpm_proc_inst i where i.tenant_id=$1 and i.proc_inst_id = k.id limit 1)) as name from unnest($2::text[]) k(id)`, [T(), [...new Set(rows.filter((r) => r.kind === 'need' && r.case_id).map((r) => r.case_id))]])).map((r) => [r.id, r.name]))
   const out = [], ask = new Map(), point = await AC.pointers(w, cat, owns), to = (c) => { const { ref, ...x } = point(c); return { ...x, ref: ref?.table || null } }
   for (const r of rows) {
     const t = r.table_id && tableOf(cat, r.table_id), manage = r.proc_key ? AC.keeps(w, r.proc_kind, r.proc_key) : w.admin
@@ -30,8 +32,8 @@ export async function list(user, { process = null, table = null } = {}, given = 
     if (['loose', 'no_table', 'no_column', 'not_owner'].includes(r.kind) ? !manage : !(may.manage || (cases.has(r.case_id) && may.sees !== 'none'))) continue
     const named = t && may.sees !== 'none' ? { id: t.id, label: t.label } : !t && r.detail.table ? { id: null, label: r.detail.table } : null
     const c = named?.id && r.detail.column ? columnOf(t, r.detail.column) : null
-    const x = { id: r.id, kind: r.kind, at: r.detail.at || r.created_at, process: r.process, step: r.detail.stepName || r.detail.step || null, who: names[r.detail.by] || null, table: named, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
-      ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ...to(c) } } : {}), ...(r.kind === 'need' && t ? { missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ...to(k) })), refused: !!r.detail.refused, was: r.detail.was || {} } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
+    const x = { id: r.id, kind: r.kind, case: r.case_id, at: r.detail.at || r.created_at, process: r.process, step: r.detail.stepName || r.detail.step || null, who: names[r.detail.by] || null, table: named, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
+      ...(c ? { column: { id: c.id, label: c.label, kind: c.kind, choices: c.choices, unit: c.unit, ...to(c) } } : {}), ...(r.kind === 'need' && t ? { of: called.get(r.case_id) || null, missing: (r.detail.missing || []).map((k) => columnOf(t, k)).filter(Boolean).map((k) => ({ id: k.id, label: k.label, kind: k.kind, choices: k.choices, unit: k.unit, ...to(k) })), refused: !!r.detail.refused, was: r.detail.was || {} } : {}), ...(r.kind === 'loose' ? { source: r.detail.source } : {}), ...(r.kind === 'same' ? { with: r.detail.with } : {}) }
     out.push(x)
     for (const id of [r.row_id, r.detail.with]) if (id && named?.id) ask.set(t.id, (ask.get(t.id) || new Set()).add(id))
   }

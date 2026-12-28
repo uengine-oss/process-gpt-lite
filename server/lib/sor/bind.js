@@ -32,7 +32,7 @@ export async function kindOf(key) {
   return d ? { kind: 'def', key: d.id } : { kind: 'map', key: String(key) }
 }
 export async function processOf(kind, key) { const [p] = await q('select * from pro_sor_processes where tenant_id=$1 and proc_kind=$2 and lower(proc_key)=lower($3)', [T(), kind, String(key)]); return p || null }
-export const snapshot = (steps) => steps.map((s) => ({ id: s.id, name: s.name, role: s.role || '', formId: s.formId || null, fields: s.fields.map((f) => ({ key: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}), ...(f.table ? { table: f.table } : {}) })) }))
+export const snapshot = (steps) => steps.map((s) => ({ id: s.id, name: s.name, role: s.role || '', formId: s.formId || null, fields: s.fields.map((f) => ({ key: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}), ...(f.table ? { table: f.table } : {}), ...(f.optional ? { optional: true } : {}) })) }))
 
 // ---------- proposing ----------
 const colOf = (f) => ({ kind: f.type === 'multi' ? 'text' : KINDS[f.type] && f.type !== 'ref' ? f.type : 'text', ...(f.type === 'choice' ? { choices: f.options.map((o) => ({ value: o.value, label: o.label })) } : {}) })
@@ -156,18 +156,19 @@ export async function propose(user, { kind, key }, deps = {}) {
   const w = await AC.who(user); AC.assertKeeps(w, kind, key)
   ;({ kind, key } = await realOf(kind, key)); AC.assertKeeps(w, kind, key)
   const { name, steps } = await SRC.stepsOf(kind, key, deps)
-  if (!steps.some((s) => s.fields.length)) throw err(422, L('이 프로세스의 단계에는 정의된 칸이 없어요. 단계의 양식이나 「남길 것」에 칸을 적으면 자료를 쌓을 수 있어요.', "No step of this process names a field. Add fields to its steps' forms or outputs to keep data."), 'no_fields')
+  const own_ = SRC.asked(steps)
+  if (!own_.some((s) => s.fields.length)) throw err(422, L('이 프로세스의 단계에는 정의된 칸이 없어요. 단계의 양식이나 「남길 것」에 칸을 적으면 자료를 쌓을 수 있어요.', "No step of this process names a field. Add fields to its steps' forms or outputs to keep data."), 'no_fields')
   const conn = await ensureHome(user), cat = await read(conn), pack = await packOf(key), had = await processOf(kind, key)
   let p = null, source = 'plain', short = null
   if (pack) { try { p = check(cat, steps, { ...pack, asks: [] }, { lax: true }); source = 'pack' } catch (e) { console.warn('[company data] pack', e.message) } }
   if (!p) {
     try {
-      const known = AC.visible(w, cat, await AC.owners(conn)), input = { process: { name, key }, steps: steps.filter((s) => s.fields.length).map((s) => ({ step: s.id, name: s.name, role: s.role, fields: s.fields.map((f) => ({ source: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options.map((o) => o.label).slice(0, 20) } : {}), ...(f.table && tableOf(known, f.table) ? { picks_from: tableOf(known, f.table).name } : {}) })) })), existing: await forModel(user, conn, cat, w) }
+      const known = AC.visible(w, cat, await AC.owners(conn)), input = { process: { name, key }, steps: own_.filter((s) => s.fields.length).map((s) => ({ step: s.id, name: s.name, role: s.role, fields: s.fields.map((f) => ({ source: f.key, name: f.name, type: f.type, ...(f.options ? { options: f.options.map((o) => o.label).slice(0, 20) } : {}), ...(f.table && tableOf(known, f.table) ? { picks_from: tableOf(known, f.table).name } : {}) })) })), existing: await forModel(user, conn, cat, w) }
       const raw = await (deps.chatFn || chatJson)(PROMPT, JSON.stringify(input), { temperature: 0.1, timeoutMs: 45_000 })
-      p = fromModel(raw, steps, cat, { kind, key, owns: await AC.owners(conn) }); compile(cat, p.ops.length ? p.ops : [{ op: 'set_table', table: p.links[0].table }]); source = 'model'
+      p = fromModel(raw, own_, cat, { kind, key, owns: await AC.owners(conn) }); compile(cat, p.ops.length ? p.ops : [{ op: 'set_table', table: p.links[0].table }]); source = 'model'
     } catch (e) { console.warn('[company data] proposal without the model:', e.message); p = null; short = e.code === 'model' || e.status === 422 ? 'answer' : 'late' }
   }
-  if (!p) p = plain(name, steps, cat)
+  if (!p) p = plain(name, own_, cat)
   const ops = fresh(cat, p.ops)
   let after = ops.length ? compile(cat, ops).after : cat
   // (the tables there already, as far as this person may see them)
@@ -186,7 +187,7 @@ export function check(cat, steps, { ops = [], links = [], tables = {}, owns = []
   const bad = (ko, en) => err(422, L(ko, en), 'link')
   for (const l of Array.isArray(links) ? links.slice(0, LIMITS.links) : []) {
     const t = tableOf(after, String(l?.table)), step = steps.find((s) => s.id === l?.step), parent = String(l?.source).startsWith('$row:') ? tableOf(after, String(l.source).slice(5)) : null
-    if (!step || !t || t.id !== l.table || (!parent && !fields.has(`${l.step} ${l.source}`))) { if (lax) continue; throw bad('이음이 가리키는 칸이나 테이블이 없어요. 다시 열어 주세요.', 'A link points to a field or table that is not there. Open it again.') }
+    if (!step || !t || t.id !== l.table || (!parent && l.source !== SRC.CASE && !fields.has(`${l.step} ${l.source}`))) { if (lax) continue; throw bad('이음이 가리키는 칸이나 테이블이 없어요. 다시 열어 주세요.', 'A link points to a field or table that is not there. Open it again.') }
     const k = `${l.step} ${l.source} ${l.table} ${l.column}`
     if (seen.has(k)) continue
     if (l.column !== '$row') {
@@ -257,9 +258,9 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
 
 // ---------- the definition moved ----------
 export function changeOf(was, now, links) {
-  const flat = (steps) => new Map((steps || []).flatMap((s) => s.fields.map((f) => [`${s.id} ${f.key}`, { step: s.id, stepName: s.name, key: f.key, name: f.name, type: f.type }])))
+  const flat = (steps) => new Map((steps || []).flatMap((s) => s.fields.map((f) => [`${s.id} ${f.key}`, { step: s.id, stepName: s.name, key: f.key, name: f.name, type: f.type, ...(f.optional ? { optional: true } : {}) }])))
   const a = flat(was), b = flat(now), used = new Set((links || []).map((l) => `${l.step} ${l.source}`))
-  const added = [...b].filter(([k]) => !a.has(k)).map(([, x]) => x), gone = [...a].filter(([k]) => !b.has(k) && used.has(k)).map(([, x]) => x), retyped = [...b].filter(([k, x]) => a.has(k) && a.get(k).type !== x.type && used.has(k)).map(([, x]) => x)
+  const added = [...b].filter(([k, x]) => !a.has(k) && !x.optional).map(([, x]) => x), gone = [...a].filter(([k]) => !b.has(k) && used.has(k)).map(([, x]) => x), retyped = [...b].filter(([k, x]) => a.has(k) && a.get(k).type !== x.type && used.has(k)).map(([, x]) => x)
   return added.length || gone.length || retyped.length ? { added, gone, retyped } : null
 }
 // an edited definition is told, never taken over by itself: the links stay as they were confirmed
@@ -269,6 +270,9 @@ export async function checkDefinition(p) {
   if (SRC.isSnapshot(p.proc_kind, p.proc_key)) change = { missing: true } // (nobody knows whose definition it was: a person links the process again)
   else try { change = changeOf(b?.steps, snapshot((await SRC.stepsOf(p.proc_kind, p.proc_key)).steps), b?.links) } catch (e) { change = e.status === 404 ? { missing: true } : p.def_change }
   await q('update pro_sor_processes set def_change=$2, def_checked_at=now() where id=$1', [p.id, change ? JSON.stringify(change) : null])
+  // (asked before of a word the engine writes beside a step's items: there is no column to choose for it, so nobody is asked any more)
+  const named = (b?.steps || []).flatMap((s) => s.fields.map((f) => `${s.id} ${f.key}`))
+  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open' and detail->>'source' = any($2) and not ((detail->>'step') || ' ' || (detail->>'source') = any($3))`, [p.id, SRC.ENGINE_WORDS, named])
   return change
 }
 

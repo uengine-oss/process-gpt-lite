@@ -177,7 +177,7 @@ test('SF-D-05 짝이 하나가 아닌 칸은 만들지 않고 알린다', async 
   const id = crypto.randomUUID(); await q(`insert into pro_po_cases (id, tenant_id, bundle, entry_task, started_by, engine, request, instances, snapshots, trigger) values ($1,$2,'p:sf-d','접수',$3,'bpm','{}','{}',$4,'{}')`, [id, TENANT, me.id, [d]])
   await run(p.id)
   const b = await S.binding(me, p.id)
-  assert.equal(b.key, 'p:sf-d'); assert.deepEqual(b.links, []); assert.deepEqual(b.change.added.map((f) => f.name), ['물품', '까닭'])
+  assert.equal(b.key, 'p:sf-d'); assert.deepEqual(b.links.map((l) => l.source), ['$case'], '제목은 건 이름으로 잇고, 글은 묻는다'); assert.deepEqual(b.change.added.map((f) => f.name), ['물품', '까닭'])
   assert.equal((await S.model(me)).processes.find((x) => x.id === p.id).changed, true)
   const steps = (await SRC.stepsOf('map', 'p:sf-c')).steps
   assert.deepEqual(SN.moved([{ step: 'intake', source: '$row:x', table: 't', column: 'c' }], steps, null), { links: [], left: [] }, '부모만 남은 행은 없다')
