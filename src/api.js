@@ -234,6 +234,8 @@ const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'p
   'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.notice', 'turn.raise', 'turn.end',
   // a project's plan changed (server lib/projectNote.js — an automatic update, 계획에 넣기, an undo): its chip and sheet load it again
   'projectNote',
+  // tasks shared with the team (server lib/teamJobs): one shared, taken back, subscribed to, asked about, or with a new result
+  'team-jobs',
   // a conversation of the chat moved into a project, or back (server lib/conversationMove.js): every screen of the person follows
   'conversation.moved', 'conversation.unmoved',
   // a project's people changed — invited, joined, left, taken out (server lib/projectMembers.js): its faces load again; gone: out of my list
