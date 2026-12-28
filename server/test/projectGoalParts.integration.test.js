@@ -344,17 +344,29 @@ test('PG-P-10 줄마다 마일스톤의 날짜와 이를 단계, 목표의 마�
   dated(ofLine('team')[0], '대화에서 찾은 초안')
   // the frame's second half did not come: the names, the dates and the goal's milestone are still said, the levels' are not made up
   const t3 = await two()
-  Object.assign(model, { answer: mine, think: (label) => (['frame', 'frame_lines'].includes(label) ? 1e6 : 0) })
+  const say = (list) => list.map(([text, milestone]) => ({ text, milestone }))
+  Object.assign(model, { answer: (label, c) => (label !== 'wire_team' ? mine(label, c) : { levels: { l1: say([['마지막 보고 전에 정했다', 'k2'], ['없는 날까지 했다', 'k7']]), l2: say([['함께 했다', '']]), l3: say([['함께 봤다', 'k1']]), l4: say([['넓혔다', '']]), l5: say([['마쳤다', '']]) }, evidence: [] }), think: (label) => (['frame', 'frame_lines'].includes(label) ? 1e6 : 0) })
   j = await go(t3, SET)
   assert.deepEqual([j.status, j.result.missing, j.result.draft.targets], ['done', [], {}])
   for (const c of model.seen.filter((x) => x.label.startsWith('wire_'))) { holds(c, '사람이 고친 목표', '반쪽 뼈대'); assert.ok(c.user.includes('이 줄은 단계마다의 날짜를 정하지 않았다')) }
+  assert.deepEqual(line(j, 'team').levels.slice(0, 3).map((l) => l.checks.map((c) => c.text)), [['마지막 보고 전에 정했다'], ['함께 했다'], ['함께 봤다']], '견줄 날짜가 없으면 있는 마일스톤은 두고 없는 것만 뺀다')
   // an endpoint that does not keep to the schema: a check that names a milestone its level is not due by is left out, the rest stay
   const t4 = await two()
-  const say = (list) => list.map(([text, milestone]) => ({ text, milestone }))
   Object.assign(model, { think: () => 0, answer: (label, c) => (label !== 'wire_team' ? mine(label, c) : { levels: { l1: say([['첫 보고까지 정했다', 'k1'], ['마지막 보고까지 정했다', 'k2']]), l2: say([['없는 날까지 했다', 'k7'], ['함께 했다', '']]), l3: say([['함께 봤다', 'k2']]), l4: say([['마지막 보고까지 넓혔다', 'k2']]), l5: say([['마쳤다', '']]) }, evidence: [] }) })
   j = await go(t4, SET)
   assert.deepEqual(line(j, 'team').levels.map((l) => l.checks.map((c) => c.text)), [['첫 보고까지 정했다'], ['함께 했다'], ['함께 봤다'], [`「${levels[3]}」에 이르렀는지 확인했어요`], ['마쳤다']])
   assert.ok(!JSON.stringify(j.result.draft.wires).includes('"milestone"'), '맞춰 보는 데만 쓰고 저장하지 않는다')
+  // moved after the draft was made: asked for again, the line is written to the day it is on now
+  const t6 = await two()
+  Object.assign(model, { answer: mine, think: (label) => (label.startsWith('wire_team') ? 1e6 : 0) })
+  j = await go(t6, SET)
+  assert.deepEqual(j.result.missing.length, 1)
+  const last = (await PMS.rowOf(me.id, t6)).list.items.find((x) => x.title === '마지막 보고')
+  await PMS.editItem(me.id, t6, last.id, { title: last.title, date: day(50) })
+  Object.assign(model, { seen: [], think: () => 0 })
+  j = await go(t6, { kind: 'redo', wires: [line(j, 'team').id] })
+  assert.deepEqual(j.result.missing, [])
+  assert.ok(ofLine('team')[0].user.includes(`l2 ${levels[1]} — k2 · ${day(50)} · 마지막 보고까지`), '다시 만들 때의 날짜')
   // no milestone ahead: nothing about one is asked or said
   const t5 = (await PS.createProject({ userId: me.id, title: '날짜 없는 시범' })).id
   await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2,clock_timestamp())`, [t5, { text: '견적 회신이 지금은 3일 걸려요. 시범이 끝나면 하루 안에 나가야 합니다.' }])

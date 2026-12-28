@@ -617,7 +617,7 @@ export async function material({ user, threadId, R, mode, after = null, start = 
     const items = PMS.sortItems(await milestonesOf(owner || user.id, threadId)).filter((m) => !m.done && PMS.statusOf(m, today).status !== 'past')
     items.forEach((m, i) => { msKeys.set(`k${i + 1}`, m.id); ms.push({ key: `k${i + 1}`, id: m.id, date: m.date, end: m.end || '', title: m.title }); if (more) refs.set(`k${i + 1}`, { kind: 'milestone', name: m.title, full: `${m.date} ${m.title}` }) })
     if (more) blocks.push(...await more({ refs, owner: owner || user.id }))
-    blocks.push(`${L('다가오는 마일스톤', 'Milestones ahead')}:\n${items.map((m, i) => `k${i + 1} · ${m.date}${m.end ? ` ~ ${m.end}` : ''} · ${m.title}`).join('\n') || L('(없음)', '(none)')}`)
+    blocks.push(`${L('다가오는 마일스톤', 'Milestones ahead')}:\n${ms.map(msLine).join('\n') || L('(없음)', '(none)')}`)
   }
   const rows = mode === 'update' ? await PMS.sinceRows(threadId, after, R.sinceMessages) : (await PMS.roomRows(threadId, { first: R.first, last: R.last })).filter((x) => !more || !x.content?.private || privateSeenBy(x.content, user.id))
   const lines = []
@@ -638,6 +638,8 @@ export async function material({ user, threadId, R, mode, after = null, start = 
   const last = [...rows].reverse().find((r) => r?.id)
   return { blocks, refs, msKeys, ms, n, intent, has: has || n > 0, upTo: last?.id || after || null }
 }
+// one milestone ahead as the model reads it, wherever it is named
+export const msLine = (x) => `${x.key} · ${x.date}${x.end ? ` ~ ${x.end}` : ''} · ${x.title}`
 export const wireTable = (R) => `${L('줄과 단계', 'Wires and levels')}:\n${arr(R.wires).map((w) => `- ${w.key} · ${say(w)}: ${(isEn() ? w.levels.en : w.levels.ko).map((x, i) => `${i + 1} ${x}`).join(' → ')}`).join('\n')}`
 const ask = (sk, call, name, blocks) => call(promptOf(sk, name), blocks.join('\n\n'), { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: sk.rules.maxTokens, effort: 'low', timeoutMs: sk.rules.timeoutMs })
 const asked = (p) => p.catch((e) => { console.warn('[goals] model', e.message); return null })

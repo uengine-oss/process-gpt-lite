@@ -5,7 +5,7 @@
 // 부르는 곳: lib/projectGoalStart.js(「목표 정하기」) · lib/projectGoals.js fill(대화에서 찾은 초안). 저장하지 않는다.
 import { config } from '../config.js'
 import { L, isEn } from './lang.js'
-import { promptOf, readDraft, refEvidence } from './projectGoals.js'
+import { msLine, promptOf, readDraft, refEvidence } from './projectGoals.js'
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 const arr = (x) => (Array.isArray(x) ? x : [])
@@ -134,7 +134,6 @@ export async function frame({ sk, say, m, blocks, prompt = 'frame', confirmed = 
 // ---------- the lines ----------
 // what there is to write: each line of the table, and the one the frame added
 export const linesOf = (bones, R) => [...arr(R.wires).map((w) => ({ key: w.key, title: w[lang()], levels: w.levels[lang()], ...bones.wires[w.key] })), ...(bones.custom ? [{ key: 'custom', ...bones.custom }] : [])]
-const dated = (x) => `${x.key} · ${x.date}${x.end ? ` ~ ${x.end}` : ''} · ${x.title}`
 // When each level of a line is to be reached, as the frame set it: the first milestone ahead whose level for this line is that one or a later one (null:
 // after the last of them). null for the whole line: the frame set none for it (its second half was cut off, or the line matters to no milestone)
 export function dueOf(def, bones, m) {
@@ -145,9 +144,9 @@ export function dueOf(def, bones, m) {
 const mayName = (due, def, m) => (m.ms.length ? def.levels.map((_, i) => (due ? (due[i] ? [due[i].key] : []) : m.ms.map((x) => x.key))) : null)
 // what every line is written against, the same for all of them (so that they do not say different things): never the whole material again
 function context({ bones, R, m, purpose, answers }) {
-  const due = (g) => { const x = m.ms.find((y) => y.id === g.milestone); return `\n  ${L('마일스톤', 'Milestone')}: ${x ? dated(x) : L('정하지 않음', 'not set')}` }
+  const due = (g) => { const x = m.ms.find((y) => y.id === g.milestone); return `\n  ${L('마일스톤', 'Milestone')}: ${x ? msLine(x) : L('정하지 않음', 'not set')}` }
   const goal = (g) => `- ${g.title}${g.success ? `\n  ${L('성공 기준', 'Reached when')}: ${g.success}` : ''}${g.kpi ? `\n  kpi: ${JSON.stringify(g.kpi)}` : ''}${m.ms.length ? due(g) : ''}`
-  return [...m.blocks.slice(0, 2), m.ms.length && `${L('다가오는 마일스톤', 'Milestones ahead')}:\n${m.ms.map((x) => `- ${dated(x)}`).join('\n')}`, purpose && `${L('이 프로젝트의 목적', "The project's purpose")}: ${purpose}`, `${L('목표', 'Goals')}:\n${bones.goals.map(goal).join('\n')}`,
+  return [...m.blocks.slice(0, 2), m.ms.length && `${L('다가오는 마일스톤', 'Milestones ahead')}:\n${m.ms.map((x) => `- ${msLine(x)}`).join('\n')}`, purpose && `${L('이 프로젝트의 목적', "The project's purpose")}: ${purpose}`, `${L('목표', 'Goals')}:\n${bones.goals.map(goal).join('\n')}`,
     answers?.some((a) => a.a) && `${L('프로젝트 주인이 한 답', "The owner's answers")}:\n${answers.filter((a) => a.a).map((a) => `- ${a.q}\n  → ${a.a}`).join('\n')}`,
     bones.stakeholders.length && `${L('이해관계자', 'Stakeholders')}:\n${bones.stakeholders.map((h) => `- ${h.role}${h.key ? L('(결정)', ' (decides)') : ''}: ${h.wants}`).join('\n')}`,
     `${L('모든 줄과 이 프로젝트에서의 뜻 — 다른 줄의 일은 그 줄에 맡긴다', 'Every line and what it is in this project — leave what belongs to another line to that line')}:\n${linesOf(bones, R).map((d) => `- ${d.key} · ${d.title}: ${d.about}`).join('\n')}`].filter(Boolean)
@@ -178,7 +177,7 @@ export function readLine(j, R, refs, from, to, may = null) {
 // One line. Cut off: its lower levels, then — given those — its upper ones, each with more room. Still not: it is left out, and said so by the caller
 async function line({ sk, say, m, common, bones, def }) {
   const R = sk.rules, n = def.levels.length, [tokens, more] = R.parts.wire, due = dueOf(def, bones, m), may = mayName(due, def, m)
-  const levels = due ? `\n${def.levels.map((x, i) => `l${i + 1} ${x} — ${due[i] ? L(`${dated(due[i])}까지`, `by ${dated(due[i])}`) : L('마지막 마일스톤 뒤(날짜 없음)', 'after the last milestone (no date)')}`).join('\n')}`
+  const levels = due ? `\n${def.levels.map((x, i) => `l${i + 1} ${x} — ${due[i] ? L(`${msLine(due[i])}까지`, `by ${msLine(due[i])}`) : L('마지막 마일스톤 뒤(날짜 없음)', 'after the last milestone (no date)')}`).join('\n')}`
     : `\n${def.levels.map((x, i) => `l${i + 1} ${x}`).join(' → ')}${m.ms.length ? `\n${L('이 줄은 단계마다의 날짜를 정하지 않았다.', 'No date was set for the levels of this wire.')}` : ''}`
   const ask = (from, to, o = {}, below = []) => say({ label: `wire_${def.key}`, prompt: 'wire', tokens, schema: wireSchema(def, from, to, may), read: (j) => readLine(j, R, m.refs, from, to, may), ...o,
     blocks: [...common, sourceText(m.refs, def.sources, R.parts), `${L('이번에 쓸 줄', 'The line to write')}: ${def.key} · ${def.title}${levels}`,

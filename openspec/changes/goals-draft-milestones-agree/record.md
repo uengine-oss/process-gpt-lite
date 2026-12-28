@@ -65,3 +65,4 @@
 
 - 단위 · DB: `projectGoalParts` 5/5 · `projectGoals` 14/14 · `goalsUi` 10/10 · `projectGoalParts.integration` 10/10 · `projectGoalStart.integration` 9/9 · `projectGoals.integration` 10/10 · `projectGoalStore.integration` 16/16.
 - 화면: F-PGO-16~22 7/7, F-PGO-01~15 16/16(15 는 PC · 휴대폰). 사진은 `openspec/specs/project-goals/e2e/results/f-pgo-22-*.png`.
+- 검증 · 2026-12-28 12:13 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 (verify.md)
