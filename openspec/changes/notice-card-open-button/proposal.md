@@ -11,7 +11,7 @@
 ## Why
 Home 알림 카드(`src/components/NotificationCard.vue`)에서 「길 안내」 단추(`PlaceButton v-if`)가 `AccessDecide v-if` → `project_invite v-else-if`와 `AwayBack v-else-if` → 단추 줄 `v-else` 사이에 들어가 조건의 이어짐이 끊겼다.
 - 약속 하나를 가리키는 알림(길 안내가 나오는 카드)에는 「열기」, 아주 긴급의 「받음」이 나오지 않는다. 사람은 그 약속을 정한 메시지로 갈 수 없다.
-- 참고 요청(`context_access`)과 프로젝트 초대(`project_invite`) 카드에는 자기 단추 말고 일반 「열기」 줄이 하나 더 나온다(코드로 본 것. 화면으로 확인할 것).
+- 참고 요청(`context_access`)과 프로젝트 초대(`project_invite`) 카드에는 자기 단추 말고 일반 「열기」 줄이 하나 더 나온다(고치기 전 화면으로 확인함).
 - main 의 `F-AG-02`가 실패한다.
 
 ## What Changes

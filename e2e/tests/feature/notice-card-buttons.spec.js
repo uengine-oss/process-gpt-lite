@@ -1,9 +1,9 @@
 // Home 알림 카드의 단추 — 카드 종류마다 나오는 단추 전부를 센다 (change notice-card-open-button, 스펙 context-app-links
 // 「가는 곳이 있는 약속에는 「길 안내」가 있다」). 「길 안내」가 단추를 가르는 조건 사이에 끼어, 약속 하나를 가리키는 알림에서 「열기」 · 「받음」이
 // 사라지고 참고 요청 · 초대 카드에는 일반 「열기」가 덤으로 나왔다(2026-12-28).
-//   F-NB-01 휴대폰 390 · Android 앱: 약속(장소 · 온라인 · 아주 긴급 · 한 메시지에 둘), 출장 준비, 참고 요청, 초대, 자리 비움, 일반 · 아주 긴급 알림
-//   F-NB-02 휴대폰 390 밝은 · 밤: 「길 안내」 · 「받음」 · 「열기」가 카드 안에 있고 서로 겹치지 않음 — 앱 고르기를 펼쳐도
-//   F-NB-03 출장 준비 알림의 「열기」 → Home 의 그 「출장 준비」 카드가 화면 안에, 알림 카드는 사라짐
+//   F-NCB-01 휴대폰 390 · Android 앱: 약속(장소 · 온라인 · 아주 긴급 · 한 메시지에 둘), 출장 준비, 참고 요청, 초대, 자리 비움, 일반 · 아주 긴급 알림
+//   F-NCB-02 휴대폰 390 밝은 · 밤: 「길 안내」 · 「받음」 · 「열기」가 카드 안에 있고 서로 겹치지 않음 — 앱 고르기를 펼쳐도
+//   F-NCB-03 출장 준비 알림의 「열기」 → Home 의 그 「출장 준비」 카드가 화면 안에, 알림 카드는 사라짐
 // 자기 스택(lib/localStack.js — 회사 notice-buttons-ui, BFF 9043 · Vite 5443 부터 빈 포트, PRO_BACKGROUND=0). 알림 행은 시험이 직접 넣는다.
 // 장소는 그 사람의 답(POST /api/agenda/:id/place)으로 정해 모델을 부르지 않는다. 사람 · 회사는 지어낸 것이다.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run notice-buttons -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/notice-card-buttons.spec.js
@@ -146,13 +146,13 @@ const shot = async (card, name) => {
 }
 const buttonsOf = (card) => card.locator('button:visible:not([data-test="notice-close"])').evaluateAll((bs) => bs.map((b) => b.textContent.trim()))
 
-test('F-NB-01 카드 종류마다 제 단추가 모두, 제 단추만 나온다', async ({ browser }) => {
+test('F-NCB-01 카드 종류마다 제 단추가 모두, 제 단추만 나온다', async ({ browser }) => {
   const all = Object.keys(CARDS)
   for (const titles of [all.slice(0, 5), all.slice(5)]) {
     const p = await home(browser, titles)
     for (const title of titles) await softly.poll(() => buttonsOf(cardOf(p, title)), { message: title, timeout: 10_000 }).toEqual(CARDS[title])
     for (const [name, title] of [['access', '참고 요청'], ['invite', '초대했어요'], ['away', '대신 답한 것']]) {
-      if (await cardOf(p, title).count()) await shot(cardOf(p, title), `f-nb-01-${name}`)
+      if (await cardOf(p, title).count()) await shot(cardOf(p, title), `f-ncb-01-${name}`)
     }
     expect(p.errors).toEqual([])
     await p.context().close()
@@ -160,21 +160,21 @@ test('F-NB-01 카드 종류마다 제 단추가 모두, 제 단추만 나온다'
 })
 
 for (const theme of ['light', 'dark']) {
-  test(`F-NB-02 390 ${theme}: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않는다`, async ({ browser }) => {
+  test(`F-NCB-02 390 ${theme}: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않는다`, async ({ browser }) => {
     const cards = { plan: '1시간 뒤 · 시니어그룹 모임', urgent: '지금 출발 · 현장 점검', trip: '출장 준비 · 리더십 특강' }
     const p = await home(browser, Object.values(cards), theme)
     for (const [name, title] of Object.entries(cards)) {
       const card = cardOf(p, title)
       await expect(card.getByRole('button', { name: '열기', exact: true })).toBeVisible()
       await fits(card)
-      await shot(card, `f-nb-02-${name}-${theme}`)
+      await shot(card, `f-ncb-02-${name}-${theme}`)
     }
     // 「어느 앱으로 열까요?」 open in the card: 「열기」 moves down, still whole
     const card = cardOf(p, '지금 출발 · 현장 점검')
     await card.locator('[data-test="place-go"]').click()
     await expect(card.locator('[data-test="place-pick"]')).toBeVisible()
     await fits(card)
-    await shot(card, `f-nb-02-pick-${theme}`)
+    await shot(card, `f-ncb-02-pick-${theme}`)
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
     expect(p.errors).toEqual([])
     await p.context().close()
@@ -192,7 +192,7 @@ async function fits(card) {
   for (const [i, a] of bs.entries()) for (const b of bs.slice(i + 1)) expect(a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b, `「${a.name}」 · 「${b.name}」 overlap`).toBe(false)
 }
 
-test('F-NB-03 출장 준비 알림의 「열기」 → 그 「출장 준비」 카드', async ({ browser }) => {
+test('F-NCB-03 출장 준비 알림의 「열기」 → 그 「출장 준비」 카드', async ({ browser }) => {
   const p = await home(browser, ['출장 준비 · 리더십 특강'])
   await cardOf(p, '출장 준비 · 리더십 특강').getByRole('button', { name: '열기', exact: true }).click()
   await expect(cardOf(p, '출장 준비 · 리더십 특강')).toHaveCount(0)
