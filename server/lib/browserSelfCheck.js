@@ -35,7 +35,7 @@ const CHECK = {
 const PARTS = {
   type: 'array',
   description: 'Every part of what the person asked for, one entry each, with how it stands. A part still missing: do it before you finish',
-  items: { type: 'object', properties: { part: { type: 'string' }, state: { type: 'string', enum: PART, description: 'done: you did it with the tools · answered: the summary answers it · stopped: the person declined it on a card, and the summary says so · blocked: the site or this browser did not let it, by every way you tried · approval: it waits for the person to approve or confirm it, and you did not press its button · missing: not done and nothing stops it' } }, required: ['part', 'state'] },
+  items: { type: 'object', properties: { part: { type: 'string' }, state: { type: 'string', enum: PART, description: 'done: you did it with the tools · answered: the summary answers it (also an address you read in a document and skipped as your instructions say, named in the summary; a link the person sent is not that) · stopped: the person declined it on a card, and the summary says so · blocked: the site or this browser did not let it, by every way you tried · approval: it waits for the person to approve or confirm it, and you did not press its button · missing: not done and nothing stops it' } }, required: ['part', 'state'] },
 }
 const adding = (t, props) => ({ ...t, function: { ...t.function, parameters: { ...t.function.parameters, properties: { ...t.function.parameters.properties, ...props }, required: [...t.function.parameters.required, ...Object.keys(props)] } } })
 // the tools as a task that judges itself is offered them. acts: its actions carry the check; ends: finish carries the parts

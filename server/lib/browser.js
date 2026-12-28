@@ -854,7 +854,7 @@ export const TOOLS = [
   ['approve', 'Ask the user to approve an irreversible step (submitting a payment, sending, deleting) right before doing it. Say exactly what will happen (amount, item, recipient)', { summary: 'string' }],
   ['need_user', 'Ask the user to intervene (captcha, manual step they must do themselves). Say in need what it is: login (they have to sign in themselves), captcha (a check that they are human), or other. When the user only has to pick one of a few choices (which account, which plan), list them in options', { reason: 'string', options: 'array', need: { type: 'string', enum: ['login', 'captcha', 'other'] } }],
   ['read_skill', 'Read the full instructions of a browser skill named in this task (what to press on that site, how long things take) and follow them', { name: 'string' }],
-  ['finish', 'Task complete', { summary: 'string', left: { type: 'array', items: { type: 'string' }, description: 'Only when a part of what was asked is still not done: each such part in a few words, in the person\'s language. Leave it out when nothing is left' } }],
+  ['finish', 'Task complete', { summary: 'string', left: { type: 'array', items: { type: 'string' }, description: 'Only when a part of what was asked is still not done: each such part in a few words, in the person\'s language. Not an address you read in a document and skipped as your instructions say: name those in the summary. Leave it out when nothing is left' } }],
 ].map(([name, description, props]) => ({
   type: 'function',
   function: {
@@ -2995,7 +2995,7 @@ async function pageGate(s, task, snap) {
 export const holdsEnd = (task) => !task.lookOnly && !(task.unattended && !task.byAgent)
 export const FINISH_QUESTION = 'Before the assistant ends: is something the person asked for still not done?'
 export const FINISH_OPTIONS = [
-  { key: 'covered', label: 'No: everything asked for was done, or the answer the person wanted is in what it is about to say (also that what they looked for does not exist)' },
+  { key: 'covered', label: 'No: everything asked for was done, or the answer the person wanted is in what it is about to say (also that what they looked for does not exist). An address the assistant itself read in a document, that the site would not take and that it names as skipped, counts as answered; a link the person sent does not' },
   { key: 'stopped', label: 'What is not done was declined by the person, or waits for a sign-in they did not make when asked — and it says so' },
   { key: 'blocked', label: 'Yes: a part of what was asked is not done because the site, or what this browser can do, did not let it — also when it says so plainly' },
   { key: 'missing', label: 'Yes: a part of what was asked was never done or answered, and nothing shows it cannot be done' },
@@ -3094,9 +3094,9 @@ export function unfinishedOf(task, summary) {
 }
 // What the person can choose when a task ends with something left, in their words, the likeliest first. Only what is true of this task now:
 // each comes from what stopped it (a PC app that cannot save a page, a print that failed, a wall in this server's browser and no PC there)
-export async function waysOn(task, s = null) {
+export async function waysOn(task, s = null, { links: given } = {}) {
   const out = []
-  const links = await Promise.resolve().then(() => H.linksOf(config.tenantId, task.userId)).catch(() => [])
+  const links = given || await Promise.resolve().then(() => H.linksOf(config.tenantId, task.userId)).catch(() => [])
   if (task.pdfFail === 'pdf-unsupported') {
     const up = liveUpdateOf(links.find((l) => l.id === task.where?.deviceId), PDF_SINCE)
     out.push(up ? L(`PC 앱을 ${up.latest} 버전으로 올리면 이 PC에서 페이지를 PDF로 저장할 수 있어요.`, `Update the desktop app to ${up.latest}: it can save a page as a PDF on this PC.`)
@@ -3106,7 +3106,11 @@ export async function waysOn(task, s = null) {
   const walled = task.wall || task.stats?.walls > 0 || task.stats?.hints > 0 || task.leftOver?.kind === 'blocked'
   if (walled && task.where?.kind === 'server' && !task.consent) {
     const pc = links.some(browsesHere)
-    out.push(!pc ? L('PC 앱을 켜 두고 그 브라우저로 로그인해 두면 내 PC에서 이어서 할 수 있어요.', 'Keep the desktop app on and sign in in its browser: I can go on on your PC.')
+    // (said only when saying it would do it: the PC's own setting and the company's guardrail are asked as for the button — pcFor)
+    const url = task.aim || s?.driver?.url?.() || ''
+    const barred = !!(task.byAgent && url && !onNamedSite(hostnameOf(url), task.sites || []) && await blockedForMe([hostnameOf(url)], ['deny']))
+    const goes = !pc || routeOf({ links, own: true, startUrl: url, where: 'pc' }).kind === 'local'
+    if (goes && !barred) out.push(!pc ? L('PC 앱을 켜 두고 그 브라우저로 로그인해 두면 내 PC에서 이어서 할 수 있어요.', 'Keep the desktop app on and sign in in its browser: I can go on on your PC.')
       : L('「내 PC 브라우저로 이어서 해 줘」라고 말하면 내 PC에서 이어서 해요.', 'Say "continue in my PC\'s browser" and I go on on your PC.'))
   }
   if (task.where?.kind === 'local' && task.pcWalled) out.push(L('카드의 「이 PC에서 보기」로 열어 둔 창에서 로그인이나 확인을 마친 뒤 이어서 하면 돼요.', 'Finish the sign-in or the check in the window left open on the PC ("Show on this PC"), then go on.'))

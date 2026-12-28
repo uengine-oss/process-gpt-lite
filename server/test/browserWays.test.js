@@ -3,6 +3,7 @@
 //   BW-U-02 내 PC 의 PDF: 옛 앱(표시 없음) · 시간 넘김 · 너무 큼 · 실패 · PDF 가 아닌 것을 가려 말하고, 되면 작업의 파일이 된다
 //   BW-U-03 저절로 PC 로 옮기지 않는 경우: 사람이 서버를 고름 · 예약 허락 · 보는 사람 없음 · 이미 한 번 옮김 · 받는 PC 없음
 //   BW-U-04 끝내기: 남은 일이 있으면 돌려보내고(두 번째는 그 사이 한 일이 있을 때만), 그래도 남으면 끝난 것이 아니다 — 막힌 것도 남은 일
+//   BW-U-09 문서에서 읽은 주소를 건너뛰고 알린 것은 남은 일이 아니라고 물음과 끝내는 도구가 말한다 · 끝날 때의 「내 PC 브라우저로 이어서」는 옮길 수 있을 때만
 //   BW-U-05 스스로 판정하는 작업(finish 의 parts)도 같다 · 프로세스 단계(보는 사람 없음)의 끝내기는 예전 그대로
 //   BW-U-06 「이어서 하기」: 처음 목표와 더한 지시를 따로 자른다 — 어느 쪽도 밀려나지 않는다
 //   BW-U-07 프로젝트의 목적은 남은 일을 보는 데만: 확인에는 들어가고, 동작 판정에는 사람의 말로 들어가지 않는다
@@ -104,6 +105,20 @@ test('BW-U-04 끝내기: 남은 일이 있으면 끝난 것이 아니다', async
   const off = process.env.PRO_JUDGE_LLM
   process.env.PRO_JUDGE_LLM = '0'
   try { assert.match(await BR.finishCheck(task(), '못 했어요', {}, { left: ['올리기'] }), /^Not finished yet/, '물을 모델이 없는 서버도') } finally { if (off === undefined) delete process.env.PRO_JUDGE_LLM; else process.env.PRO_JUDGE_LLM = off }
+})
+test('BW-U-09 건너뛰고 알린 주소는 남은 일이 아니다 · 되지 않는 길은 권하지 않는다', async () => {
+  let seen = null
+  const t = task()
+  assert.equal(await BR.finishCheck(t, '아홉 개를 넣었고, 들어가지 않은 주소 하나는 건너뛰었어요', {}, { ask: async (...a) => { seen = a; return says({ covered: 0.9 })(...a) } }), null)
+  assert.equal(BR.unfinishedOf(t, ''), null)
+  assert.match(JSON.stringify(seen), /read in a document[^"]*skipped[^"]*a link the person sent does not/, '물음이 예외와 그 끝을 함께 말한다')
+  const own = task()
+  assert.equal(BR.selfFinish(own, [{ part: '주소 아홉 개 넣기', state: 'done' }, { part: '들어가지 않은 주소', state: 'answered' }]), null)
+  assert.equal(BR.unfinishedOf(own, ''), null)
+  const walled = task({ byAgent: false, wall: true, where: { kind: 'server' } })
+  const ways = async (prefs) => (await BR.waysOn(walled, null, { links: [{ id: 'l1', since: 1, caps: { browser: true, browserGuard: true }, prefs }] })).join('\n')
+  assert.match(await ways({ browser: 'own' }), /내 PC 브라우저로 이어서/)
+  assert.doesNotMatch(await ways({ browser: 'off' }), /내 PC/, 'PC 가 받지 않으면 권하지 않는다')
 })
 test('BW-U-05 스스로 판정하는 작업도 같다 · 프로세스 단계는 예전 그대로', () => {
   const parts = [{ part: '글 열기', state: 'done' }, { part: '노트 사이트에 올리기', state: 'blocked' }]

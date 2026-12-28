@@ -6249,7 +6249,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwr
 사이트 · 글 · 파일은 모두 지어낸 것이고 모델은 대본이다. PC 쪽은 실제 데스크톱 코드(Electron)다.
 
 ```bash
-cd server && node --test test/browserWays.test.js test/agentBrowserSentLink.test.js   # BW-U-01~08 · SL-U-01~07
+cd server && node --test test/browserWays.test.js test/agentBrowserSentLink.test.js   # BW-U-01~09 · SL-U-01~07
 cd server && node --test --test-force-exit test/browser-across-pc.test.js             # AP-E-01~12 (로컬 DB, desktop/ 의 npm ci)
 cd desktop && node --test test/browserPdf.test.js                                     # 숨은 창의 PDF
 cd e2e && npx playwright test tests/feature/browser-finish-across-pc.spec.js          # F-BFP-01~06
@@ -6269,6 +6269,6 @@ cd desktop && PGL_TEST_VISIBLE_WINDOWS=1 node --test test/browserPdf.test.js
 | PC에서 PDF: 비밀 칸 가림 · 시간 넘김 · 너무 큼 · 옛 앱 | 녹화 12-28 | desktop browserPdf · BW-U-02 · AP-E-07 | 단위 · 통합 | ✅ |
 | 저절로 옮기지 않는 경우(서버를 고름 · 예약 · 읽기만 · 이미 옮김 · PC가 바쁨 · 열리지 않음) | design 결정 | BW-U-03 · AP-E-05 · 09 | 단위 · 통합 | ✅ |
 | 「내 PC에서 이어서」: PC를 켜면 생김 · 다른 사람은 못 옮김 · 두 번 눌러도 한 번 · 서버로 되돌리기 | design 결정 | AP-E-04 · 06 · F-BFP-03 · 04 | 통합 · 화면 | ✅ |
-| 남은 일이 있으면 완료가 아님, 남은 일과 고를 수 있는 길, 이어서 하기는 처음 목표를 이어받음 | 녹화 12-28 | BW-U-04~07 · AP-E-07 · 08 · F-BFP-01 · 02 | 단위 · 통합 · 화면 | ✅ |
+| 남은 일이 있으면 완료가 아님, 남은 일과 고를 수 있는 길, 이어서 하기는 처음 목표를 이어받음 | 녹화 12-28 | BW-U-04~07 · 09 · AP-E-07 · 08 · F-BFP-01 · 02 | 단위 · 통합 · 화면 | ✅ |
 | 보낸 링크의 사이트는 내 PC에서만 묻지 않고 열기 · 저장, 다른 사이트 · 페이지 속 링크 · 남이 보낸 링크 · 쓰는 동작은 그대로 | A-1228-02 | SL-U-01~07 · BW-U-08 · AP-E-02 · 03 · 10~12 | 단위 · 통합 | ✅ |
 | 바뀐 끝내기 물음을 실제 모델로 | design 「남은 일」 | `server/eval/browserGoal/measure.mjs` | 실제 모델 | 아직 |
