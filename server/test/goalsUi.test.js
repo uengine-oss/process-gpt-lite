@@ -145,5 +145,8 @@ test('GOU-U-10 채워진 첫 화면', () => {
   assert.deepEqual([at({}), at({ step: 'files', files: 9, file: 3, name: 'x' }), at({ step: 'write', messages: 30, files: 9 })], [['now', 'next', 'next'], ['done', 'now', 'next'], ['done', 'done', 'now']])
   assert.equal(G.readingSteps({ progress: { step: 'files', files: 9, file: 3, name: '계획.docx' } })[1].text, '산출물 3/9 · 계획.docx')
   assert.deepEqual(G.readingSteps({ kind: 'start', status: 'queued', progress: {} }).map((x) => x.text), ['차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요'])
+  const put = (progress) => G.readingSteps({ kind: 'draft', progress })
+  assert.deepEqual([put({ step: 'write', messages: 3 }).map((x) => x.state), put({ step: 'lines', messages: 3, done: 3, total: 8 }).map((x) => x.state)], [['done', 'done', 'now', 'next'], ['done', 'done', 'done', 'now']])
+  assert.ok(put({ step: 'lines', done: 3, total: 8 })[3].text.endsWith(' 3/8') && put({ step: 'write' })[3].text.length > 3)
   assert.deepEqual([ev, { mail: 'a' }, { kind: 'file', key: 'k' }, { kind: 'note' }].map(G.staysWith), [true, true, false, false], '정한 뒤에도 남는 근거')
 })
