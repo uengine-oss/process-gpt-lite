@@ -63,6 +63,14 @@
 
 ## 시험 결과
 
-- 단위 · DB: `projectGoalParts` 5/5 · `projectGoals` 14/14 · `goalsUi` 10/10 · `projectGoalParts.integration` 10/10 · `projectGoalStart.integration` 9/9 · `projectGoals.integration` 10/10 · `projectGoalStore.integration` 16/16.
+- 단위 · DB: 목표 시험 넷(`projectGoalParts` · `projectGoalParts.integration` · `projectGoals` · `projectGoals.integration`)은 마지막 코드로 39/39. `goalsUi` 10/10 · `projectGoalStart.integration` 9/9 · `projectGoalStore.integration` 16/16.
 - 화면: F-PGO-16~22 7/7, F-PGO-01~15 16/16(15 는 PC · 휴대폰). 사진은 `openspec/specs/project-goals/e2e/results/f-pgo-22-*.png`.
-- 검증 · 2026-12-28 12:13 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 (verify.md)
+- 프로젝트 · 마일스톤 · 스킬 · 번역 묶음(서버 시험 파일 52개)도 돌렸다. 실패는 셋이다. `PM-I-23` 과 `skillSize.test.js` 가 떨어지고, `PP-I-04` 에서 멈춰 그 파일을 끊고 나머지를 이어 돌렸다. 앞 change(goals-draft-in-parts)의 기록에 main 에서도 똑같이 나온다고 적힌 셋과 같다. 이번에 main 에서 다시 돌려 보지는 않았다. `PP-I-04` 뒤에 있는 그 파일의 시험은 보지 못했다.
+- 독립 검증: 1회차에서 고칠 것 1(날짜를 정하지 못한 줄의 규칙이 스펙과 설계에서 다름). 스펙과 시험을 고쳤고 2회차에 통과했다.
+
+## 영상
+
+- 데모(2:27): https://youtu.be/UFprpGrgnag — 화면 · 서버 · DB 는 실제다. AI 모델은 대역이고, 같은 자료로 실제 모델이 미리 쓴 답(고친 뒤 2)을 그대로 돌려준다.
+- 구현 설명(2:19): https://youtu.be/59um26VrEMA
+
+둘 다 일부 공개다.
