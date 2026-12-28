@@ -53,6 +53,8 @@ PGL_DESKTOP_EXE="../desktop/release/mac-arm64/Process GPT Lite.app/Contents/MacO
 | 키체인을 쓸 수 없는 컴퓨터 | DH-04(`PGL_DESKTOP_NO_SEAL=1`), `desktop/test/session.test.js`, `server/test/sessionStore.test.js` |
 | (browser-handoff) 에이전트가 Lite 를 열려 한다 · 넘겨받은 창에서 | DH-02, `desktop/test/policy.test.js` · `browser.test.js`, `server/test/browser-local.test.js` |
 | 채팅의 웹 앱 링크 | DH-05, `desktop/test/policy.test.js`(`windowFor`) |
+| 세 화면의 링크 · 다른 링크는 그대로 | `desktop/test/policy.test.js`(`windowFor`) |
+| 웹 앱에만 화면을 더한 PR | `.github/workflows/desktop-screens.yml` → `desktop/test/policy.test.js`(라우터와 목록 견주기) |
 | (browser-handoff) 이 PC 를 가리키는 다른 이름 · 서버의 다른 주소 | DH-02(`--host-resolver-rules` 로 `lite-alias.test` → 127.0.0.1 · `[::ffff:7f00:1]` · BFF 포트), `desktop/test/policy.test.js` · `browser.test.js`, `server/test/agentBrowserGuard.test.js` |
 | (browser-handoff) Lite 의 페이지에서 시작하는 작업 · 앞선 판의 데스크톱 | `server/test/browserRoute.test.js` |
 | (browser-handoff) 웹소켓의 표시 | DH-06 |

@@ -6301,7 +6301,19 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run ktd -- npx playwright test --proje
 | 자료 쪽이 느리거나 실패해도 단계는 끝난다 | KT-07 | DB | ✅ |
 | 테이블에서 기다리는 건을 보고 채우기 · 720 · 390 · 어둡게 · 영어 | F-KTD-02 · 03 | feature | ✅ |
 
-### 223. 회사 자료에 묻기 — 다 셌는지 견주고, 모자라면 원본에서 채워 답한다 (변경 `openspec/changes/data-grows-from-questions` 묶음 1(ADR `design.md`, 운영 SQL 101 · `deploy.json`), 스펙 `company-data` · `process-board` · `top-tabs`)
+### 223. 사람이 저장한 이음의 빠진 제목도 건 이름으로 (변경 `openspec/changes/title-after-saved-link`(ADR `design.md`), 스펙 델타 `company-data`)
+
+222절의 시험에 더했다. 명령과 환경도 222절과 같다.
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 건 이름을 고를 수 없던 화면에서 저장한 이음 · 여러 서버 · 두 번 돌리기 · 다른 이음 그대로 | KT-10 · F-KTD-04 | DB · feature | ✅ |
+| 여러 번 저장한 이음 · 사람이 채운 제목 · 한 건에 기다리는 값이 둘 · 새 화면에서 뺀 것 | KT-11 | DB | ✅ |
+| 바꾸지 않는 이음(다른 칸 · 뺀 테이블 · 비어도 되는 제목 · 먼저 뺀 제목) | KT-12 | DB | ✅ |
+| 저장한 뒤 정의에 생긴 칸은 계속 알림 | KT-13 | DB | ✅ |
+| 행을 만든 직후 서버가 멈춰도 나머지 값이 들어감 | KT-14 | DB | ✅ |
+
+### 224. 회사 자료에 묻기 — 다 셌는지 견주고, 모자라면 원본에서 채워 답한다 (변경 `openspec/changes/data-grows-from-questions` 묶음 1(ADR `design.md`, 운영 SQL 101 · `deploy.json`), 스펙 `company-data` · `process-board` · `top-tabs`)
 
 자기 스택(회사 `sor-test-dga` · `sor-test-dgu`), 모델은 대역. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람 · 건은 모두 지어낸 것. **화면 시험은 파일 하나씩 돌린다**: 시험의 회사 이름이 프로세스마다 한 번 정해져, 다른 회사 자료 파일과 한 명령으로 돌리면 앞 파일의 회사로 붙는다.
 

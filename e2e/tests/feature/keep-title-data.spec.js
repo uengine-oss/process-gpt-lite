@@ -1,6 +1,7 @@
 // 옮긴 이음에서 제목의 짝을 잃어 비어 있던 테이블이 저절로 채워지고, 사람이 채워야 하는 건은 테이블에서 바로 보인다 (change openspec/changes/keep-title-on-moved-binding).
 //   F-KTD-01 (PC) 0건이던 테이블이 몇 건이 무엇을 기다리는지 말한다 → 서버가 차례가 되면 지난 건 네 개가 건마다 한 줄 · 「단계나 칸이 바뀌었어요」 없음 · 확인할 것 없음 · 보드에서 새로 시작한 건도 저절로 한 줄
 //   F-KTD-02 (PC) 사람이 제목을 빼고 확인한 이음 — 테이블에서 열어 빈 칸을 채우면 그 자리에서 한 줄 · 이음 화면에서 건 이름을 고를 수 있다
+//   F-KTD-04 (PC) 고치기 전 화면에서 사람이 칸을 더해 저장한 이음 — 서버가 제목만 더하고, 더한 칸의 값까지 건마다 한 줄 (change title-after-saved-link)
 //   F-KTD-03 (접이식 720 · 휴대폰 390 · 어둡게 · 영어) 같은 화면, 가로로 넘치지 않고 영어에 한국어 글이 남지 않음
 // 서버 규칙은 server/test/keep-title-data.integration.test.js(KT)가 본다. 자기 스택(회사 sor-test-ktd, 회사 그래프는 대역, 모델은 부르지 않음). 회사 · 사람은 지어낸 것.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run ktd -- npx playwright test --project=feature tests/feature/keep-title-data.spec.js --workers=1
@@ -71,4 +72,12 @@ test('F-KTD-03 접이식 · 휴대폰 · 어둡게 · 영어', async ({ browser 
     if (look.lang === 'en') expect(await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.dataview .page'), NodeFilter.SHOW_TEXT), out = []; for (let n; (n = w.nextNode());) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n]')) out.push(n.data.trim()); return out })).toEqual([])
     await done(p)
   }
+})
+test('F-KTD-04 고치기 전 화면에서 사람이 저장한 이음 — 저절로 건마다 한 줄, 사람이 더한 칸도 그대로', async ({ browser }) => {
+  const x = await K.saved('p:ktd-d', '공구 요청 자료'), p = await open(browser, WIDE, `/data/${x.t}`), rows = p.getByTestId('data-row')
+  await expect(p.getByTestId('data-rows-waits')).toContainText('「제목」'); await expect(rows).toHaveCount(0); await shot(p, 'd1-saved-waits-1280')
+  await K.letGo(x.id)
+  await expect(rows).toHaveCount(4); await expect(p.getByTestId('data-rows-waits')).toHaveCount(0, { timeout: 15_000 }); await expect(rows.filter({ hasText: '의자 하나' })).toContainText('창고에 있음'); await shot(p, 'd2-saved-rows-1280')
+  await p.goto('/data'); await expect(p.getByTestId('data-node').filter({ hasText: '공구 요청 자료' })).toBeVisible(); await expect(p.getByText('「공구 요청(가상)」의 단계나 칸이 바뀌었어요')).toHaveCount(0)
+  await done(p)
 })
