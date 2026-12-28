@@ -1,5 +1,7 @@
 // The model for the measurement: an OpenAI-shaped address on this machine whose answers come from the `claude` command line this person is signed
-// in to (no key is read or needed). Each call is logged: how long, how many tokens. The time holds the command's own start (startMs ≈ 1–2 s).
+// in to (no key is read or needed). Each call is logged: how long, how many tokens. The command
+// takes no token limit and no JSON schema: an answer that used more than the call's max_tokens (its thinking counted) is given back as cut off, and the shape is
+// the one written in the text. The time holds the command's own start (startMs ≈ 1–2 s).
 import http from 'node:http'
 import { spawn } from 'node:child_process'
 import os from 'node:os'
@@ -22,10 +24,11 @@ export function startClaudeModel({ model = 'sonnet', effort = '', log = [] } = {
         try { j = JSON.parse(out) } catch { /* said below */ }
         if (Array.isArray(j)) j = j.find((x) => x.type === 'result')
         const u = j?.usage || {}
-        log.push({ ms: Date.now() - t0, apiMs: j?.duration_api_ms, inChars: system.length + user.length, in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens, usd: j?.total_cost_usd, maxTokens: b.max_tokens, model: Object.keys(j?.modelUsage || {}).join('+') })
+        const cut = (u.output_tokens || 0) > (b.max_tokens || Infinity)
+        log.push({ name: b.response_format?.json_schema?.name, ms: Date.now() - t0, apiMs: j?.duration_api_ms, inChars: system.length + user.length, in: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), out: u.output_tokens, usd: j?.total_cost_usd, maxTokens: b.max_tokens, over: cut, model: Object.keys(j?.modelUsage || {}).join('+') })
         if (!j || j.is_error) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { message: String(j?.result || 'claude did not answer').slice(0, 200) } })) }
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: j.result }, finish_reason: 'stop' }] }))
+        res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: cut ? '' : j.result }, finish_reason: cut ? 'length' : 'stop' }], usage: { completion_tokens: u.output_tokens } }))
       })
       p.stdin.end(user)
     })
