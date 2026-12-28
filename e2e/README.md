@@ -1643,7 +1643,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/share
 | 매니페스트 `share_target`: `./share-target`(범위 안, `/lite/` 빌드에서 `/lite/share-target`), `POST` · `multipart/form-data`, `title` · `text` · `url` · `files`(`*/*`), 설치 조건 유지 | 사용자 11-26 | U-ST-08 · `results/nginx.txt` | 단위 | ✅ |
 | 서비스 워커: 공유 `POST`만 받아 Cache Storage에 보관하고 303 → `chat?share=<id>`, 그 밖의 요청(같은 주소의 GET, 다른 POST, 다른 출처)은 네트워크로 전달, 파일은 일반 바이트(`application/octet-stream`)로 보관 | 사용자 11-26 · 검토 #2 | U-ST-09 · F-ST-01 | 단위 · feature | ✅ |
 | 정적 라우팅(`addRoutes`)이 있는 브라우저에만 `fetch` 처리기 등록, 공유 `POST` 외에는 모두 네트워크로 전달(없으면 GET만), Safari · Firefox는 처리기 없음, 알림 처리기는 그대로 유지 | 검토 #7 | U-ST-13 · `results/probe.txt`(검토자의 프로브: 업로드 진행 이벤트 수가 서비스 워커가 있을 때와 없을 때 같음) | 단위 | ✅ |
-| 한도: 파일 10개 · 한 파일 50MB · 합계 200MB, 빈 파일 제외, 넣지 못한 파일의 이름 · 크기 · 사유 안내, 하루 지난 공유 정리, 읽지 못하면 `?share=failed`, 저장 중 실패하면 이미 저장한 내용도 지움, 앱과 서비스 워커의 수치 일치 | 검토 #4 | U-ST-03 · 10~12 | 단위 | ✅ |
+| 한도: 파일 10개 · 한 파일 50MB · 합계 200MB, 빈 파일 제외, 넣지 못한 파일의 이름 · 크기 · 사유 안내, 하루 지난 공유 정리, 읽지 못하면 `?share=failed`, 저장 중 실패하면 이미 저장한 내용도 지움, 앱과 서비스 워커의 수치 일치 | 검토 #4 | U-ST-03 · 10 · 11 | 단위 | ✅ |
 | 합계 200MB(+1MB)를 넘는 본문은 길이가 알려졌는지와 관계없이 끝까지 읽지 않고 `?share=failed:big` → 「공유한 파일이 너무 커요. 한 번에 200MB까지 받을 수 있어요.」, 저장소에 남는 내용 없음 | 검토 #4 | U-ST-12 · F-ST-04 · F-ST-06 | 단위 · feature | ✅ |
 | 휴대폰 390px(밝은 테마 · 밤 테마): 단체방 「시니어그룹」을 열어 둔 채 PDF 공유 → 「공유한 파일 1개를 ‘시니어그룹’에 넣을까요?」(파일 이름) · 아무것도 업로드되지 않음 → 「넣기」 → 해당 방 입력창에 칩 · 「… 입력창에 넣었어요.」 · 보내지 않음 → 한마디 쓰고 보내기 → 김서연이 동일한 바이트를 받음, 주소에서 `?share=` 사라짐, 공유 저장소 비움 | 사용자 11-26 · 검토 #1 | F-ST-01 | feature | ✅ |
 | 다른 사이트(다른 출처)가 같은 폼을 보냄(「photo.jpg」가 text/html) → 확인 창에 해당 이름과 글 두 줄 표시, 메신저도 열리지 않고 아무것도 업로드되지 않음, ✕를 누르면 종료(저장소도 비움) / 「넣기」를 누르면 image/jpeg로 업로드 | 검토 #1 · #2 | F-ST-08 · U-ST-02 · `results/probe.txt` | feature · 단위 | ✅ |
@@ -3289,7 +3289,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run restart -- \
 | 화면: SIGTERM 을 받은 BFF 가 5초 안에 스스로 카드를 끊고 끝남(143), 다음 BFF 에서 「끊김」 | 운영(배포) | F-BK-04 → `f-bk-04-desk-stopped` | feature | ✅ |
 | 운영 배포 뒤 실제 배포 재시작에서 `interrupted` 줄과 「다시 하기」로 이어 간 작업의 끝 상태 | — | — (운영 반영 뒤 작업 기록) | — | ◐ |
 | 서버가 다시 시작된 뒤 화면의 실시간 연결이 복구됨 — 끊긴 이전 연결(인사 전에 끊긴 연결 포함)의 5초 「긴 폴링으로」 타이머가 새 연결을 닫지 않으며, 인사가 끝내 오지 않는 연결만 긴 폴링으로 전환(M-1203-08, 영상 녹화 중 발견) | 녹화 12-03 | U-ES-01…06 · 08 | 단위 | ✅ |
-| 연결을 계속 끊는 요인(프록시 · 백신): 한 번도 인사하지 못한 채 세 번 끊기면 긴 폴링으로 전환, 한 번이라도 작동한 연결은 긴 폴링으로 전환하지 않고 3초 → 15초 간격으로 계속 다시 열기(Recreate 재시작 · 인사 없이 멈춘 연결도) · 토큰 갱신에 실패해도 다시 열기 · 다시 여는 도중에 멈추면 열지 않음(독립 검토 12-03) | 검토 12-03 | U-ES-05 · 07 · 08 · 09 · 10~12 | 단위 | ✅ |
+| 연결을 계속 끊는 요인(프록시 · 백신): 한 번도 인사하지 못한 채 세 번 끊기면 긴 폴링으로 전환, 한 번이라도 작동한 연결은 긴 폴링으로 전환하지 않고 3초 → 15초 간격으로 계속 다시 열기(Recreate 재시작 · 인사 없이 멈춘 연결도) · 토큰 갱신에 실패해도 다시 열기 · 다시 여는 도중에 멈추면 열지 않음(독립 검토 12-03) | 검토 12-03 | U-ES-05 · 07 · 08 · 09 · 10 · 11 | 단위 | ✅ |
 
 ### 115. 에이전트가 시작한 브라우저 작업의 「다시시도」는 에이전트에게 — 사람의 Google 계정 도구를 먼저 사용, 읽기만 할 드라이브 작업은 시작하지 않음 (스펙 `agent-browser` 「에이전트가 시작해 읽기만 하던 작업을 다시 하라는 말은 에이전트에게 돌아간다」 · 「그 사람의 계정 도구가 읽는 사이트에서 읽기만 할 작업은 시작하지 않는다」, `google-connect` 「회사가 붙인 드라이브 도구가 함께 있다」, ADR `openspec/changes/archive/2026-12-03-plan-sites-and-carry-on/design.md` 결정 6, 설계 `docs/agent-browser/design.md` 2026-12-03 절)
 
@@ -3317,7 +3317,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run retryagent -- \
 | 독립 검토: 로그인 외의 이유로 멈춘 작업(동작 한도 · 중단 · 실패)의 「이어서 해」는 예전처럼 새 동작 한도로 이어 감 · 로그인에서 멈췄는지는 카드로 판단(로그인 벽 · 로그인 호스트 · need · 스킬의 api) · 판단 결과가 오지 않으면 시작 전 카드로 작업을 이어 감 | 검토 12-03 | RA-U-01 · RA-U-07 · BQ-R-16i | 단위 · 통합 | ✅ |
 | 독립 검토: 「계획에 넣기」로 해석된 말은 에이전트 턴을 시작하지 않음(예전처럼 그 작업으로 이동) | 검토 12-03 | BQ-R-16i | 통합 | ✅ |
 | 독립 검토: 그 계정 도구로 읽을 수 있는 파일 주소(`api_files`)일 때만 거절 — 웹에 게시한 문서(`/d/e/…`) · 설문 · 앞선 메시지의 링크 · 메일 칩이 있는 대화 · 사람이 없는 실행은 거절하지 않음 · 브라우저 작업의 보고는 별도로 표시 | 검토 12-03 | RA-U-02 · 03 · 04 | 단위 | ✅ |
-| #196의 이어 가기는 그대로 유지: 말이 사이트를 가리키면 내 계정으로 이어 감 | 회귀 | PS-U-01…11 · AB-I-33 · BQ-R-14i · F-AB-10~12 | 단위 · 통합 · feature | ✅ |
+| #196의 이어 가기는 그대로 유지: 말이 사이트를 가리키면 내 계정으로 이어 감 | 회귀 | PS-U-01…11 · AB-I-33 · BQ-R-14i · F-AB-10 · 11 | 단위 · 통합 · feature | ✅ |
 | 운영: 실제 deepagents가 「다시시도」 뒤 그 사람의 Google 도구로 계약서를 읽고 초안을 작성 · 회사 목록의 `drive_download_file`보다 먼저 사용 | — | — (배포 뒤 운영 작업 기록 `retry` · `browser_task_refused`) | — | ✗(배포 뒤 확인) |
 
 
@@ -3498,7 +3498,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run projmining -- \
 | 말로 보내기: 프로젝트 · 직접 적은 말 → 재료(kind project: 요청 · 완료한 단계를 순서대로 포함, 제목 제외, 이름이 포함된 단계 · 요청(앞단이 알아들은 말 포함)은 통째로 빼고 「요청 n」만 유지, 가장 최근 60줄, 이름이 포함된 사람의 말은 우리 문구로 대체) → 모델이 이름을 지은 제안 프로세스(키는 프로젝트마다 하나 · 띠 project) → 카드 applied | 녹화 12-04 · 두 번째 검토 · 확인 검토 | MN-U-09 · 11 · 28 · MN-I-03 | 단위 · 통합 | ✅ |
 | 계획의 이름 · 설명 · 시작 · 단계 · 역할 · 조건 텍스트(`ways[].when.text`)에 이 건만의 낱말이 있으면(띄어 써도) 지도에 넣지 않음(카드 failed — 해당 낱말 표시) | 두 번째 검토 · 확인 검토 | MN-U-22 · MN-I-07 | 단위 · 통합 | ✅ |
 | 다시 보내면 같은 프로세스를 새 흐름으로 변경, 채택된 뒤에는 바꾸지 않고 카드 failed(이유) 표시 | 설계 | MN-I-04 | 통합 | ✅ |
-| 보낼 수 없는 경우: 프로젝트 아님 · 직접 적은 말 아님 · 지도 연결 없음 · 보낼 일 없음 → 안내 한 줄, 새 프로세스가 없는 계획 · 제안 추가 거절 → 카드 failed | 지시 | MN-U-10~12 | 단위 | ✅ |
+| 보낼 수 없는 경우: 프로젝트 아님 · 직접 적은 말 아님 · 지도 연결 없음 · 보낼 일 없음 → 안내 한 줄, 새 프로세스가 없는 계획 · 제안 추가 거절 → 카드 failed | 지시 | MN-U-10 · 11 | 단위 | ✅ |
 | 화면: 프로젝트 방의 카드 「프로젝트에서 새 프로세스」 · 「계약 처리」 · 보낸 흐름 그림 · 「프로세스 지도의 「새로 발견」에서 볼 수 있어요」 · 「새로 발견에서 보기」 → 해당 프로세스의 지도, 이미 열어 봤거나 fresh가 아니면 「프로세스 지도에서 볼 수 있어요」 · 「지도에서 보기」, 휴대폰 390에서 넘치지 않음 | 녹화 12-04 | F-PJM-02 → `pjm02-desk-card.png` · `pjm02-desk-card-map.png` · `pjm02-phone-card.png` | feature | ✅ |
 | 보낸 프로세스는 채택 전에 작동하지 않음: 띠 project · 제안 상태는 짝짓기 · 시작 카드 후보(`candidatesOf`)와 타이머 제안 카드에서 제외, 건 시작 경로(`startCase`)도 409 반환(관찰 단계도 동일), 채팅의 보기 · 목록(`listableOf`)에는 포함 · 시작 시 안내 한 줄, 채택되면 후보에 포함 | 검토 HIGH 1 · 두 번째 검토 | MN-U-12 · 24 · MN-I-06 | 단위 · 통합 | ✅ |
 | 제안 추가 조건 확인: 관리자가 내린(gone) 것은 409(관리자에게 문의) · 채택/관찰은 409 · 프로젝트에서 보내기가 하루 5번을 넘으면 429(장부로 집계, 다시 보내기도 포함), 모델 호출 전에 확인(`proposeCheck` — 거절이면 모델 호출 없음), 사람별 잠금을 확보한 한 트랜잭션 안에서 집계 · 수정 기록 · 장부 기록 처리(실패를 숨기지 않음), 문구는 `L()` | 검토 HIGH 1 · LOW · 두 번째 검토 · 확인 검토 | MN-U-13 · 28 · 29 · MN-I-06 · 08 | 단위 · 통합 | ✅ |
@@ -3562,7 +3562,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/agend
 | **검토 #7** 5분 넘게 멈춘 「캘린더에 추가」는 다시 누를 수 있다 | 검토 PR #95 | RV-I-06 | 통합 | ✅ |
 | **검토 #8** 시각이 있는 약속의 아침 알림도 시작 시각이 지나면 보내지 않는다 | 검토 PR #95 | RV-I-07 | 통합 | ✅ |
 | **검토 #9** 판정 입력은 마지막 15개 메시지 · 300자 · 메일 1,000자, 방마다 시간당 6번까지, 사람이 둘 이상인 방만 | 검토 PR #95 | RV-U-03 · RV-I-08 · 09 | 단위 · 통합 | ✅ |
-| **검토 #10** 「AI 제안」을 끈 방은 읽은 위치를 현재로, 메일 비서가 실패해도 그 메일의 약속은 읽음, 알림은 최대 한 번(결정 D-AG-21) | 검토 PR #95 | RV-I-10~12 | 통합 | ✅ |
+| **검토 #10** 「AI 제안」을 끈 방은 읽은 위치를 현재로, 메일 비서가 실패해도 그 메일의 약속은 읽음, 알림은 최대 한 번(결정 D-AG-21) | 검토 PR #95 | RV-I-10 · 11 | 통합 | ✅ |
 | **재검토 #1** 카드의 링크 옆 「보낸 사람」은 그 링크를 준 메일의 보낸 사람이다(같은 스레드의 다른 사람이 링크를 바꾸면 그 사람) | 재검토 PR #95 | R2-U-01 · R2-I-01 | 단위 · 통합 | ✅ |
 | **재검토 #2** 메일링 리스트 · 그룹이 바꾼 From · 자동 발송처럼 함께 쓰는 주소는 같은 스레드에서만 약속을 바꾼다 — 메일 머리(List-Id · List-Unsubscribe · Precedence · Auto-Submitted · 다른 X-Original-Sender)로만 판단하며, Gmail · IMAP에서 메일을 가져올 때 이 머리도 가져온다 | 재검토 PR #95 | R2-U-02 · 03 · R2-I-02 | 단위 · 통합 | ✅ |
 | **재검토 #3** 메일 약속의 제목 · 장소 · 챙길 것 · 메모 속 주소는 알림 글에서 「(링크: 도메인)」으로 바꾸고, 카드에는 그대로 보여 준다 | 재검토 PR #95 | R2-U-04 | 단위 | ✅ |
@@ -5352,7 +5352,7 @@ cd <process-gpt-deepagents> && .venv/bin/python -m pytest tests/test_page_view.p
 | 줄과 상한: 한 사람 2개 · 줄 전체는 넣을 때 바로 `busy`(429 · 30초), 회사 상한은 집을 때(줄에서 기다림), 파드 하나는 지킴이(`lib/slots.js`) | 헌법(여러 사용자) | AOT-I-07 · 08 · PP-U-07 | 통합 · 단위 | ✅ |
 | 사라진 작업 파드: 임대가 끝난 일은 한 번 더, 두 번이면 `lease` 실패 · 사본 지움 | 헌법(여러 대) | AOT-I-08 | 통합 | ✅ |
 | 작업 파드는 일거리의 회사 문맥에서 읽는다(여러 회사에 속한 사람도 — 게이트웨이 모드) | 헌법(여러 회사) · spec-check | PJ-G-01 | 통합 | ✅ |
-| 아무도 집지 않은 일거리(30분)는 넣는 쪽의 정리가 `no-worker`로 끝냄 — 작업 파드가 없어도 줄이 영원히 차지 않음, 한 쪽도 못 읽은 읽기는 `unread` 실패(다시 쓰지 않음) | spec-check 12-12 | AOT-I-10~12 | 통합 | ✅ |
+| 아무도 집지 않은 일거리(30분)는 넣는 쪽의 정리가 `no-worker`로 끝냄 — 작업 파드가 없어도 줄이 영원히 차지 않음, 한 쪽도 못 읽은 읽기는 `unread` 실패(다시 쓰지 않음) | spec-check 12-12 | AOT-I-10 · 11 | 통합 | ✅ |
 | 운영 작업 파드(KEDA ScaledObject · Deployment) | 운영 설정 | `k8s/process-gpt-lite-pdf-worker.yaml`(초안 PR) | deploy | ✗(운영 반영 뒤) |
 | 받아쓰기: 두 모델 모두 401 · 403 → `key_refused` · `retry: false` · 「다시 불러도 같아요 — 관리자가 …」, 모델마다 한 번씩, 주소 · 키 없음 / 한쪽만 401 이면 `failed` 그대로 | 운영 기록 | TA-U-21 · AOT-I-04 | 단위 · 통합 | ✅ |
 | 화면: 그림 PDF 와 녹음을 붙여 설계를 맡기면 쪽 글로 답하고, 받아쓰기는 한 번만 불러 「관리자가 받아쓰기 설정(키)을 고쳐야 해요」 — PC 밝은 · 휴대폰 390 밤 | 운영 기록 | F-AOT-01 · 02 | feature | ✅ |
@@ -6233,8 +6233,18 @@ cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.m
 | 관리자가 스스로 판정을 끄고 켬, 바뀐 기록 | PO 피드백 12-27 | F-GR-05 | 화면 | ✅ |
 | 실제 모델이 끝낸 비율과 물은 횟수 | — | `measure.mjs` | 실제 모델 | 따로 판정 ✅(12-27) · 스스로 판정 첫 판 17/19(12-27, 위험 1), 고친 판 ✅ 43/43(12-27, 과제 여섯은 4~5번 · 나머지 한 번씩) |
 
-<<<<<<< HEAD
-### 219. 브라우저 작업이 내 PC에서도 PDF로 저장하고, 막히면 내 PC로 이어 가고, 남은 일이 있으면 끝났다고 하지 않음 (변경 `openspec/changes/browser-finish-across-pc`(ADR `design.md`), 스펙 델타 `browser-handoff` · `agent-browser` · `room-rules`)
+### 219. 보드 목록과 진행 중인 건 목록 위쪽 링크의 45도 화살표 (변경 `openspec/changes/board-link-arrows`(ADR `design.md`), 스펙 델타 `top-tabs` · `process-board` · `left-list-width`)
+
+```bash
+cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~06
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 나란히 놓인 링크에 「→」 대신 45도 화살표 — 이름과 한 줄 · 같은 색 · 밑줄은 이름에만 · 화면 읽기 도구는 이름만 | PO 녹화 12-28 | F-NAV-06 | feature | ✅ |
+| 390 · 768 · 1280, 밝게 · 어둡게, 영어, 지도가 없는 회사의 「개선 분석」 | design D1 · D5 | F-NAV-06 | feature | ✅ |
+
+### 220. 브라우저 작업이 내 PC에서도 PDF로 저장하고, 막히면 내 PC로 이어 가고, 남은 일이 있으면 끝났다고 하지 않음 (변경 `openspec/changes/browser-finish-across-pc`(ADR `design.md`), 스펙 델타 `browser-handoff` · `agent-browser` · `room-rules`)
 
 사이트 · 글 · 파일은 모두 지어낸 것이고 모델은 대본이다. PC 쪽은 실제 데스크톱 코드(Electron)다.
 
@@ -6250,17 +6260,10 @@ cd e2e && npx playwright test tests/feature/browser-finish-across-pc.spec.js    
 ```bash
 cd server && PGL_TEST_VISIBLE_WINDOWS=1 node --test --test-force-exit test/browserDriver.test.js test/browser-local.test.js test/browser-stuck-handoff.local.test.js   # 검수 요청 직전에 한 번
 cd desktop && PGL_TEST_VISIBLE_WINDOWS=1 node --test test/browserPdf.test.js
-=======
-### 219. 보드 목록과 진행 중인 건 목록 위쪽 링크의 45도 화살표 (변경 `openspec/changes/board-link-arrows`(ADR `design.md`), 스펙 델타 `top-tabs` · `process-board` · `left-list-width`)
-
-```bash
-cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~06
->>>>>>> origin/main
 ```
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-<<<<<<< HEAD
 | 서버에서 막힘 → 내 PC로 한 번 저절로 → PDF → 노트 사이트가 `%PDF-` 를 받음 → 끝남 | 녹화 12-28 | AP-E-01 | 통합(Electron) | ✅ |
 | 두 브라우저의 할 수 있는 일이 같다, 다르면 시험이 실패 | 녹화 12-28 | BW-U-01 · browserDriver 공통 PDF | 단위 · 통합 | ✅ |
 | PC에서 PDF: 비밀 칸 가림 · 시간 넘김 · 너무 큼 · 옛 앱 | 녹화 12-28 | desktop browserPdf · BW-U-02 · AP-E-07 | 단위 · 통합 | ✅ |
@@ -6269,7 +6272,3 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwr
 | 남은 일이 있으면 완료가 아님, 남은 일과 고를 수 있는 길, 이어서 하기는 처음 목표를 이어받음 | 녹화 12-28 | BW-U-04~07 · AP-E-07 · 08 · F-BFP-01 · 02 | 단위 · 통합 · 화면 | ✅ |
 | 보낸 링크의 사이트는 내 PC에서만 묻지 않고 열기 · 저장, 다른 사이트 · 페이지 속 링크 · 남이 보낸 링크 · 쓰는 동작은 그대로 | A-1228-02 | SL-U-01~07 · BW-U-08 · AP-E-02 · 03 · 10~12 | 단위 · 통합 | ✅ |
 | 바뀐 끝내기 물음을 실제 모델로 | design 「남은 일」 | `server/eval/browserGoal/measure.mjs` | 실제 모델 | 아직 |
-=======
-| 나란히 놓인 링크에 「→」 대신 45도 화살표 — 이름과 한 줄 · 같은 색 · 밑줄은 이름에만 · 화면 읽기 도구는 이름만 | PO 녹화 12-28 | F-NAV-06 | feature | ✅ |
-| 390 · 768 · 1280, 밝게 · 어둡게, 영어, 지도가 없는 회사의 「개선 분석」 | design D1 · D5 | F-NAV-06 | feature | ✅ |
->>>>>>> origin/main
