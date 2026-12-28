@@ -1,0 +1,23 @@
+name: Desktop app screens
+# The desktop app opens the web app's screens in its own window by a list (desktop/src/policy.js APP_SCREENS) that must match the web
+# app's router (src/main.js). desktop.yml builds and tests the whole app, but only when desktop/ changes: this runs that one unit test
+# (Node only — nothing to install, no Electron, no window) when a pull request changes the router's file.
+on:
+  pull_request:
+    paths: ['src/main.js', '.github/workflows/desktop-screens.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-screens-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: The desktop app knows every screen of the web app
+        run: node --test desktop/test/policy.test.js
