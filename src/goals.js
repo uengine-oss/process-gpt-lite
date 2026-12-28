@@ -163,13 +163,13 @@ const FROM = { message: ['대화에서', 'From the chat'], file: ['파일에서'
 export const sourceText = (e, en = false) => `${(FROM[e?.kind] || ['프로젝트 자료에서', "From the project's material"])[en ? 1 : 0]}${e?.name ? ` · ${e.name}` : ''}`
 // what is being read, a line a step: done · now · next
 export function readingSteps(job, en = false) {
-  const p = job?.progress || {}, at = { chat: 0, files: 1, write: 2 }[p.step] ?? 0
-  const read = p.step === 'write'
+  const p = job?.progress || {}, at = { chat: 0, files: 1, write: 2, lines: 3 }[p.step] ?? 0
+  const read = at > 1
   if (job?.status === 'queued') return [{ text: en ? 'Waiting for its turn — others are being read' : '차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요', state: 'now' }]
   const lines = [
     read ? (en ? `Read ${p.messages} messages${p.topics ? ` · ${p.topics} topic summaries` : ''}` : `대화 ${p.messages}개${p.topics ? ` · 주제 요약 ${p.topics}개` : ''}를 읽었어요`) : (en ? 'Reading the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽고 있어요'),
     read ? (en ? (p.files ? `Read ${p.files} files` : 'No files to read') : p.files ? `산출물 ${p.files}개를 읽었어요` : '읽을 산출물은 없어요') : p.step === 'files' ? (en ? `Reading files ${p.file}/${p.files} · ${p.name}` : `산출물 ${p.file}/${p.files} · ${p.name}`) : (en ? 'Files' : '산출물 읽기'),
-    job?.kind === 'draft' ? (en ? 'Putting it in order as levels and checks' : '확인한 목표를 단계와 체크로 정리하기') : (en ? 'Writing a draft with its sources' : '근거를 붙여 초안 쓰기'),
+    ...(job?.kind === 'draft' ? [en ? 'Putting the goals in order' : '확인한 목표 정리하기', (en ? 'Writing the levels and what to confirm' : '단계마다 확인할 것 쓰기') + (p.step === 'lines' ? ` ${p.done}/${p.total}` : '')] : [en ? 'Writing a draft with its sources' : '근거를 붙여 초안 쓰기']),
   ]
   return lines.map((text, i) => ({ text, state: i < at ? 'done' : i === at ? 'now' : 'next' }))
 }

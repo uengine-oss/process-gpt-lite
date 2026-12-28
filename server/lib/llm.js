@@ -89,7 +89,7 @@ async function send(payload, signal, singleAttempt, n) {
     const text = await res.text()
     // (or a call running at the same time already learned it: the same refusal, nothing new, and it is worth one more try)
     if (!singleAttempt && tries < 6 && (learn(payload.model, res.status, text) || JSON.stringify(adapt(payload)) !== asked)) continue
-    throw Object.assign(new Error(`LLM ${res.status}: ${text.slice(0, 300)}`), { llm: 'refused' })
+    throw Object.assign(new Error(`LLM ${res.status}: ${text.slice(0, 300)}`), { llm: 'refused', http: res.status })
   }
 }
 
@@ -180,10 +180,12 @@ export async function chatJson(system, user, opts = {}) {
   return (await ask({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, ...opts }, readJson)).value
 }
 function readJson(msg) {
+  // (finish · usage: why it ended and what it used — the answer's tokens and, when told, those of its thinking — for a caller that keeps why it failed)
+  const why = (kind) => ({ llm: kind, finish: msg.finish, usage: { out: msg.usage?.completion_tokens, thinking: msg.usage?.completion_tokens_details?.reasoning_tokens } })
   // a cut-off or empty answer says so, instead of JSON.parse's "Unexpected end of JSON input"
-  if (!String(msg.content || '').trim()) throw Object.assign(new Error(msg.finish === 'length' ? 'the model used up its token limit before answering' : 'the model gave an empty answer'), { llm: msg.finish === 'length' ? 'cut' : 'unread' })
+  if (!String(msg.content || '').trim()) throw Object.assign(new Error(msg.finish === 'length' ? 'the model used up its token limit before answering' : 'the model gave an empty answer'), why(msg.finish === 'length' ? 'cut' : 'unread'))
   try { return JSON.parse(msg.content) } catch (e) {
-    throw Object.assign(new Error(msg.finish === 'length' ? 'the model\'s answer was cut off at its token limit' : `the model's answer is not JSON (${e.message})`), { llm: msg.finish === 'length' ? 'cut' : 'unread' })
+    throw Object.assign(new Error(msg.finish === 'length' ? 'the model\'s answer was cut off at its token limit' : `the model's answer is not JSON (${e.message})`), why(msg.finish === 'length' ? 'cut' : 'unread'))
   }
 }
 

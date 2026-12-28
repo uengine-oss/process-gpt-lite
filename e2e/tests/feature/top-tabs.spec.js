@@ -9,6 +9,8 @@
 //   F-NAV-04 「프로세스」가 여는 화면의 제목도 「프로세스」(2026-11-30 사용자: 「프로세스 메뉴 클릭시에 루틴이라고 나오는 페이지 타이틀도 프로세스로
 //            변경해야.」) — 목록의 제목 · 빈 목록 안내에 「루틴」이 없다(왼쪽 칸 이름은 DL-U-05 · F-DL-03), PC 1280 · 휴대폰 390
 //   F-NAV-05 「데이터」(2026-12-27 PO 「데이터라는 메뉴 … 일단 맨 끝에 둔다」)는 맨 끝이고, 그 화면을 열 수 없는 사람에게는 없다(그때 /data 에서는 「프로세스」가 켜짐)
+//   F-NAV-06 보드 목록과 진행 중인 건 목록 위쪽에 나란히 놓인 링크(2026-12-28 PO 「연결된 것처럼 보이기 때문에 … 45도 각도 사선으로 이렇게 나가는
+//            화살표로」): 이름에 「→」 가 없고 45도로 나가는 화살표 아이콘이 붙는다 — 390 · 768 · 1280, 밝게 · 어둡게, 영어
 // 자기 스택(lib/localStack.js: 회사 top-tabs-ui 의 BFF + Vite, 8861 · 5261 부터 빈 포트)을 띄우고 지운다. 모델 · 지도 저장소는 부르지 않는다
 // (PRO_ONTOLOGY_BOLT_URL= — 지도 없는 회사: 「프로세스」는 목록으로). 사람은 지어낸 것이다(정하윤).
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js
@@ -182,4 +184,68 @@ test('F-NAV-05 「데이터」는 맨 끝 — 그 화면을 열 수 없는 사�
     expect(p.errors).toEqual([])
     await p.context().close()
   }
+})
+
+// the links of a row: [test id, the name, where it goes]
+const OUT_ROWS = {
+  '/boards': [['board-packages', '패키지 가져오기', '/packages'], ['board-hub-list', '진행 중인 건 목록', '/routines'], ['board-hub-data', '회사 자료', '/data'], ['board-hub-map', '프로세스 지도', '/process-map']],
+  '/routines': [['routine-map-link', '프로세스 지도', '/process-map'], ['routine-boards-link', '프로세스 보드', '/boards'], ['routine-data-link', '회사 자료', '/data']],
+}
+// how one link is drawn: the arrow's two ends on the screen, the name's lines, the underline, the colours
+const drawn = (link) => link.evaluate((a) => {
+  const t = a.querySelector('.t'); const svg = a.querySelector('svg'); const path = svg.querySelector('path')
+  const m = path.getScreenCTM(); const at = (n) => { const q = path.getPointAtLength(n).matrixTransform(m); return [q.x, q.y] }
+  const [x0, y0] = at(0); const [x1, y1] = at(1)
+  const tb = t.getBoundingClientRect(); const sb = svg.getBoundingClientRect(); const ab = a.getBoundingClientRect()
+  return { angle: Math.round(Math.atan2(y0 - y1, x1 - x0) * 180 / Math.PI), hidden: svg.getAttribute('aria-hidden'), lines: t.getClientRects().length,
+    after: sb.left >= tb.right - 1, sameLine: sb.top < tb.bottom && sb.bottom > tb.top, inside: ab.left >= 0 && ab.right <= window.innerWidth + 1,
+    under: [getComputedStyle(a).textDecorationLine, getComputedStyle(t).textDecorationLine], sameColour: getComputedStyle(svg).stroke === getComputedStyle(t).color }
+})
+test('F-NAV-06 나란히 놓인 링크는 순서로 읽히지 않는다 — 「→」 대신 45도로 나가는 화살표 (390 · 768 · 1280 · 밝게 · 어둡게 · 영어)', async ({ browser }) => {
+  // an administrator of a company with a process map sees every link of the rows (this stack has neither: only what /api/me says of them is changed)
+  const everyLink = (p) => p.route('**/api/me', async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), admin: true, ontology: true } }) })
+  for (const [w, h, theme] of [[1280, 800, 'light'], [1280, 800, 'dark'], [768, 1024, 'light'], [768, 1024, 'dark'], [390, 844, 'light'], [390, 844, 'dark']]) {
+    const p = await open(browser, w > 768 ? PC : { ...PHONE, viewport: { width: w, height: h } }, { theme })
+    await everyLink(p)
+    for (const [url, links] of Object.entries(OUT_ROWS)) {
+      await p.goto(url)
+      for (const [id, name, to] of links) {
+        const a = p.getByTestId(id)
+        await expect(a).toBeVisible({ timeout: 30000 })
+        await expect(a).toHaveText(name)
+        await expect(a).toHaveAttribute('href', to)
+        expect(await drawn(a), `${w} ${theme} ${id}`).toEqual({ angle: 45, hidden: 'true', lines: 1, after: true, sameLine: true, inside: true, under: ['none', 'underline'], sameColour: true })
+      }
+      await shot(p, `f-nav-06-${url.slice(1)}-${w}-${theme}`)
+    }
+    // 「클래식 개선 분석」 had no arrow and has none
+    await expect(p.getByTestId('routine-classic-improve')).toHaveText('클래식 개선 분석')
+    await expect(p.getByTestId('routine-classic-improve').locator('svg')).toHaveCount(0)
+    // it opens in this window, as before
+    await p.goto('/boards')
+    await p.getByTestId('board-hub-list').click()
+    await expect.poll(() => new URL(p.url()).pathname, { timeout: 15000 }).toBe('/routines')
+    expect(p.context().pages()).toHaveLength(1)
+    expect(p.errors).toEqual([])
+    await p.context().close()
+  }
+  const e = await open(browser, PC, { lang: 'en' })
+  await everyLink(e)
+  await e.goto('/boards')
+  for (const [id, name] of [['board-packages', 'Get packages'], ['board-hub-list', 'Cases in progress'], ['board-hub-data', 'Company data'], ['board-hub-map', 'Process map']]) await expect(e.getByTestId(id)).toHaveText(name, { timeout: 30000 })
+  await shot(e, 'f-nav-06-boards-1280-en')
+  await e.goto('/routines')
+  for (const [id, name] of [['routine-map-link', 'Process map'], ['routine-boards-link', 'Process boards'], ['routine-data-link', 'Company data']]) await expect(e.getByTestId(id)).toHaveText(name, { timeout: 30000 })
+  await e.context().close()
+  // a company with no process map: the row's last link is 「개선 분석」, with the same arrow
+  const n = await open(browser, PC)
+  await n.goto('/routines')
+  await expect(n.getByTestId('routine-classic-improve')).toHaveText('개선 분석', { timeout: 30000 })
+  expect((await drawn(n.getByTestId('routine-classic-improve'))).angle).toBe(45)
+  await expect(n.getByTestId('routine-map-link')).toHaveCount(0)
+  await n.context().close()
+  const ne = await open(browser, PC, { lang: 'en' })
+  await ne.goto('/routines')
+  await expect(ne.getByTestId('routine-classic-improve')).toHaveText('Improvement analysis', { timeout: 30000 })
+  await ne.context().close()
 })

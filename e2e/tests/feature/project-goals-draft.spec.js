@@ -5,6 +5,8 @@
 //   F-PGO-17 실패: 까닭을 말하고 「다시 하기」로 이어짐
 //   F-PGO-18 창을 닫고 새로 고쳐도 이어짐: 패널에 「준비하고 있어요」 → 「준비됐어요」 → 그대로 열림, 적던 글도 남음(같은 화면 안에서)
 //   F-PGO-19 휴대폰 390 · 밤 테마 · 영어: 옆으로 넘치지 않음 · 한국어 화면 글자가 남지 않음
+//   F-PGO-21 답이 한도에 닿아 끊겨도(생각이 한도를 다 씀) 초안이 온다: 첫 초안은 나눠서, 정리는 줄마다 · 못 받은 줄만 「다시 만들기」 · 창을 닫아도 이어짐 · 휴대폰
+//            (고치기 전 코드에서는 「AI의 답이 너무 길어 끝까지 받지 못했어요」로 끝난다)
 //   F-PGO-20 차례를 기다림(한 사람은 동시에 둘) · 확인하는 사이 원칙의 목적이 바뀜: 덮어쓰지 않고 알린 뒤 다시 누르면 저장
 // 자기 스택(lib/localStack.js)과 그 앞의 대역 앞단: FRONT_MS 안에 답이 시작되지 않으면 504, 서버의 502 는 몸을 제 오류 페이지로 바꾼다(실제 앞단이 하는 일, 시간만 짧게).
 // 대역: 앞단 · 모델 · deepagents. 진짜: BFF · DB · 저장소의 파일 읽기 · Vite · 화면. 자료는 server/eval/goalsStart/room.mjs 의 지어낸 프로젝트.
@@ -14,6 +16,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startStack, REPO, SERVER, freePort } from '../../lib/localStack.js'
+import { labelOf, limited, partOf } from '../../../server/test/fixtures/goalsModel.mjs'
 
 test.describe.configure({ mode: 'serial' })
 const expect = expectAt.configure({ timeout: 20_000 })
@@ -24,7 +27,8 @@ const TENANT = 'project-goals-draft-ui', FRONT_MS = 4000
 const KEYS = ['opportunity', 'stakeholders', 'requirements', 'result', 'work', 'team', 'way']
 
 // ---- the stand-in model: quotes what it was shown, by the number it was shown under ----
-const model = { ms: 0, fail: 0, calls: [] }
+// calls: the pieces of work it was asked for (a draft's lines are not among them — lines) · think(label) → the tokens it thinks before it answers, out of the call's limit
+const model = { ms: 0, fail: 0, lineMs: 0, think: null, calls: [], lines: [] }
 const refOf = (text, words) => { const at = text.indexOf(words); return at < 0 ? null : [...text.slice(0, at).matchAll(/\[(plan|card|mail|[mtf]\d+)\b/g)].at(-1)?.[1] || null }
 const from = (user, quote) => ({ from: refOf(user, quote), quote })
 const first = (u) => ({ purpose: { text: '고객이 견적을 기다리지 않게 한다', ...from(u, '평균 3일이 걸려요') },
@@ -38,12 +42,20 @@ const ask4 = () => ({ questions: ['goal', 'decider', 'milestone', 'way'].map((id
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
 async function answer(b) {
   const [sys = '', user = ''] = (b.messages || []).map((m) => (typeof m.content === 'string' ? m.content : ''))
-  const kind = [['start', '한 프로젝트에 쌓인 자료를 읽고', first], ['start', 'Read what has piled up in one project', first], ['draft', '인터뷰에서 한 답을 읽고', draft], ['draft', "Read a project's material and the owner's interview answers", draft], ['interview', '프로젝트 주인에게 물을 질문', ask4]].find(([, w]) => sys.includes(w))
+  const shape = b.response_format?.json_schema, label = labelOf(shape?.name)
+  const kind = [['start', '한 프로젝트에 쌓인 자료를 읽고', first], ['start', 'Read what has piled up in one project', first], ['draft', '목표 초안의 뼈대를 JSON', draft], ['draft', 'the frame of a draft of the project', draft], ['interview', '프로젝트 주인에게 물을 질문', ask4]].find(([, w]) => sys.includes(w))
+  const out = (x) => limited(JSON.stringify(x), { limit: b.max_tokens || 1e6, thinking: model.think?.(label) || 0 })
+  if (label.startsWith('wire_')) {
+    model.lines.push(label.slice(5))
+    for (const t = Date.now(); Date.now() - t < model.lineMs;) await sleep(50)
+    return out(partOf(draft(), shape.name, shape.schema))
+  }
   if (!kind) return b.response_format ? '{"found": false}' : 'OK'
   model.calls.push(kind[0])
   for (const t = Date.now(); Date.now() - t < model.ms;) await sleep(50)   // (made shorter meanwhile: it answers then)
   if (model.fail > 0) { model.fail -= 1; return null }
-  return JSON.stringify(kind[2](user))
+  const x = kind[2](user)
+  return out(x.wires ? partOf(x, shape.name, shape.schema) : x)
 }
 
 const servers = []
@@ -73,7 +85,7 @@ test.beforeAll(async ({ browser }) => {
     req.on('data', (c) => { raw += c }).on('end', async () => {
       const content = await answer(JSON.parse(raw || '{}'))
       res.writeHead(content === null ? 500 : 200, { 'content-type': 'application/json' })
-      res.end(content === null ? '{"error":"busy"}' : JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }))
+      res.end(content === null ? '{"error":"busy"}' : JSON.stringify(typeof content === 'object' ? content : { choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }))
     })
   }))
   const agent = await listen(http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('[]') }))
@@ -93,7 +105,7 @@ test.beforeAll(async ({ browser }) => {
   await w.context().close()
 })
 // (one person's ten an hour is another test's: PGS-I-04 — here each starts from none)
-test.beforeEach(async () => { Object.assign(model, { ms: 0, fail: 0 }); await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT]) })
+test.beforeEach(async () => { Object.assign(model, { ms: 0, fail: 0, lineMs: 0, think: null, lines: [] }); await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT]) })
 test.afterAll(async () => {
   for (const s of servers) { s.closeAllConnections?.(); await new Promise((ok) => s.close(ok)) }
   if (!S) return
@@ -317,4 +329,79 @@ test('F-PGO-20 차례를 기다린다 · 그사이 바뀐 목적은 알린 뒤�
   await expect(T(p, 'goals-abacus')).toBeVisible()
   expect(await intent()).toBe('고객이 견적을 기다리지 않게 한다')
   expect(p.errors).toEqual([])
+})
+
+test('F-PGO-21 답이 한도에 닿아 끊겨도 초안이 오고, 못 받은 단계만 다시 만든다', async ({ browser }) => {
+  const id = await room('끊겨도 이어지는 프로젝트'), p = await open(browser, DESK)
+  // the thinking uses up the limit of the whole first answer, and of two of the lines, whatever their size
+  let broken = ['wire_team', 'wire_way']
+  Object.assign(model, { lineMs: 900, think: (label) => (label === 'start' || broken.includes(label) ? 1e6 : 500) })
+  await begin(await panel(p, id))
+  await expect(T(p, 'first-goal')).toHaveCount(3)
+  await expect(T(p, 'first-purpose-text')).toHaveValue('고객이 견적을 기다리지 않게 한다')
+  await T(p, 'goals-make').click()
+  await expect(p.locator('[data-test="goals-step"][data-state="now"]')).toContainText(/[1-7]\/7/)
+  await shot(p, 'f-pgo-21-lines')
+  await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
+  await expect(T(p, 'recap-wire')).toHaveCount(7)
+  await expect(T(p, 'recap-missing')).toHaveCount(2)
+  await expect(T(p, 'recap-lack')).toContainText('팀, 일하는 법')
+  await shot(p, 'f-pgo-21-missing')
+  const wire = (n) => T(p, 'recap-wire').filter({ hasText: n })
+  // one of them, on its own; what is changed here meanwhile stays
+  broken = ['wire_way']; model.lines = []; model.lineMs = 3000
+  await wire('팀').locator('[data-test="recap-redo"]').click()
+  await expect(wire('팀').locator('[data-test="recap-redoing"]')).toBeVisible()
+  await expect(T(p, 'goals-keep')).toBeEnabled()
+  await T(p, 'recap-goal-remove').last().click()
+  await shot(p, 'f-pgo-21-redoing')
+  await expect(T(p, 'recap-missing')).toHaveCount(1, { timeout: 20_000 })
+  expect(model.lines).toEqual(['team'])
+  await expect(T(p, 'recap-goal')).toHaveCount(2)
+  // asked for again and the window closed; it does not come: said, and there is still the draft
+  model.lineMs = 2500
+  await T(p, 'recap-redo').click()
+  await expect(T(p, 'recap-redoing')).toBeVisible()
+  await p.keyboard.press('Escape')
+  const job = (await group(p)).locator('[data-test="goals-job"]')
+  await job.click()
+  await expect(T(p, 'recap-redoing')).toBeVisible()
+  await expect(T(p, 'goals-save-error')).toBeVisible({ timeout: 20_000 })
+  await expect(T(p, 'recap-missing')).toHaveCount(1)
+  // on a phone, in another window: the same draft; the last line comes there
+  const ph = await open(browser, PHONE)
+  await (await panel(ph, id)).locator('[data-test="goals-job"]').click()
+  await expect(T(ph, 'recap-missing')).toHaveCount(1)
+  await T(ph, 'recap-lack').scrollIntoViewIfNeeded()
+  await noSideScroll(ph)
+  await shot(ph, 'f-pgo-21-phone')
+  const night = await open(browser, PHONE, { theme: 'dark' })
+  await (await panel(night, id)).locator('[data-test="goals-job"]').click()
+  await T(night, 'recap-missing').scrollIntoViewIfNeeded()
+  await shot(night, 'f-pgo-21-night')
+  await night.context().close()
+  broken = []; model.lineMs = 0
+  await T(ph, 'recap-redo').tap()
+  await expect(T(ph, 'recap-lack')).toHaveCount(0, { timeout: 20_000 })
+  await T(ph, 'goals-keep').tap()
+  await expect(T(ph, 'goals-abacus')).toBeVisible()
+  const kept = await goals(id)
+  expect(kept.wires.every((w) => w.levels.every((l) => l.checks.length === 2))).toBe(true)
+  // the person pressed three times at most (read · put in order): asking again is not counted
+  expect((await S.q('select count(*)::int as n from pro_project_call_log where tenant_id=$1', [TENANT]))[0].n).toBe(2)
+  // English, with a line left empty: its own words, and it can be set as it is
+  await S.api(OWNER.token, '/me/lang', { method: 'PUT', body: { lang: 'en' } })
+  const id2 = await room('Left as it is'), en = await open(browser, DESK, { lang: 'en' })
+  broken = ['wire_team']
+  await begin(await panel(en, id2))
+  await expect(T(en, 'first-goal')).toHaveCount(3)
+  await T(en, 'goals-make').click()
+  await expect(T(en, 'recap-missing')).toHaveCount(1, { timeout: 30_000 })
+  await en.waitForTimeout(600)
+  expect((await T(en, 'recap-lack').innerText()) + (await T(en, 'recap-missing').innerText())).not.toMatch(/[가-힣]/)
+  await shot(en, 'f-pgo-21-english')
+  await T(en, 'goals-keep').click()
+  await expect(T(en, 'goals-abacus')).toBeVisible()
+  await S.api(OWNER.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
+  expect([...p.errors, ...ph.errors, ...en.errors]).toEqual([])
 })
