@@ -2069,7 +2069,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
       shot: null, interrupted: null, wall: null, chose: null, left: null, ways: null, pcCan: null,
       // (decided again — carried: what it may do now replaces what the card said)
       ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
-        confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) }, { claim })
+        confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null, linkSites: content.linkSites ?? null } : {}) }, { claim })
     // (taken meanwhile — another server's 「다시 하기」, or a resume already under way: this one does not run, and says nothing)
     if (!back) return takenResult()
     holdCard(card.id, holder)
@@ -2265,8 +2265,10 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   task.where = where
   // (the site of a link the person sent, in a task that keeps to its sites: open in their PC's browser alone)
   const sentHosts = byAgent && !unattended && Array.isArray(task.confined) && Array.isArray(linkSites) ? linkSites : []
-  const linkHere = sentHosts.length > 0 && where?.kind === 'local'
-  task.linkSites = sentHosts
+  // (going on: the company may have blocked working as the person there since)
+  const linkBlocked = !!earlier && sentHosts.length > 0 && await blockedForMe(sentHosts, ['deny'])
+  const linkHere = sentHosts.length > 0 && where?.kind === 'local' && !linkBlocked
+  task.linkSites = linkBlocked ? [] : sentHosts
   if (linkHere) {
     task.confined = [...new Set([...task.confined, ...sentHosts])]
     await updateMessage(userId, card.id, { confined: task.confined }).catch(() => {})
@@ -2306,7 +2308,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   if (task.cancelled) { /* asked first and not approved (or stopped meanwhile): nothing opens */ }
   // (…and the PC's browser was not had after all: the link is not opened with the sign-ins of this server's browser)
   else if (startsOnLink && !linkHere) {
-    notHere = L(`${hostOf(startUrl)} 링크는 내 PC 브라우저의 로그인으로만 열기로 했는데, 지금 그 브라우저를 열지 못했어요. PC 앱이 켜져 있는지 확인한 뒤 「이어서 하기」를 눌러 주세요.`,
+    notHere = linkBlocked ? L(`${hostOf(startUrl)} 에서 내 계정으로 하는 작업은 회사 가드레일이 막아 두어 열지 않았어요.`, `${hostOf(startUrl)} was not opened: the company's guardrail blocks working there as you.`)
+      : L(`${hostOf(startUrl)} 링크는 내 PC 브라우저의 로그인으로만 열기로 했는데, 지금 그 브라우저를 열지 못했어요. PC 앱이 켜져 있는지 확인한 뒤 「이어서 하기」를 눌러 주세요.`,
       `The ${hostOf(startUrl)} link opens only with the sign-ins of your PC's browser, and that browser didn't open just now. Check that the desktop app is on, then press "Continue".`)
   }
   else if (startUrl && offLimits(guarded, ln.driver, startUrl)) task.notes.push(L(`${hostOf(startUrl)}: 사람이 없는 작업이라 PC 의 내부망 주소는 열지 않음`, `${hostOf(startUrl)}: not opened — a task nobody watches does not open addresses on the PC's own network`))
@@ -3041,7 +3044,8 @@ export async function finishCheck(task, summary, snap = {}, { ask, after = false
   // (no reading: its own word that something is left, when it gave one)
   const undone = r.probabilities ? missing + blocked >= EFFECT_BAR : cleanLeft(left).length > 0
   const back = undone && (after || backAgain(task))
-  task.leftOver = undone && !back && !after && holdsEnd(task) ? { kind: blocked > missing ? 'blocked' : 'missing', parts: leftNames(task, left) } : null
+  // (after: an order's last look adds to what the task said itself is left, never takes it away)
+  if (!after) task.leftOver = undone && !back && holdsEnd(task) ? { kind: blocked > missing ? 'blocked' : 'missing', parts: leftNames(task, left) } : null
   jot(task, 'finish_check', { ...(after ? { order: true } : {}), missing: Math.round(missing * 100) / 100, ...(blocked ? { blocked: Math.round(blocked * 100) / 100 } : {}), ...(r.probabilities ? {} : { unread: true }), ...(back ? { back: true } : {}), ...(task.leftOver ? { left: task.leftOver.parts.length } : {}), ms: Date.now() - t0 })
   return back ? `Not finished yet: a check of what you did against the goal and the person's own words found a part that is not done. Compare them again, do what is left with the tools now, and then finish. ${OTHER_WAY} A step that needs the person's approval: press its button, and the server asks them. If a part cannot be done in any way, finish saying plainly which part and why, and name it in left.` : null
 }
@@ -3396,8 +3400,9 @@ function wallReason(wall, again, offer = false) {
 // The site refused this browser: no waiting helps, so the task ends saying so and what else works.
 function blockedEnd(task, wall) {
   const name = wall.name || wall.site
-  const reason = L(`${name} 쪽에서 이 서버 브라우저의 로그인을 받아 주지 않아요. 그래서 이 브라우저로는 ${name} 작업을 할 수 없어요. 그 사이트에서 직접 만든 결과 파일을 이 방에 올려 주면 이어서 할게요.`,
-    `${name} won't accept a sign-in from this server's browser, so it can't be used from here. Do it on ${name} yourself and put the result files in this room — I'll take it from there.`)
+  const onPc = task.where?.kind === 'local'
+  const reason = L(`${name} 쪽에서 ${onPc ? '내 PC 브라우저' : '이 서버 브라우저'}의 로그인을 받아 주지 않아요. 그래서 이 브라우저로는 ${name} 작업을 할 수 없어요. 그 사이트에서 직접 만든 결과 파일을 이 방에 올려 주면 이어서 할게요.`,
+    `${name} won't accept a sign-in from ${onPc ? "the browser on your PC" : "this server's browser"}, so it can't be used from here. Do it on ${name} yourself and put the result files in this room — I'll take it from there.`)
   task.notes.push(reason)
   return { state: 'failed', need: 'blocked', reason, summary: reason, site: wall.site, siteName: name }
 }
@@ -3411,6 +3416,8 @@ async function blockedHere(s, task, wall) {
 const standing = (s, task) => ({ kind: s?.driver?.kind, moved: !!task.movedToPc, consent: !!task.consent, unattended: !!task.unattended, own: !!task.own, fresh: !!task.fresh || !!s?.fresh,
   elsewhere: !s?.session || !!task.vaultFirst || !task.threadId || !!pilotOf(task),
   asked: task.whereAsked === 'server' || task.where?.why === 'asked' || !!task.where?.asked || task.where?.from === 'local' })
+// 「내 계정으로 하는 작업」 at these sites is one of these modes for the company (as lib/agentBrowser.js asPersonMode reads it)
+const blockedForMe = async (hosts, modes) => (await Promise.all(hosts.map((host) => approvalPolicy(undefined, { host }).then((p) => p.account || 'auto', () => 'auto')))).some((m) => modes.includes(m))
 // A wall this server's browser does not get past (need: login · captcha · blocked): the task goes on on the person's PC when that PC takes
 // their tasks now and none works there. Claims the PC and tells the loop (task.moveTo), which moves between turns → true, or false: as before
 async function goesToPc(s, task, need, at = '') {
@@ -3423,6 +3430,8 @@ async function goesToPc(s, task, need, at = '') {
     route = await routeFor(task.userId, { own: true, startUrl: url, where: task.whereAsked || '', person }).catch(() => ({ kind: 'server', why: 'error' }))
     why = W.whyNotPc(st, route)
   }
+  // (a task the agent started, at a site its person's words did not name: the company's say there comes first — no move by itself)
+  if (!why && task.byAgent && url && !onNamedSite(hostnameOf(url), task.sites || []) && await blockedForMe([hostnameOf(url)], ['deny', 'ask'])) why = "the company's guardrail"
   if (!why && task.guarded && privateAddress(url)) why = "an address on the PC's own network"
   if (!why && !claimPc(s)) why = 'the PC is busy'
   if (why) { if (task.stayedWhy !== why) { task.stayedWhy = why; jot(task, 'stays_here', { need, why }) } return false }
@@ -3435,7 +3444,10 @@ async function goesToPc(s, task, need, at = '') {
 const canAskPc = (s, task) => s?.driver?.kind === 'server' && !W.whyNotPc({ ...standing(s, task), moved: false, asked: false }, { kind: 'local' })
 async function pcFor(s, task) {
   if (!canAskPc(s, task) || lanesOf(s.session).some((l) => l !== s && onPc(l))) return null
-  const r = await routeFor(task.userId, { own: true, startUrl: task.aim || s.driver.url(), where: 'pc' }).catch(() => null)
+  const url = task.aim || s.driver.url()
+  // (the person chose it, so a guardrail that asks is answered; one that blocks still blocks)
+  if (task.byAgent && !onNamedSite(hostnameOf(url), task.sites || []) && await blockedForMe([hostnameOf(url)], ['deny'])) return null
+  const r = await routeFor(task.userId, { own: true, startUrl: url, where: 'pc' }).catch(() => null)
   return r?.kind === 'local' ? r.link : null
 }
 export async function moveToPc(userId, taskId) {
@@ -5884,7 +5896,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   await setThreadStatus(task.userId, task.threadId, 'needs_input')
   await pushFrame(task.userId, s)
   // (a PC that comes on — or goes — while it waits: 「내 PC에서 이어서」 comes and goes with it)
-  let pcCan = null, pcLook = false
+  let pcCan, pcLook = false // (not looked yet: the first look writes, whatever the card said when the wait began)
   const pcTimer = W.PASSABLE.has(need) && s?.driver?.kind === 'server' ? setInterval(async () => {
     if (pcLook || !task.waiting) return
     pcLook = true

@@ -1,12 +1,12 @@
 // 끝까지 하지 못한 브라우저 작업의 카드와, 두 브라우저 사이를 오가는 단추(변경 browser-finish-across-pc — 2026-12-28 녹화: 내 PC 에서 페이지만 열고
 // 「열람 가능」이라며 ✓ 로 끝난 작업). 스펙 browser-handoff.
-//   F-BF-01 PC 1280 · 영어: 남은 일이 있는 채 끝난 카드 — 「남은 일 있음 · …」(✓ 가 아니다), 남은 일 · 이어서 할 수 있는 방법, 「이어서 하기」 → 「이어서 해 줘: …」
-//   F-BF-02 휴대폰 390 · 밤 테마: 같은 카드가 넘치지 않는다 · 로그인에 막혀 끝난 카드에도 목록(단추는 「다시 시도」) · 옛 카드(목록 없음)는 그대로
-//   F-BF-03 서버 브라우저에서 로그인 · 사람 확인을 기다리는 카드: 받을 PC 가 있으면(pcCan) 「내 PC에서 이어서」 → { to: 'pc' }, 못 옮기면 그 말.
+//   F-BFP-01 PC 1280 · 영어: 남은 일이 있는 채 끝난 카드 — 「남은 일 있음 · …」(✓ 가 아니다), 남은 일 · 이어서 할 수 있는 방법, 「이어서 하기」 → 「이어서 해 줘: …」
+//   F-BFP-02 휴대폰 390 · 밤 테마: 같은 카드가 넘치지 않는다 · 로그인에 막혀 끝난 카드에도 목록(단추는 「다시 시도」) · 옛 카드(목록 없음)는 그대로
+//   F-BFP-03 서버 브라우저에서 로그인 · 사람 확인을 기다리는 카드: 받을 PC 가 있으면(pcCan) 「내 PC에서 이어서」 → { to: 'pc' }, 못 옮기면 그 말.
 //           받을 PC 가 없거나 다른 까닭으로 기다리면 단추가 없다. 확장 화면에도 있다
-//   F-BF-04 내 PC 에서 로그인을 기다리는 카드: 「서버에서 이어서」 → { to: 'server' }
-//   F-BF-05 서버에서 막혀 저절로 옮긴 카드의 표시, 사람이 골라 옮긴 카드에는 「막혀」가 없다, 앱이 옛것이면 지금 쓰는 업데이트 안내
-//   F-BF-06 「작업 기록」: 옮김 · 옮기지 못함 · 그대로 남은 까닭 · PDF 실패 · 마치기 전 확인의 막힘과 남은 일(한국어 · 영어)
+//   F-BFP-04 내 PC 에서 로그인을 기다리는 카드: 「서버에서 이어서」 → { to: 'server' }
+//   F-BFP-05 서버에서 막혀 저절로 옮긴 카드의 표시, 사람이 골라 옮긴 카드에는 「막혀」가 없다, 앱이 옛것이면 지금 쓰는 업데이트 안내
+//   F-BFP-06 「작업 기록」: 옮김 · 옮기지 못함 · 그대로 남은 까닭 · PDF 실패 · 마치기 전 확인의 막힘과 남은 일(한국어 · 영어)
 // 카드는 DB 에 넣고(지어낸 회사 · 사람), 단추가 보내는 것과 기록은 page.route 로 받는다. 모델은 부르지 않는다. 자기 스택(lib/localStack.js)을 띄우고 지운다.
 //   cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/browser-finish-across-pc.spec.js
 // 사진: openspec/specs/browser-handoff/e2e/results/bfap*.png (BFAP_SHOTS=<폴더> 로 바꿈)
@@ -108,7 +108,7 @@ async function fits(p, card) {
   })).toEqual([])
 }
 
-test('F-BF-01 남은 일이 있는 채 끝난 카드: 「남은 일 있음」, 남은 일과 이어서 할 수 있는 방법, 「이어서 하기」 → 「이어서 해 줘: …」', async ({ browser }) => {
+test('F-BFP-01 남은 일이 있는 채 끝난 카드: 「남은 일 있음」, 남은 일과 이어서 할 수 있는 방법, 「이어서 하기」 → 「이어서 해 줘: …」', async ({ browser }) => {
   const { room, ids } = await seed(user('이 안내서를 NotebookLM에 넣어 줘'), leftCard())
   const p = await open(browser, DESK, room)
   const card = cardOf(p, ids[1])
@@ -142,7 +142,7 @@ test('F-BF-01 남은 일이 있는 채 끝난 카드: 「남은 일 있음」, �
   await e.context().close()
 })
 
-test('F-BF-02 휴대폰 · 밤 테마: 넘치지 않는다 · 로그인에 막혀 끝난 카드에도 목록 · 옛 카드는 그대로', async ({ browser }) => {
+test('F-BFP-02 휴대폰 · 밤 테마: 넘치지 않는다 · 로그인에 막혀 끝난 카드에도 목록 · 옛 카드는 그대로', async ({ browser }) => {
   const { room, ids } = await seed(user('이 안내서를 NotebookLM에 넣어 줘'),
     task({ state: 'needs_review', need: 'other', reason: '확인이 필요해요.', where: { kind: 'server' } }),
     task({ state: 'needs_review', need: 'login', reason: '로그인을 기다리다 끝났어요.', where: { kind: 'server' }, left: LEFT, ways: ['「내 PC 브라우저로 이어서 해 줘」라고 말하면 내 PC에서 이어서 해요.'] }),
@@ -169,7 +169,7 @@ test('F-BF-02 휴대폰 · 밤 테마: 넘치지 않는다 · 로그인에 막�
   await n.context().close()
 })
 
-test('F-BF-03 서버에서 로그인 · 사람 확인을 기다리는 카드: 받을 PC 가 있으면 「내 PC에서 이어서」, 못 옮기면 그렇게 말한다', async ({ browser }) => {
+test('F-BFP-03 서버에서 로그인 · 사람 확인을 기다리는 카드: 받을 PC 가 있으면 「내 PC에서 이어서」, 못 옮기면 그렇게 말한다', async ({ browser }) => {
   const { room, ids } = await seed(user('이 안내서를 NotebookLM에 넣어 줘'),
     waiting(), // no PC takes it
     task({ state: 'needs_input', need: 'choice', reason: '어느 노트북에 넣을까요?', where: { kind: 'server' }, pcCan: '가나 맥' }), // not a wall
@@ -206,7 +206,7 @@ test('F-BF-03 서버에서 로그인 · 사람 확인을 기다리는 카드: �
   await no.context().close()
 })
 
-test('F-BF-04 내 PC 에서 로그인을 기다리는 카드: 「서버에서 이어서」', async ({ browser }) => {
+test('F-BFP-04 내 PC 에서 로그인을 기다리는 카드: 「서버에서 이어서」', async ({ browser }) => {
   const { room, ids } = await seed(user('이 안내서를 NotebookLM에 넣어 줘'), waiting({ where: MAC, pcShown: true }), waiting({ where: MAC }))
   const p = await open(browser, DESK, room, { ok: false })
   const card = cardOf(p, ids[2])
@@ -221,7 +221,7 @@ test('F-BF-04 내 PC 에서 로그인을 기다리는 카드: 「서버에서 �
   await p.context().close()
 })
 
-test('F-BF-05 서버에서 막혀 저절로 옮긴 작업의 표시 · 사람이 고른 것에는 「막혀」가 없다 · 옛 앱의 업데이트 안내', async ({ browser }) => {
+test('F-BFP-05 서버에서 막혀 저절로 옮긴 작업의 표시 · 사람이 고른 것에는 「막혀」가 없다 · 옛 앱의 업데이트 안내', async ({ browser }) => {
   const { room, ids } = await seed(user('이 안내서를 NotebookLM에 넣어 줘'),
     task({ state: 'running', where: { ...FROM_SERVER, asked: true }, shot: null }),
     task({ state: 'running', where: FROM_SERVER }))
@@ -244,7 +244,7 @@ test('F-BF-05 서버에서 막혀 저절로 옮긴 작업의 표시 · 사람이
   }
 })
 
-test('F-BF-06 「작업 기록」: 옮김 · 남은 까닭 · PDF 실패 · 막힘과 남은 일', async ({ browser }) => {
+test('F-BFP-06 「작업 기록」: 옮김 · 남은 까닭 · PDF 실패 · 막힘과 남은 일', async ({ browser }) => {
   const { room, ids } = await seed(user('이 안내서를 NotebookLM에 넣어 줘'), leftCard())
   const at = (s) => new Date(Date.parse('2026-12-28T00:12:00.000Z') + s * 1000).toISOString()
   const events = [

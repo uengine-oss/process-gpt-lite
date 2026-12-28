@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       - name: Unit tests
         run: npm test
+        env:
+          PGL_TEST_VISIBLE_WINDOWS: '1' # the tests that show a window run here too
       - name: Package (arm64 · x64)
         run: npx electron-builder --mac --arm64 --x64 --publish never
       - name: Rosetta (to start the Intel package here)
@@ -82,6 +84,8 @@ jobs:
       - run: npm ci
       - name: Unit tests
         run: npm test
+        env:
+          PGL_TEST_VISIBLE_WINDOWS: '1' # the tests that show a window run here too
       - name: Package (NSIS x64)
         run: npx electron-builder --win --x64 --publish never
       - name: Smoke — the packed app (ConPTY from app.asar.unpacked, hook, start)

@@ -6,10 +6,12 @@
 const { app, BrowserWindow } = require('electron')
 const { BrowserService } = require('../../src/browser/protocol')
 const { createBrowserHost } = require('../../src/browser/host')
+const { watchWindows } = require('./windows')
 
 app.setPath('userData', process.env.PGL_DESKTOP_USER_DATA)
 app.on('window-all-closed', () => {})
 const send = (m) => { if (process.connected) process.send(m); return true }
+watchWindows(app, (line) => send({ type: 'log', line }))
 app.whenReady().then(() => {
   try { app.dock?.hide() } catch { /* not a Mac */ }
   const log = (...a) => send({ type: 'log', line: a.join(' ') })

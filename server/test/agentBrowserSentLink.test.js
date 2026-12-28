@@ -5,6 +5,7 @@
 //   SL-U-04 음성: PC 가 받지 않음 · 프로젝트 방이 아님 · 지켜보는 사람 없음 → 읽기만
 //   SL-U-05 회사 가드레일(내 계정으로 하는 작업)은 링크의 사이트까지 읽는다 — 「차단」이면 읽기만, 「묻기」면 시작 전에 한 번
 //   SL-U-06 「이어서」(carrySites)도 같은 규칙
+//   SL-U-07 프로젝트 도구의 스킬이 붙은 작업도 같다: PC 로만 열고, 링크의 사이트의 가드레일을 읽는다
 //   cd server && node --test test/agentBrowserSentLink.test.js
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -101,6 +102,22 @@ test('SL-U-05 회사 가드레일은 링크의 사이트까지', { skip: !up }, 
   const ask = await start({ more: guard('ask') })
   assert.ok(acts(ask))
   assert.match(ask.a.askFirst, /post\.example/)
+})
+test('SL-U-07 프로젝트 도구의 스킬이 붙은 작업도 같다: PC 로만 열고, 링크의 사이트의 가드레일을 읽는다', { skip: !up }, async () => {
+  const skill = 'fake-notes', guard = (mode) => ({ guardOf: async (hosts) => (hosts.includes('post.example') ? mode : 'auto') })
+  const x = await start({ skill })
+  assert.ok(acts(x))
+  assert.deepEqual([x.a.confinedBy, x.a.linkSites, x.a.sites], ['link', ['post.example'], ['notes.example']])
+  onlyReads(await start({ skill, more: guard('deny') }), '차단')
+  assert.match((await start({ skill, more: guard('ask') })).a.askFirst, /post\.example/)
+  // no PC when it starts: this permission is not used — a task of the project's tool starts as it did before it (2026-11-29)
+  assert.equal((await start({ skill, more: { routeOf: async () => ({ kind: 'server' }) } })).a.confinedBy, 'plan')
+  const deps = { sitesOf: async () => [], planOf: async () => [skill], guardOf: async () => 'auto', ruleOf: async () => null, waysOf: async () => null, routeOf: PC, projectOf: async () => true }
+  const [{ id: threadId }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','시험 방') returning id`, [A])
+  const go = (more) => AB.carrySites({ userId: A, threadId, said: [LINK], words: ['이어서 해 줘'], skill, startUrl: LINK }, { ...deps, ...more })
+  assert.equal((await go({})).confinedBy, 'link')
+  assert.equal((await go(guard('deny'))).act, false)
+  assert.match((await go(guard('ask'))).askFirst, /post\.example/)
 })
 test('SL-U-06 「이어서」도 같은 규칙', { skip: !up }, async () => {
   const deps = { sitesOf: async () => [], planOf: async () => ['fake-notes'], guardOf: async () => 'auto', ruleOf: async () => null, waysOf: async () => null, routeOf: PC, projectOf: async () => true }

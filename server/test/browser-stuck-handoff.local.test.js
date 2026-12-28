@@ -18,7 +18,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { startDriverSite, PASSWORD } from './fixtures/drivers.mjs'
-import { startDesktopBrowser, haveElectron } from './fixtures/desktopBrowser.mjs'
+import { startDesktopBrowser, haveElectron, needsWindow } from './fixtures/desktopBrowser.mjs'
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
 const skip = haveElectron() ? false : 'desktop/ 에 Electron 이 없다(npm ci)'
@@ -138,7 +138,7 @@ after(async () => {
 
 const goingOn = (from) => statuses.filter((x) => x.at >= from && x.threadId === threadId && /이어서 하는 중|Going on in/.test(String(x.text || '')))
 
-test('BSH-I-01 로그인 화면 · 판정이 답하지 않음 · 저장된 로그인 없음 → 보관함 카드와 「직접 로그인」, 「이 PC에서 보기」 뒤 「계속하기」로 이어서', { skip }, async () => {
+test('BSH-I-01 로그인 화면 · 판정이 답하지 않음 · 저장된 로그인 없음 → 보관함 카드와 「직접 로그인」, 「이 PC에서 보기」 뒤 「계속하기」로 이어서', { skip: needsWindow() }, async () => {
   walls.mode = 'gateway'
   const goal = '로그인 화면에서 판정 없음'
   const n0 = bodies.length
@@ -195,7 +195,7 @@ test('BSH-I-02 판정이 「진행 가능」이라고 자신 있게 틀려도: �
   assert.ok(!bodies.some((b) => JSON.stringify(b).includes(PASSWORD)), '모델에 비밀번호 없음')
 })
 
-test('BSH-I-03 같은 화면 다섯 번 → 「이 PC에서 보기」 → 「계속하기」: 모델이 그 사실을 듣고 지금 화면에서 이어서 끝낸다', { skip }, async () => {
+test('BSH-I-03 같은 화면 다섯 번 → 「이 PC에서 보기」 → 「계속하기」: 모델이 그 사실을 듣고 지금 화면에서 이어서 끝낸다', { skip: needsWindow() }, async () => {
   const goal = '같은 화면에서 계속하기'
   let told = ''
   const p = run(goal, [

@@ -419,7 +419,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const sent = person && !classic && !byNow && !declinedHere && !who.turn?.habitId && linkHostsOf(said).length
     ? await sentLinks({ userId: uid, said, startUrl, project: await Promise.resolve(projectOf(uid, who.threadId)).catch(() => false), routeOf }) : { hosts: [], pc: false }
   const links = sent.hosts
-  const linkTask = sent.pc && !confirm && !(sites.length > 0 && forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
+  // (…also with a skill of the project's tools: the link's site is then read by the guardrail and opens on the PC or not at all)
+  const linkTask = sent.pc && !confirm && (!(sites.length > 0 && forRule) || !!(confine || linkConfine)) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
   const wouldAct = person && ((sites.length > 0 && forRule) || confirm || linkTask)
   // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
   // of them): allowed, as before; 「기록」, as before with a line in the decision ledger; 「묻기」, the task asks once on its card before it
@@ -595,7 +596,7 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
   // (the link they sent — in the words that started it or these — on their PC: as when a task starts, sentLinks)
   const sent = linkHostsOf(text).length ? await sentLinks({ userId, said: text, startUrl, project: await Promise.resolve(projectOf(userId, threadId)).catch(() => false), routeOf }) : { hosts: [], pc: false }
   const links = sent.hosts
-  const linkTask = sent.pc && !confirm && !(d.sites.length > 0 && d.forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
+  const linkTask = sent.pc && !confirm && (!(d.sites.length > 0 && d.forRule) || !!(d.confine || d.linkConfine)) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
   const wouldAct = (d.sites.length > 0 && d.forRule) || confirm || linkTask
   const actSites = confirm ? askSites : linkTask ? [...new Set([...d.sites, ...links])] : d.sites
   const mode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'

@@ -10,6 +10,8 @@
 //   AP-E-06 PC 에서도 로그인이 필요 → PC 에서 사람을 기다리고, 「서버에서 이어서」도 고를 수 있다. 다시 저절로 옮기지 않는다
 //   AP-E-07 옛 데스크톱 앱(PDF 표시 없음) · PDF 실패 → 완료가 아니라 남은 일과 고를 수 있는 길
 //   AP-E-08 「이어서 하기」: 처음 목표 · 남은 일 · 저장해 둔 PDF 를 가지고 간다
+//   AP-E-11 보낸 링크를 이어서: 읽기만 하던 카드가 PC 에서 돈 뒤 PC 를 끄고 다시 이어도 서버의 로그인으로 열지 않는다
+//   AP-E-12 회사가 그 사이트를 「차단」: 저절로도 단추로도 PC 로 옮기지 않고, 이어서 해도 열지 않는다
 //   AP-E-10 PC 가 꺼진 채 시작한 작업도 PC 로 옮긴 뒤에는 보낸 링크의 사이트를 다시 묻지 않는다 · 서버로 되돌리면 그 링크를 서버의 로그인으로 열지 않는다
 //   AP-E-09 PC 가 열리지 않음 · PC 가 다른 작업 중 → 서버에 남아 사람에게 묻는다
 // Run: node --test test/browser-across-pc.test.js  (로컬 DB, desktop/ 의 npm ci)
@@ -259,7 +261,61 @@ test('AP-E-03 보낸 링크인데 PC 브라우저를 얻지 못함 → 서버의
   assert.deepEqual(site.hits, [], '서버 브라우저는 그 링크를 열지 않았다')
 })
 
+test('AP-E-11 보낸 링크를 이어서: 읽기만 하던 카드가 PC 에서 돈 뒤 PC 를 끄고 다시 이어도, 서버의 로그인으로 열지 않는다', { skip }, async () => {
+  const goal = '읽기만 하던 보낸 링크', sent = `${site.url}/post`, undone = [{ part: '노트에 올리기', state: 'missing' }]
+  const left = () => [['note', { text: '글을 봄' }], ['finish', { summary: '아직이에요.', parts: undone }]]
+  await run(goal, [['finish', { summary: '읽기만 했어요.' }]], { byAgent: true, unattended: true, own: false, said: [], startUrl: `${site.url}/open` })
+  const c = await card(goal)
+  await q(`update pro_messages set content = content || $2::jsonb where id=$1`, [c.id, JSON.stringify({ state: 'needs_review', readOnly: true, startUrl: sent, url: sent })])
+  await onPcBefore('pass')
+  scripts[goal] = { i: 0, moves: [...left(), ...left()] }
+  const carry = async () => ({ act: true, said: [sent], saidOwn: [sent], sites: ['localhost'], confined: ['localhost'], confinedBy: 'link', linkSites: ['127.0.0.1'] })
+  const one = await browser.runBrowserTask({ userId: user, threadId, resume: c.id, carry, gates: false })
+  assert.equal(one.where?.kind, 'local', JSON.stringify(one).slice(0, 400))
+  const kept = (await q('select content from pro_messages where id=$1', [c.id]))[0].content
+  assert.deepEqual([kept.linkSites, kept.confinedBy, !!kept.readOnly], [['127.0.0.1'], 'link', false])
+  await offPc()
+  site.hits.length = 0
+  scripts[kept.goal] = { i: 0, moves: [['finish', { summary: '-' }]] }
+  const two = await browser.runBrowserTask({ userId: user, threadId, resume: c.id, carry, gates: false })
+  assert.deepEqual([two.state, two.need], ['needs_review', 'left'], JSON.stringify(two).slice(0, 400))
+  assert.match(two.reason, /내 PC 브라우저의 로그인으로만/)
+  assert.deepEqual(site.hits.filter((h) => h.includes('/post')), [])
+})
+
+test('AP-E-12 회사가 그 사이트를 「차단」: 저절로도 단추로도 PC 로 옮기지 않고, 이어서 해도 열지 않는다', { skip }, async () => {
+  const BA = await import('../lib/browserApprovals.js'), sent = `${site.url}/post`
+  await onPcBefore('pass')
+  const one = '차단되기 전의 보낸 링크'
+  await run(one, [['note', { text: '글을 봄' }], ['finish', { summary: '아직', parts: [{ part: '올리기', state: 'missing' }] }], ['finish', { summary: '아직', parts: [{ part: '올리기', state: 'missing' }] }]], { ...TASK, linkSites: ['127.0.0.1'], said: [sent], saidOwn: [sent], startUrl: sent })
+  const c1 = await card(one)
+  assert.equal(c1.content.where.kind, 'local')
+  await q(`insert into pro_policies(tenant_id, id, spec, enabled) values ($1,'browser-as-person',$2,true) on conflict (tenant_id, id) do update set spec=excluded.spec, enabled=true`, [T, JSON.stringify({ id: 'browser-as-person', decide: 'deny', sites: ['127.0.0.1'] })])
+  BA.forget(T)
+  try {
+    assert.equal((await BA.approvalPolicy(T, { host: '127.0.0.1' })).account, 'deny')
+    site.hits.length = 0
+    scripts[one] = { i: 0, moves: [['finish', { summary: '-' }]] }
+    const again = await browser.runBrowserTask({ userId: user, threadId, resume: c1.id, gates: false })
+    assert.deepEqual([again.state, again.need], ['needs_review', 'left'], JSON.stringify(again).slice(0, 300))
+    assert.match(again.reason, /회사 가드레일/)
+    assert.deepEqual(site.hits.filter((h) => h.includes('/post')), [])
+    const two = '차단된 사이트에서 막힘'
+    // (the project tool's task, its link opened in this server's browser: PC off when it starts, on while it waits)
+    await offPc()
+    const p = run(two, [['finish', { summary: '-' }]], { ...TASK, confinedBy: 'plan', linkSites: ['127.0.0.1'], said: [sent], saidOwn: [sent], startUrl: sent })
+    const c2 = await waits(two, (x) => x.need === 'captcha')
+    assert.ok(c2)
+    await startPc()
+    await sleep(3500)
+    assert.equal((await card(two)).content.pcCan ?? null, null)
+    assert.equal(await browser.routeTo(user, c2.id, 'pc'), false)
+    assert.equal((await stop(two, p)).state, 'cancelled')
+  } finally { await q(`delete from pro_policies where tenant_id=$1 and id='browser-as-person'`, [T]); BA.forget(T) }
+})
+
 test('AP-E-04 PC 없음 → 서버에서 묻고, PC 를 켠 뒤 「내 PC에서 이어서」 → 끝남', { skip }, async () => {
+  if (pcLink()) await offPc()
   const goal = 'PC 없이 막힘'
   const p = run(goal, rest(), { startUrl: `${site.url}/post` })
   const c = await waits(goal)
@@ -268,7 +324,13 @@ test('AP-E-04 PC 없음 → 서버에서 묻고, PC 를 켠 뒤 「내 PC에서 
   assert.equal(await browser.routeTo(user, c.id, 'pc'), false, 'PC 가 없으면 옮기지 않는다')
   await startPc()
   assert.ok(await waits(goal, (x) => x.pcCan === '시험 PC'), '기다리는 동안 PC 를 켜면 단추가 생긴다')
-  assert.equal(await browser.routeTo(user, c.id, 'pc'), true)
+  await offPc()
+  assert.ok(await waits(goal, (x) => !x.pcCan), 'PC 를 끄면 단추가 사라진다')
+  await startPc()
+  assert.ok(await waits(goal, (x) => x.pcCan === '시험 PC'))
+  assert.equal(await browser.routeTo(other, c.id, 'pc'), false, '다른 사람은 그 작업의 id 를 알아도 옮기지 못한다')
+  assert.equal((await card(goal)).content.where.kind, 'server')
+  assert.deepEqual((await Promise.all([browser.routeTo(user, c.id, 'pc'), browser.routeTo(user, c.id, 'pc')])).sort(), [false, true], '동시에 두 번 눌러도 한 번만 옮긴다')
   const r = await p
   assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 400))
   assert.deepEqual([r.where.kind, r.where.asked], ['local', true])

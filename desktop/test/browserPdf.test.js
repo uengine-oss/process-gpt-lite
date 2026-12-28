@@ -4,6 +4,7 @@
 // server's own browser printed: a page that opens only on the person's PC could be read there and never saved. What it is: an A4 PDF from
 // a hidden, shown, minimized or hidden-again window, with no print window of this PC's; the secret fields out of it; an end to a page that
 // does not answer, an end to its size, and the page as it was after.
+const { VISIBLE, WHY } = require('./helpers/windows')
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { spawn, spawnSync } = require('node:child_process')
@@ -112,9 +113,11 @@ test.before(async () => {
   b = await startBrowser()
 })
 test.after(async () => {
+  const showed = !VISIBLE && !!b?.logs.includes('window on screen')
   await b?.stop()
   site.close(); site.closeAllConnections?.()
   for (const d of dirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  assert.equal(showed, false, '숨은 창으로 도는 시험에서 창이 화면에 보였다')
 })
 
 test('숨은 창의 페이지가 A4 PDF 로 나온다 — 한글 그대로, 긴 페이지는 여러 쪽, 그 뒤의 읽기 · 누르기 · 그림도 그대로', { skip }, async () => {
@@ -156,7 +159,7 @@ test('비밀 칸의 값은 PDF 에 없다 — 화면 밖 · 다른 사이트의 
   assert.match(said, /after:visible,visible,visible,visible:width: 200px; visibility: visible !important;/, '인쇄 뒤에는 페이지가 준 모양 그대로')
 })
 
-test('이 PC 에 보인 창 · 내려 둔 창 · 보였다가 숨은 창에서도 PDF 가 나온다', { skip }, async () => {
+test('이 PC 에 보인 창 · 내려 둔 창 · 보였다가 숨은 창에서도 PDF 가 나온다', { skip: skip || (VISIBLE ? false : WHY) }, async () => {
   await b.op('show', { on: true })
   await b.go('/')
   assert.equal(pdfOf(await b.op('pdf')).pages, 1, '보인 창')
