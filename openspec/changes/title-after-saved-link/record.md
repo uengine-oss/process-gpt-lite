@@ -31,7 +31,14 @@
 ## 확인
 
 - 고치기 전 · KT-10 · 11 · 13 실패(테이블 0건, 사람이 채운 한 건만 있음). KT-12 는 바꾸지 않는 경우라 처음부터 통과했다.
-- 고친 뒤 · 서버: keep-title-data 14 · start-fills-data 9 · company-data 46 · company-data-places 4 · start-first-step 12 · package-install 11 · process-packages-run 107 · company-data(단위) 9 · browser-long-work 17 · process-run-fixes 5, 모두 통과.
-- 화면 · F-KTD-01~04 통과. 사진은 `e2e/d1-saved-waits-1280.png`, `e2e/d2-saved-rows-1280.png`.
+- 고친 뒤 · 서버: keep-title-data 14 · start-fills-data 9 · company-data 46 · company-data-places 4 · start-first-step 12 · package-install 11 · process-packages-run 107 · company-data(단위) 9 · browser-long-work 17 · process-run-fixes 5 · restore-from-log 10, 모두 통과.
+- 화면 · 마지막 코드로 F-KTD-01~04 · F-PSR-01~11 · F-SFF-01~07 통과. 사진은 `e2e/d1-saved-waits-1280.png`, `e2e/d2-saved-rows-1280.png`.
 - 하지 않은 것 · 운영에 접속하지 않았다. 운영의 순서는 전해 받은 것을 시험 회사에 그대로 만들어 보았다.
 - 검증 · 2026-12-28 22:01 · 단계 A+B · 고칠 것 2 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P5(초안) (verify.md)
+
+## 영상
+
+- 데모(0:36): https://youtu.be/8qN5b5Orf1Y
+- 구현 설명(1:08): https://youtu.be/qUiNHcGaSks
+
+두 편 모두 일부 공개다. 지어낸 회사의 로컬 시험 서버에서 실제 Lite 화면을 찍었고, 회사 그래프는 대역이다.
