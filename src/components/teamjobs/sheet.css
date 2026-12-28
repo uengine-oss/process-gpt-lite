@@ -1,0 +1,40 @@
+/* 정기 작업 나누기의 시트가 함께 쓰는 모양(JobSheet · ShareJobSheet): PC 는 옆 서랍(TimelineDrawer 처럼)이나 가운데 시트, 휴대폰은 아래 시트.
+   색은 모두 앱의 변수라 밤 테마를 그대로 따른다 */
+.veil { position: fixed; inset: 0; z-index: 210; background: rgba(0, 0, 0, .28); display: flex; justify-content: flex-end; }
+.veil.mid { display: grid; place-content: center; grid-template-columns: minmax(0, 460px); padding: 16px; }
+.dr { width: min(520px, 100%); height: 100%; border-radius: 26px 0 0 26px; }
+.sheet { width: min(460px, 100%); max-height: min(92vh, 860px); border-radius: 24px; }
+.dr, .sheet { min-width: 0; padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--regular-solid-bg); box-shadow: var(--shadow-card); color: var(--text-primary); }
+.dr:focus, .sheet:focus { outline: 0; }
+.dr > *, .sheet > * { flex: none; }
+header { display: flex; align-items: flex-start; gap: 10px; }
+.hd { flex: 1; min-width: 0; }
+.hd small { color: var(--text-secondary); font-size: 13px; }
+h2 { margin: 2px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.x { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--button-bg); flex: none; }
+.box { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--field-bg); }
+.t { margin: 0; font-size: 14px; line-height: 1.5; }
+.dim { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.err { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-error); }
+.fd { display: flex; flex-direction: column; gap: 5px; }
+.fd > span { font-size: 13px; color: var(--text-secondary); }
+.fd input, .fd select { width: 100%; height: 42px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--field-bg); color: var(--text-primary); padding: 0 12px; font-size: 16px; outline: 0; }
+.fd input:focus-visible, .fd select:focus-visible { border-color: var(--color-info); }
+.fd input::-webkit-calendar-picker-indicator { filter: invert(.5); }
+.fd option, .fd optgroup { color: #1d1d1f; background: #fff; }
+.seg { display: flex; padding: 3px; border-radius: 9999px; background: var(--field-bg); gap: 2px; }
+.seg button { flex: 1; height: 34px; padding: 0 10px; border-radius: 9999px; font-size: 14px; color: var(--text-secondary); white-space: nowrap; }
+.seg button.on { background: var(--ink); color: var(--ink-inverse); }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.acts.end { justify-content: flex-end; }
+.b { min-height: 38px; padding: 0 16px; border-radius: 19px; font-size: 14.5px; font-weight: 500; background: var(--button-bg); color: var(--text-primary); }
+.b.main { background: var(--ink); color: var(--ink-inverse); }
+.b.bad { color: var(--color-error); }
+.b:disabled { opacity: .45; cursor: default; }
+:is(.b, .x, .seg button, .lk):focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .veil, .veil.mid { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; padding: 0; }
+  .dr, .sheet { width: 100%; height: auto; max-height: 90dvh; border-radius: 24px 24px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+}
