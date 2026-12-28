@@ -81,8 +81,8 @@ export async function read(userId, threadId) {
   const j = await latest(threadId).catch(noTable)
   return { job: await view(j && await stillThere(j, threadId)) }
 }
-// what the panel says of it: { kind, status } — null when there is none (or the table is not there yet)
-export const brief = (threadId) => latest(threadId).then((j) => j && { kind: kindOf(j), status: j.status }, () => null)
+// what the panel says of it: { id, kind, status } — null when there is none (or the table is not there yet)
+export const brief = (threadId) => latest(threadId).then((j) => j && { id: j.id, kind: kindOf(j), status: j.status }, () => null)
 export const forget = (threadId) => q('delete from pro_project_goal_jobs where project_id=$1 and tenant_id=$2', [threadId, config.tenantId]).catch(() => {})
 
 // the work under way is another one than this set to be put in order — the project being read again, or another set, on another device: not taken for it, and said
