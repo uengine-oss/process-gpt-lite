@@ -6256,3 +6256,29 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run notice-buttons -- env RT_WORKERS=1
 | 카드 종류마다 단추를 전부 견줌: 약속(장소 · 온라인 · 아주 긴급 · 한 메시지에 둘) · 출장 준비 · 참고 요청 · 초대 · 자리 비움 · 일반 · 아주 긴급 | 시험 중 찾은 결함 12-28 | F-NCB-01 | feature | ✅ |
 | 390 밝은 · 밤: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않음, 앱 고르기를 펼쳐도 | design D2 | F-NCB-02 | feature | ✅ |
 | 출장 준비 알림의 「열기」 → 그 「출장 준비」 카드 | 스펙 `agenda-reminders` | F-NCB-03 | feature | ✅ |
+
+### 221. 팀원의 정기 작업을 공유하고 구독하기 (변경 `openspec/changes/team-shared-jobs`(ADR `design.md`), 스펙 `shared-team-jobs`, 델타 `chat-thread-list` · `llm-usage-tags` · `thread-to-project`)
+
+한 사람의 정기 작업 결과를 팀원이 구독해 홈과 자기 대화로 받는다. 모델과 에이전트는 대역이고 사람과 회사는 지어냈다. 이 작업 트리의 서버와 화면을 스스로 띄운다. 시험용 DB 에 SQL 105 가 있어야 한다.
+
+```bash
+cd server && node --test test/teamJobs.test.js test/teamJobsCron.test.js   # TJ-U
+cd server && node test/teamJobs.e2e.mjs                                    # TJ-E: 서버 두 대 · 회사 둘
+cd e2e && npx playwright test tests/feature/team-shared-jobs.spec.js --project=feature
+cd server && node test/shared-job.eval.mjs                                 # 판정을 모델로 재기(값이 든다)
+```
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 공유 창 · 거절 까닭 · 팀 화면의 카드 | F-TJ-01 · TJ-E-02 · 03 · TJ-U-02 · 03 | 화면 · API · 단위 | ✅ |
+| 다른 팀 · 부서 · 회사는 모든 길에서 없는 것과 같은 404, 팀을 옮기면 구독이 끝남 | F-TJ-05 · TJ-E-04 · 13 · TJ-U-01 | 화면 · API · 단위 | ✅ |
+| 구독 → 다음 결과가 홈과 자기 대화로, 내 작업은 고를 때만 멈춤 | F-TJ-02 · TJ-E-05 | 화면 · API | ✅ |
+| 여섯 곳에서 함께 보내도 하나, 변동 없음 · 손으로 돌린 실행은 안 감, 파일은 받는 사람의 사본이고 한도를 넘으면 알림 | TJ-E-06 · 07 · 16 | API | ✅ |
+| 실행 주기 요청과 수락, 중간에 실패하면 주기 · 실제 시계 · 요청이 모두 전과 같음 | F-TJ-03 · TJ-E-09 | 화면 · API | ✅ |
+| 개인 도구를 쓴 실행 · 바뀐 할 일은 보내지 않고, 멈춘 동안의 결과는 다시 공유한 뒤에도 가지 않음. 서른한 번째 도구와 「변동 없음」의 도구도 봄 | TJ-E-10 · 11 | API | ✅ |
+| 제안: 보이는 것과만, 짝마다 한 번, 하루 상한 | F-TJ-04 · TJ-E-15 · 18 · TJ-U-07 · 08 | 화면 · API · 단위 | ✅ |
+| 아낀 횟수와 셈법, 재지 못한 비용, 겹친 실행은 재지 않음 | F-TJ-03 · TJ-E-08 · TJ-U-05 · 06 | 화면 · API · 단위 | ✅ |
+| 멈춤 · 끊기 · 그만두기, 내 작업 다시 시작 | F-TJ-07 · TJ-E-12 · 14 · 17 | 화면 · API | ✅ |
+| 휴대폰 390(밝은 · 밤 · 영어) | F-TJ-06 | 화면 | ✅ |
+| 오래 멈춘 프로세스 단계와 내부 식별자 | TJ-E-19 | API | ✅ |
+| 같은 일 · 개인 일 판정 18문항 | `shared-job.eval.mjs` | 모델 | 개발 도구의 모델로 18/18, 회사 모델로는 아직 재지 않음 |

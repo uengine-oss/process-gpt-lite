@@ -321,6 +321,8 @@ async function openNotification({ detail: n }) {
   if (/^\/(projects|routines|settings)\//.test(String(n?.url || ''))) return router.push(n.url)
   // a scheduled run's result: the task's own conversation (server lib/missions.js chatUrl)
   if (/^\/chat\/c\/[^/?#]+$/.test(String(n?.url || ''))) return router.push(n.url)
+  // a task shared with the team — a request about it, its news (server lib/teamJobs/service.js)
+  if (/^\/team-activity(\?job=[0-9a-f-]+)?$/.test(String(n?.url || ''))) return router.push(n.url)
   app.dockOpen = true
 }
 // what this page shows in front, for a push that arrives meanwhile (public/sw.js asks): the open messenger room, the thread in the middle

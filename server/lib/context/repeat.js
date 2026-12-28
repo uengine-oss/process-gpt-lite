@@ -1,6 +1,7 @@
 // 같은 요청 알아보기(spec pgpt-pro_context-repeat-request): 메인 채팅의 요청이 에이전트로 가기 전에, 나나 팀원이 이미 같은 요청을 해서 답이
 // 있는지 본다. 있으면 답하지 않고 카드로 묻는다 — 「그 답 보기」(참조만, 보는 깊이 그대로) · 「요청하기」(제목만 보이면 — 같은 팀은 자동 허용) ·
-// 「그래도 새로 하기」. 앞단 라우터(context-router)가 맥락을 고른 뒤, 자동 참고(refer.js)보다 먼저 돈다.
+// 「그래도 새로 하기」. 팀원이 나누는 정기 작업(lib/teamJobs — change team-shared-jobs)이 그 결과를 이미 정해진 때마다 만들고 있으면 같은
+// 판단 한 번에 함께 넣고, 카드에서 「구독하기」를 권한다. 앞단 라우터(context-router)가 맥락을 고른 뒤, 자동 참고(refer.js)보다 먼저 돈다.
 //   후보는 보는 사람이 볼 수 있는 것만으로 매긴다: 내 턴·원문 깊이 팀원 턴은 요청 문장, 요약 깊이는 제목·목적·요약·요청 유형 이름,
 //   제목 깊이는 제목·목적(refer 의 요청 후보와 같은 원칙 — 남의 맥락 내용을 짐작하게 하지 않는다).
 //   임베딩으로 좁히고, 회사 게이트웨이 모델이 「같은 결과물을 원하는 같은 요청인가 · 이전 답이 아직 쓸 만한가」를 판단한다(임베딩만으로는
@@ -12,6 +13,7 @@ import { chatJson } from '../llm.js'
 import { vectors, cosine, embeddingsOn } from './embed.js'
 import { viewerOf, contextsFor, contextView, ContextError } from './items.js'
 import { atLeast } from './visibility.js'
+import { personName } from './org.js'
 
 export const PARAMS = { retryMin: 30, turnBar: 0.8, contextBar: 0.6, maxTurns: 4, maxContexts: 2, maxHits: 2, judgeMs: Number(process.env.PRO_REPEAT_JUDGE_MS || 2500), timeoutMs: Number(process.env.PRO_REPEAT_TIMEOUT_MS || 4000) }
 const T = () => config.tenantId
@@ -56,7 +58,8 @@ export function shortlist(units, { params = PARAMS } = {}) {
   const seen = new Set(), keep = []
   for (const u of turns) { const k = `${u.conv}|${norm(u.prompt)}`; if (seen.has(k)) continue; seen.add(k); keep.push(u) }
   const ctx = units.filter((u) => u.kind === 'context' && u.score >= params.contextBar).sort((a, b) => b.score - a.score).slice(0, params.maxContexts)
-  return [...keep.slice(0, params.maxTurns), ...ctx]
+  const jobs = units.filter((u) => u.kind === 'job' && u.score >= params.contextBar).sort((a, b) => b.score - a.score).slice(0, params.maxContexts)
+  return [...keep.slice(0, params.maxTurns), ...ctx, ...jobs]
 }
 // 모델의 답 {"same": [번호], "stale": [번호]} → 카드에 올릴 것(맥락마다 하나, 점수순, 최대 2)
 export function pick(cands, verdict, { params = PARAMS } = {}) {
@@ -68,7 +71,12 @@ export function pick(cands, verdict, { params = PARAMS } = {}) {
 }
 // 카드에 나가는 모양: 보이는 것만(원문 깊이가 아니면 요청 문장도 답도 없다)
 export const hitOut = (h) => ({ kind: h.kind, conv: h.conv, title: h.title, owner: h.owner, owner_name: h.owner_name, mine: h.mine, depth: h.depth, at: h.at,
-  ...(h.kind === 'turn' ? { turn_id: h.turn_id, prompt: short(h.prompt, 200) } : {}), can_request: !h.mine && h.depth !== 'content' ? 'content' : null, score: Math.round(h.score * 1000) / 1000 })
+  ...(h.kind === 'turn' ? { turn_id: h.turn_id, prompt: short(h.prompt, 200) } : {}), ...(h.kind === 'job' ? { share: h.share } : {}), can_request: h.kind !== 'job' && !h.mine && h.depth !== 'content' ? 'content' : null, score: Math.round(h.score * 1000) / 1000 })
+
+// 팀원이 나누는 정기 작업 → 후보(맥락 하나처럼 매긴다)
+export const jobUnit = (j) => ({ kind: 'job', conv: `job:${j.share}`, share: j.share, title: j.title, owner: j.owner, owner_name: j.owner_name, mine: false, depth: 'summary', at: j.at, text: j.text })
+const JOB_NOTE = `
+「정기 작업」으로 적힌 기록은 팀원이 정해진 때마다 새로 돌려 최신 결과를 내는 일이다. 지금 요청이 원하는 것이 그 최신 결과면 same 이고, 시간이 지났다고 stale 로 보지 않는다.`
 
 const JUDGE_SYS = `너는 업무 요청 중복 판별기다. 지금 요청과 이전 기록을 비교한다.
 same: 이전 요청(또는 그 맥락에서 이미 만든 결과물)이 지금 요청이 원하는 결과물 그 자체다 — 대상·범위·형식·기간이 같다.
@@ -77,8 +85,8 @@ stale: same 이지만 시간이 지나 이전 답이 쓸모없을 요청이다(�
 JSON {"same": [번호], "stale": [번호]} 만 답한다.`
 
 export async function judge(message, cands, now = new Date()) {
-  const lines = cands.map((c, i) => `${i + 1}. [${ago(c.at, now)}] ${c.kind === 'turn' ? `요청: ${short(c.prompt, 240)}` : `맥락: ${short(c.text, 400)} (이 맥락에서 이미 한 일)`}`)
-  return withTimeout(chatJson(JUDGE_SYS, `지금(${now.toISOString().slice(0, 10)}) 요청: ${short(message, 600)}\n\n이전 기록:\n${lines.join('\n')}`, { maxTokens: 60, temperature: 0, think: false, timeoutMs: PARAMS.judgeMs }).catch(() => null), PARAMS.judgeMs)
+  const lines = cands.map((c, i) => `${i + 1}. [${ago(c.at, now)}] ${c.kind === 'job' ? `정기 작업: ${short(c.text, 240)}` : c.kind === 'turn' ? `요청: ${short(c.prompt, 240)}` : `맥락: ${short(c.text, 400)} (이 맥락에서 이미 한 일)`}`)
+  return withTimeout(chatJson(cands.some((c) => c.kind === 'job') ? JUDGE_SYS + JOB_NOTE : JUDGE_SYS, `지금(${now.toISOString().slice(0, 10)}) 요청: ${short(message, 600)}\n\n이전 기록:\n${lines.join('\n')}`, { maxTokens: 60, temperature: 0, think: false, timeoutMs: PARAMS.judgeMs }).catch(() => null), PARAMS.judgeMs)
 }
 
 // 주인별 메인 채팅 턴(요청 → 답)을 맥락별로 한 번에(items.turnsOf 와 같은 짝짓기, 대화 id 와 함께)
@@ -115,15 +123,15 @@ export async function findRepeat(me, { threadId, message, userMsgId = null }) {
   const t0 = Date.now()
   const work = (async () => {
     const vc = await viewerOf(me)
-    const contexts = await contextsFor(vc, { threadId })
-    if (!contexts.length) return null
+    const [contexts, jobs] = await Promise.all([contextsFor(vc, { threadId }), import('../teamJobs/offers.js').then((m) => m.jobUnits(me)).catch(() => [])])
+    if (!contexts.length && !jobs.length) return null
     const owners = [...new Set(contexts.filter((c) => atLeast(c.depth, 'content')).map((c) => c.owner))]
     const byConv = await turnsByOwner(owners)
     // 바로 앞 내 요청(같은 대화)을 30분 안에 같은 문장으로 다시 보낸 것은 「다시 시켜 보기」다
     const [prev] = userMsgId ? await q(`select id, content->>'text' as text, created_at from pro_messages where thread_id = $1 and role = 'user' and kind = 'text' and id <> $2 and created_at <= (select created_at from pro_messages where id = $2) order by created_at desc limit 1`, [threadId, userMsgId]) : []
     if (prev && norm(prev.text) === norm(message) && Date.now() - new Date(prev.created_at) < PARAMS.retryMin * 6e4) return null
     const skipTurn = (t) => t.ask_id === String(userMsgId)
-    const units = unitsOf(contexts, byConv, { skipTurn })
+    const units = [...unitsOf(contexts, byConv, { skipTurn }), ...jobs.map((j) => jobUnit({ ...j, owner_name: personName(vc.org, j.owner), at: new Date() }))]
     if (!units.length) return null
     const [mv, ...uv] = await vectors([message, ...units.map((u) => u.text)])
     units.forEach((u, i) => { u.score = cosine(mv, uv[i]) })
@@ -148,6 +156,7 @@ export async function repeatAnswer(me, id, n = 0) {
   if (!row) throw new ContextError(404, '없는 카드입니다')
   const hit = row.hits?.[Number(n)]
   if (!hit) throw new ContextError(404, '없는 후보입니다')
+  if (hit.kind === 'job') throw new ContextError(400, '구독해서 받는 작업입니다')
   const vc = await viewerOf(me)
   const view = await contextView(vc, hit.conv, { threadId: row.thread_id })
   // 제목만 보이면 볼 답이 없다 — 카드의 「요청하기」로(같은 팀은 자동 허용). 회수된 뒤에도 여기로 온다(답은 복사해 두지 않았다)

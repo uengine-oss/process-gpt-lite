@@ -56,7 +56,8 @@ export function projectRefusal({ busy = false, task = false, schedules = [] } = 
 /** why a conversation of the chat cannot go to the trash now, or null — the chat as lib/conversationMove.js inChat reads it, and the chat's turns
  *  not finished (lib/turns.js unsettled) */
 export function conversationRefusal(c, live = []) {
-  if (CM.STANDING.includes(c.kind)) {
+  // (a subscription's conversation — lib/teamJobs — may go: the person can end it, and one that goes on starts a new conversation row)
+  if (CM.STANDING.includes(c.kind) && c.kind !== 'subscription') {
     return fail(409, c.kind === 'schedule'
       ? L('예약 작업의 대화는 지울 수 없어요. 실행 결과가 계속 채팅으로 와요. 예약 작업을 먼저 지워 주세요.', "A scheduled task's conversation can't be deleted — its runs keep coming to the chat. Delete the scheduled task first.")
       : L('브리프 대화는 지울 수 없어요. 새 브리프가 계속 채팅으로 와요.', "The briefs' conversation can't be deleted — new briefs keep coming to the chat."), 'standing')

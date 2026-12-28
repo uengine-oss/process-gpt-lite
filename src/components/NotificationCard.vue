@@ -47,9 +47,11 @@ const { down, move, up } = sw
 const teamVerb = (title) => (/나를 언급했어요|\bmentioned you\b/.test(title || '') ? '멘션' : /공유했어요|\sshared\s/.test(title || '') ? '공유' : /님이 물어봤어요|\basked you something\b/.test(title || '') ? '질문' : '멘션')
 // the AI waiting on me (server lib/askPerson.js): what it waits for
 const ASK_VERB = { question: '질문', approval: '승인', login: '로그인', hands: '확인' }
-const verb = computed(() => props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'awareness' ? '상황' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
+// 정기 작업 나누기(server lib/teamJobs): 구독한 작업의 새 결과 · 내 작업에 온 주기 변경 요청 · 함께 쓰는 작업의 바뀐 사정
+const JOB_VERB = { job_result: '결과', job_ask: '요청', job_news: '소식' }
+const verb = computed(() => JOB_VERB[props.n.type] ? JOB_VERB[props.n.type] : props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'awareness' ? '상황' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
 // process-gpt's own notification types share the table
-const kinds = { away_back: '자리 비움 대신 답', awareness: '휴대폰 상황인식', alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '지식 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork' }
+const kinds = { away_back: '자리 비움 대신 답', awareness: '휴대폰 상황인식', alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '지식 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork', job_result: '구독한 작업', job_ask: '함께 쓰는 작업', job_news: '함께 쓰는 작업' }
 const when = computed(() => {
   const d = new Date(props.n.at)
   const mins = Math.round((Date.now() - d) / 60000)
@@ -109,6 +111,9 @@ async function act(choice) {
   if (!choice && /^\/(projects|routines|settings)\//.test(String(props.n.url || ''))) { app.dismissNotification(props.n); return router.push(props.n.url) }
   // a scheduled run's result opens the task's own conversation in the chat (server lib/missions.js chatUrl)
   if (!choice && /^\/chat\/c\/[^/?#]+$/.test(String(props.n.url || ''))) { app.dismissNotification(props.n); return router.push(props.n.url) }
+  // a shared periodic task's request or news (server lib/teamJobs/service.js): the team page, at that task when it names one. Putting the card
+  // away — here or with ✕ — only checks the notice: the subscription and an open request stay on the team page
+  if (!choice && /^\/team-activity(\?|$)/.test(String(props.n.url || ''))) { app.dismissNotification(props.n); return router.push(props.n.url) }
   // a teammate the AI asked for me answered, or has not yet (server lib/askTeammate.js): the chat where I asked
   if (!choice && props.n.type === 'ask_teammate' && props.n.url === '/chat') { app.dismissNotification(props.n); return router.push('/chat') }
   // a work item opens its instance page, where its form is (InstanceHeader 「내 입력이 필요해요」); the
@@ -163,7 +168,7 @@ async function act(choice) {
       </template>
       <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
       <button v-if="n.type === 'alarm_strong' || (n.level === 'urgent' && n.type !== 'awareness')" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
-      <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : '열기' }}</button>
+      <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : n.type === 'job_result' ? '결과 보기' : n.type === 'job_ask' ? '요청 보기' : n.type === 'job_news' ? '팀 화면에서 보기' : '열기' }}</button>
       <p v-if="actErr" class="ierr" data-test="notice-act-error">{{ actErr }}</p>
     </div>
   </div>
@@ -182,7 +187,9 @@ async function act(choice) {
 .away_back .verb { background: #6b4fe0; }
 .context_sensitive .verb { background: #c2410c; }
 .context_access_result .verb, .context_access_digest .verb { background: #2a78d6; }
-.mission .verb { background: #3d3d3a; }
+.mission .verb, .job_result .verb { background: #3d3d3a; }
+.job_ask .verb { background: #7a5af5; }
+.job_news .verb { background: #2a78d6; }
 .agenda .verb { background: #0f8a7e; }
 .awareness .verb { background: #5b6b7f; }
 .agenda_trip .verb { background: #c2570c; }

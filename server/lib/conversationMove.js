@@ -36,7 +36,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail = (status, message, code, extra = {}) => Object.assign(new Error(message), { status, ...(code ? { code } : {}), ...extra })
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t }
 // conversations that keep receiving their own runs in the chat (lib/ownConversations.js): not moved
-export const STANDING = ['schedule', 'brief']
+export const STANDING = ['schedule', 'brief', 'subscription']
 // an id the screen makes for an old run or brief it cannot name yet (src/convOf.js) — no request ever sends it as a person's own
 const screenOnly = (id) => /^(sched-old-|brief-old)/.test(String(id))
 const validConv = (cid) => { const s = String(cid || ''); return s && s.length <= 200 && !screenOnly(s) ? s : null }
@@ -169,6 +169,7 @@ function refusal(c, user) {
   if (STANDING.includes(c.kind)) {
     return fail(409, c.kind === 'schedule'
       ? L('예약 작업의 대화는 옮길 수 없어요. 실행 결과가 계속 채팅으로 와요.', "A scheduled task's conversation can't be moved — its runs keep coming to the chat.")
+      : c.kind === 'subscription' ? L('구독한 작업의 대화는 옮길 수 없어요. 새 결과가 계속 채팅으로 와요.', "A subscribed task's conversation can't be moved — new results keep coming to the chat.")
       : L('브리프 대화는 옮길 수 없어요. 새 브리프가 계속 채팅으로 와요.', "The briefs' conversation can't be moved — new briefs keep coming to the chat."), 'standing')
   }
   const live = turns.unsettled({ userId: user.id, threadId: c.main.id })
