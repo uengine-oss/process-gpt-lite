@@ -810,11 +810,11 @@ test('PDF 는 이름 붙은 동작이고 다른 동작과 한 줄에 선다 — 
   assert.deepEqual([replyOf(out, 'p2').ok, replyOf(out, 'p2').code], [false, 'pdf-too-large'])
   // the operation's own end: 60 s, by the same code
   const real = globalThis.setTimeout
-  let limit = 0
+  const limits = [] // (another timer of this process may be set meanwhile)
   driver.pdf = () => new Promise(() => {})
-  globalThis.setTimeout = (fn, ms, ...a) => { limit = ms; return real(fn, 5, ...a) }
+  globalThis.setTimeout = (fn, ms, ...a) => { limits.push(ms); return real(fn, 5, ...a) }
   try { await svc.handle({ type: 'browser', id: 'p3', op: 'pdf', args: {} }) } finally { globalThis.setTimeout = real }
-  assert.deepEqual([limit, replyOf(out, 'p3').code], [60_000, 'pdf-timeout'])
+  assert.deepEqual([limits.includes(60_000), replyOf(out, 'p3').code], [true, 'pdf-timeout'], limits.join(' '))
   assert.ok(logs.some((l) => /^\[browser\] pdf timeout after \d+ms$/.test(l)), logs.join(' | '))
 })
 

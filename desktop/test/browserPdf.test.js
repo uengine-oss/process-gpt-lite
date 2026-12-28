@@ -100,7 +100,15 @@ const pdfOf = (v) => {
   const raw = buf.toString('latin1')
   // (its words, where the machine has pdftotext — else null)
   let words = null
-  if (PDFTOTEXT) { const r = spawnSync(PDFTOTEXT, ['-enc', 'UTF-8', '-', '-'], { input: buf, maxBuffer: 64 * 1024 * 1024 }); assert.equal(r.status, 0, String(r.stderr)); words = r.stdout.toString('utf8') }
+  // (from a file: the pdftotext of Windows machines — Xpdf's — reads no stdin)
+  if (PDFTOTEXT) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-pdf-words-')), file = path.join(dir, 'page.pdf')
+    dirs.push(dir)
+    fs.writeFileSync(file, buf)
+    const r = spawnSync(PDFTOTEXT, ['-enc', 'UTF-8', file, '-'], { maxBuffer: 64 * 1024 * 1024 })
+    assert.equal(r.status, 0, String(r.stderr))
+    words = r.stdout.toString('utf8')
+  }
   return { pages: (raw.match(/\/Type\s*\/Page\b(?!s)/g) || []).length, box: /\/MediaBox\s*\[([^\]]+)\]/.exec(raw)?.[1].trim().split(/\s+/).map(Number), words }
 }
 
