@@ -7,10 +7,10 @@
 //   · 이루었다는 확인은 op 에 없다. 확인은 언제나 POST …/goals/checks/:check 이고 주인만 한다. 퍼센트는 어디에도 없다.
 //   · 뜻은 보지 않는다. 여기서 보는 것은 있는 것인지 · 길이 · 날짜의 꼴 · 순서뿐이다.
 
-export const LIMITS = { ops: 200, startOps: 1500, initiatives: 12, checksPerLevel: 40, text: 120, about: 120, title: 60, longAbout: 200, who: 40 }
-export const OPS = ['move_check', 'add_check', 'edit_check', 'remove_check', 'describe_level', 'set_target', 'add_initiative', 'edit_initiative', 'remove_initiative', 'rename_wire']
+export const LIMITS = { ops: 200, startOps: 1500, initiatives: 12, checksPerLevel: 40, customWires: 2, levels: [3, 6], levelName: 40, text: 120, about: 120, title: 60, longAbout: 200, who: 40 }
+export const OPS = ['move_check', 'add_check', 'edit_check', 'remove_check', 'describe_level', 'set_target', 'add_initiative', 'edit_initiative', 'remove_initiative', 'rename_wire', 'add_wire']
 // what only the project's owner may do; the rest also a person the owner gave the plan to (canPlan)
-export const OWNER_OPS = ['rename_wire']
+export const OWNER_OPS = ['rename_wire', 'add_wire']
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 const arr = (x) => (Array.isArray(x) ? x : [])
@@ -40,6 +40,8 @@ export const WORDS = {
   bad_id: ['새로 만든 것의 번호가 맞지 않아요.', "The new item's id isn't right."],
   full_level: [`한 단계에는 ${LIMITS.checksPerLevel}개까지 둘 수 있어요.`, `A level holds up to ${LIMITS.checksPerLevel} checkpoints.`],
   too_many_initiatives: [`과제는 ${LIMITS.initiatives}개까지예요.`, `Up to ${LIMITS.initiatives} initiatives.`],
+  too_many_wires: [`따로 더하는 줄은 ${LIMITS.customWires}개까지예요.`, `Up to ${LIMITS.customWires} rows of your own.`],
+  bad_levels: [`단계는 ${LIMITS.levels[0]}~${LIMITS.levels[1]}개이고, 단계마다 이름이 있어야 해요.`, `A row has ${LIMITS.levels[0]}–${LIMITS.levels[1]} levels, each with a name.`],
   empty_wire: ['줄마다 확인할 것이 하나는 있어야 해요.', 'Every row needs at least one checkpoint.'],
   owner_only: ['프로젝트 주인만 할 수 있어요.', "Only the project's owner can do this."],
 }
@@ -156,7 +158,7 @@ function onto(b, put, op) {
 const must = (x, code) => { if (!x) throw new BoardError(code); return x }
 const levelAt = (wire, n) => must(wire.levels.find((l) => l.n === n), 'no_level')
 const place = (level, check, before) => { const i = before ? level.checks.findIndex((c) => c.id === before) : -1; level.checks.splice(i < 0 ? level.checks.length : i, 0, check) }
-const fresh = (b, id) => { if (!isTemp(id) || findCheck(b, id) || initiativeOf(b, id)) throw new BoardError('bad_id'); return id }
+const fresh = (b, id) => { if (!isTemp(id) || findCheck(b, id) || initiativeOf(b, id) || b.wires.some((w) => w.id === id)) throw new BoardError('bad_id'); return id }
 const initiativeRef = (b, x) => (x === null || x === undefined || x === '' ? null : must(initiativeOf(b, x), 'no_initiative').id)
 const titleOf = (x) => must(clean(x, LIMITS.title), 'no_title')
 const short = (s) => (s.length > 40 ? `${s.slice(0, 39)}…` : s)
@@ -242,6 +244,17 @@ const DO = {
     w.title = title || w.frame; w.renamed = !!title && title !== w.frame
     return [`줄 이름: ${was} → ${w.title}`, `Renamed the row ${was} → ${w.title}`]
   },
+  // a row of the project's own, beside the frame's seven: its name, viewpoint and levels. Nothing takes such a row out but going back on the change that
+  // put it in (undoOn). The server refuses to save one with nothing to check (projectBoard.js)
+  add_wire(b, op) {
+    if (b.wires.filter((w) => w.key === 'custom').length >= LIMITS.customWires) throw new BoardError('too_many_wires')
+    const id = fresh(b, op.id), title = titleOf(op.title), names = arr(op.levels).map((x) => clean(x, LIMITS.levelName)), about = clean(op.about, LIMITS.longAbout)
+    if (names.length < LIMITS.levels[0] || names.length > LIMITS.levels[1] || names.some((x) => !x)) throw new BoardError('bad_levels')
+    const views = [...arr(b.views).map((v) => v.key), ...b.wires.map((w) => w.view)]
+    b.wires.push({ id, key: 'custom', view: views.includes(op.view) ? op.view : views[0], title, frame: null, renamed: false, ...(about ? { about } : {}), ...(op.by === 'assistant' ? { by: 'assistant' } : {}),
+      levels: names.map((name, i) => ({ id: `${id}.${i + 1}`, n: i + 1, name, about: null, abouts: {}, checks: [] })) })
+    return [`줄 더함: ${title}`, `Added the row ${title}`]
+  },
 }
 // The ops, in order, onto a copy of the board. Any one that cannot be done throws (BoardError: code, at — its place) and nothing is done.
 // owner: may do what only the owner may · max: how many at once → { board, changes: [{ op, i, ko, en }], leveled, touched: ids whose place an op named }
@@ -265,10 +278,11 @@ export function applyOps(board, ops, { owner = !!board.canEdit, max = LIMITS.ops
 
 // ---------- what changed, and back ----------
 // A board as parts, each by a key: k — a checkpoint's place and fields (never its judgements: those stay with it and are not undone here) · i — an
-// initiative · d — a level's words (d:<level>, d:<level>/<initiative>) · t — a milestone's level · n — a name a person gave a row
+// initiative · w — a row of the project's own · d — a level's words (d:<level>, d:<level>/<initiative>) · t — a milestone's level · n — a name a person gave a row
 function partsMap(b) {
   const m = new Map()
   for (const w of b.wires) {
+    if (w.key === 'custom') m.set(`w:${w.id}`, { view: w.view, levels: w.levels.map((l) => l.name) })
     if (w.renamed) m.set(`n:${w.id}`, w.title)
     for (const l of w.levels) {
       if (l.about) m.set(`d:${l.id}`, l.about)
@@ -296,9 +310,9 @@ export function undoOn(board, detail, gone = new Map()) {
   const b = derive(copy(board)), touched = new Set()
   let n = 0
   const levels = new Map(b.wires.flatMap((w) => w.levels.map((l) => [l.id, l])))
-  const keys = Object.keys(detail?.after || {}).sort((x, y) => 'indtk'.indexOf(x[0]) - 'indtk'.indexOf(y[0]))
+  const keys = Object.keys(detail?.after || {}).sort((x, y) => 'indtkw'.indexOf(x[0]) - 'indtkw'.indexOf(y[0]))
   const back = (o, was, is, fields) => { let did = false; for (const f of fields) if (!same(was[f], is[f]) && same(o[f], is[f])) { o[f] = was[f] ?? null; did = true } return did }
-  const dropped = []
+  const dropped = [], rows = []
   for (const k of keys) {
     const was = detail.before?.[k] ?? null, is = detail.after[k] ?? null, id = k.slice(2), [at, sub] = id.split('/')
     if (k[0] === 'i') {
@@ -306,6 +320,8 @@ export function undoOn(board, detail, gone = new Map()) {
       if (was && is) { if (i && back(i, was, is, ['title', 'about', 'lead', 'starts', 'due'])) n += 1 }
       else if (was && !i) { b.initiatives.push({ id, ...was, ...(gone.get(id)?.from ? { from: gone.get(id).from } : {}) }); n += 1 }
       else if (!was && i) dropped.push(i)
+    } else if (k[0] === 'w') {
+      if (!was && b.wires.some((w) => w.id === id)) rows.push(id)
     } else if (k[0] === 'n') {
       const w = b.wires.find((x) => x.id === id)
       if (w && same(w.renamed ? w.title : null, is) && (was || w.frame)) { w.title = was || w.frame; w.renamed = !!was; n += 1 }
@@ -339,6 +355,13 @@ export function undoOn(board, detail, gone = new Map()) {
     if (b.wires.some((w) => allChecks(w).some((c) => c.initiative === i.id))) continue
     b.initiatives = b.initiatives.filter((x) => x !== i)
     for (const l of levels.values()) delete l.abouts[i.id]
+    n += 1
+  }
+  // (a row it added, too, once nothing is left to check on it)
+  for (const id of rows) {
+    if (allChecks(b.wires.find((w) => w.id === id)).length) continue
+    b.wires = b.wires.filter((w) => w.id !== id)
+    for (const [m, t] of Object.entries(b.targets)) { delete t[id]; if (!Object.keys(t).length) delete b.targets[m] }
     n += 1
   }
   return { board: derive(b), n, touched: [...touched] }

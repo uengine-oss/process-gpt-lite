@@ -33,7 +33,8 @@
   "limits": {
     "outside": { "kinds": ["outside"], "person": { "n": 10, "minutes": 60 }, "company": { "n": 40, "minutes": 1440 } },
     "questions": { "kinds": ["interview", "draft"], "person": { "n": 10, "minutes": 60 } },
-    "skills": { "kinds": ["skills"], "person": { "n": 30, "minutes": 60 } }
+    "skills": { "kinds": ["skills"], "person": { "n": 30, "minutes": 60 } },
+    "say": { "kinds": ["say"], "person": { "n": 30, "minutes": 60 } }
   },
   "sources": ["github"],
   "trustedOwners": ["anthropics"],

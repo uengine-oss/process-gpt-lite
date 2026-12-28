@@ -3,6 +3,7 @@
 import express from 'express'
 import * as B from '../lib/projectBoard.js'
 import { say } from '../lib/projectBoardSay.js'
+import { settle } from '../lib/projectBoardChat.js'
 
 const send = (res, p) => p.then((x) => res.json(x)).catch((e) => {
   if (!e.status) console.warn('[board]', e.stack || e.message)
@@ -13,8 +14,10 @@ export function projectBoardRoutes(auth) {
   r.get(at, auth, (req, res) => send(res, B.readFor(req.user.id, req.params.id)))
   // {rev, ops, via?}
   r.post(`${at}/ops`, auth, (req, res) => send(res, B.save(req.user.id, req.params.id, req.body || {})))
-  // {text, rev} → {ops, note, asks?}: what the words mean, as ops — nothing is saved
+  // {text, rev, ops?} → {ops, note, asks?}: what the words mean, as ops — nothing is saved. ops: the changes on the screen that are not saved yet
   r.post(`${at}/say`, auth, (req, res) => send(res, say(req.user, req.params.id, req.body || {})))
+  // {messageId, choice: save · cancel · answer · again, answers?} — the card a room's words got (lib/projectBoardChat.js)
+  r.post(`${at}/card`, auth, (req, res) => send(res, settle(req.user, req.params.id, req.body || {})))
   // {changeId} · {chipId}
   r.post(`${at}/revert`, auth, (req, res) => send(res, B.revert(req.user.id, req.params.id, req.body || {})))
   // {userIds}

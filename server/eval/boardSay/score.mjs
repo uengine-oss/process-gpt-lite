@@ -1,12 +1,17 @@
 // 말로 고치기의 채점 — 모델이 낸 연산과 기대한 연산을 각각 견본 보드에 올려, 바뀐 것이 같은지 본다(연산을 어떻게 나눠 썼는지는 보지 않는다).
 // 순수한 함수뿐이다. 실제 모델로 재는 것은 measure.mjs, 채점이 틀린 답을 가려내는지는 server/test/projectBoardSay.test.js 가 본다.
 import fs from 'node:fs'
-import { applyOps, diffOf, derive, isTemp } from '../../shared/boardOps.js'
-import { sample } from '../../test/fixtures/goalsBoard.mjs'
+import { applyOps, diffOf, derive, LIMITS } from '../../shared/boardOps.js'
+import { sample, frame, OPS as START, TODAY } from '../../test/fixtures/goalsBoard.mjs'
 
 export const CASES = JSON.parse(fs.readFileSync(new URL('./cases.json', import.meta.url), 'utf8')).cases
+// A draft nothing of which is saved: the bare frame with the AI's ops on it, and a row of the project's own — everything on it has an id of the page's (new:…)
+const OWN_ROW = [{ op: 'add_wire', id: 'new:safety', title: '안전', view: 'work', levels: ['위험을 앎', '교육을 마침', '사고 없이 이어짐'], by: 'assistant' },
+  ...['창고마다 위험한 자리를 적었다', '작업자 모두 장비 교육을 받았다', '한 달 동안 사고가 없었다'].map((text, i) => ({ op: 'add_check', id: `new:safety-${i + 1}-1`, wire: 'new:safety', level: i + 1, text, by: 'assistant' }))]
+const draft = () => ({ ...applyOps(frame(), [...START, ...OWN_ROW], { owner: true, max: LIMITS.startOps }).board, today: TODAY })
 // the sample board, dressed for a case
 export function boardFor(name) {
+  if (name === 'draft') return draft()
   const b = sample(), row = (k) => b.wires.find((w) => w.key === k)
   if (name === 'stages') {
     ['1단계 구축', '2단계 확대', '3단계 정착'].forEach((t, i) => { b.milestones[i].title = t })
@@ -30,7 +35,7 @@ const parse = (k) => { const [at, sub] = k.slice(2).split('/'); return { kind: k
 function changed(board, ops, { owner, order }) {
   const done = applyOps(board, ops, { owner }), d = diffOf(board, done.board, done.touched)
   if (!d) return new Map()
-  const names = new Map(), nameOf = (id) => { if (!isTemp(id)) return id; if (!names.has(id)) names.set(id, `new${names.size + 1}`); return names.get(id) }
+  const made = new Set(ops.filter((o) => o.id).map((o) => o.id)), names = new Map(), nameOf = (id) => { if (!made.has(id)) return id; if (!names.has(id)) names.set(id, `new${names.size + 1}`); return names.get(id) }
   // (by the order they stand in the ops)
   for (const o of ops) if (o.op === 'add_initiative') nameOf(o.id)
   for (const o of ops) if (o.op === 'add_check') nameOf(o.id)
@@ -57,8 +62,18 @@ function differs(want, got, mask) {
   }
   return why
 }
+// What the person reads carries none of our own names: the numbers the model was given (w1 · c12 …), nor a row's key. Only the shape of a token is looked at
+const KEYS = ['opportunity', 'stakeholders', 'requirements', 'result', 'work', 'team', 'way']
+export function inner(answer, lang = 'ko') {
+  const said = [answer.note, ...(answer.asks || []).flatMap((a) => [a.text, ...a.options])].filter(Boolean)
+  return said.flatMap((s) => s.match(/[A-Za-z][A-Za-z0-9_]*/g) || []).filter((t) => /^[wcimpn]\d{1,3}$/.test(t) || (lang !== 'en' && KEYS.includes(t)))
+}
 // answer: lib/projectBoardSay.js plan's → [] when right, or why not
 export function judge(c, board, answer) {
+  const names = inner(answer, c.lang)
+  return [...ofBoard(c, board, answer), ...(names.length ? [`our own names in what the person reads: ${names.join(', ')}`] : [])]
+}
+function ofBoard(c, board, answer) {
   const e = c.expect, owner = c.owner !== false, asked = !!answer.asks?.length
   if (e.ask) return asked ? (answer.ops.length ? ['asked and changed too'] : []) : [answer.ops.length ? 'changed without asking' : `did not ask: ${answer.note}`]
   if (e.none) return answer.ops.length ? ['changed what it should not'] : answer.note || asked ? [] : ['said nothing']
@@ -72,10 +87,10 @@ export function judge(c, board, answer) {
 // ---------- a stand-in for the model ----------
 // The answer a model would give for these ops, in the numbers of the material it was handed (refs)
 export function answerFor(expect, refs) {
-  if (expect.ask) return { ops: [], asks: [{ text: '어느 것인가요?', options: ['하나', '둘'] }], note: '' }
+  if (expect.ask) return { ops: [], asks: [{ text: '어느 것인가요?', options: [{ text: '', wire: 'w1', level: 1, item: null }, { text: '둘 다', wire: null, level: null, item: null }] }], note: '' }
   if (expect.none) return { ops: [], asks: [], note: '보드에서 직접 해 주세요.' }
-  const ref = (kind, id) => { if (isTemp(id)) return `n${1 + temps.indexOf(id)}`; for (const [k, r] of refs) if (r.kind === kind && r.id === id) return k; throw new Error(`no ${kind} ${id} on the board`) }
   const temps = expect.ops.filter((o) => o.id).map((o) => o.id), plain = (v) => (typeof v === 'string' ? v.replace(/^~/, '') : v)
+  const ref = (kind, id) => { if (temps.includes(id)) return `n${1 + temps.indexOf(id)}`; for (const [k, r] of refs) if (r.kind === kind && r.id === id) return k; throw new Error(`no ${kind} ${id} on the board`) }
   return { asks: [], note: '이렇게 바꿀게요.', ops: expect.ops.map(({ op, ...o }) => {
     const field = (name, v) => ({ name, value: v === null ? null : name === 'initiative' ? ref('initiative', v) : name === 'before' ? ref('check', v) : v?.userId ? ref('person', v.userId) : plain(v?.text ?? v) })
     const [kind, id] = o.id ? ['', o.id] : o.check ? ['check', o.check] : o.milestone ? ['milestone', o.milestone] : op.endsWith('_initiative') ? ['initiative', o.initiative] : ['', null]

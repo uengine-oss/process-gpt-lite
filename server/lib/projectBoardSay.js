@@ -2,6 +2,8 @@
 //   · 저장하지 않는다. 답은 연산과 한마디뿐이고, 화면이 미리 보인 뒤 사람이 저장하면 그때 POST …/board/ops 로 간다(권한과 판 번호는 거기서 또 본다).
 //   · 무엇을 가리키는지는 모델이 고른다. 코드는 모델에게 준 번호(c1 · m1 · i1 · p1)를 진짜 id 로 되돌리고, server/shared/boardOps.js 로 되는 것인지만 본다.
 //   · 분명하지 않으면 묻는다(asks). 묻는 답에는 연산이 없다: 알아들은 데까지만 고치면 무엇이 빠졌는지 사람이 모른다.
+//   · 물을 때 고를 답은 모델이 줄 · 단계 · 항목의 번호로 가리키고, 사람이 읽을 이름은 여기서 보드의 것으로 만든다(labelOf). 모델에게 준 번호가 화면에 나가지 않는다.
+//   · 정하기 전의 초안이나 아직 저장하지 않은 연산(ops)을 함께 받으면 그것을 얹은 보드에서 판단한다. 받은 연산도 저장할 때와 같이 확인한다(projectBoard.js withOps).
 //   · 이루었다는 확인 · 목표 · 마일스톤의 날짜에는 연산이 없다. 그런 말에는 어디서 하는지만 답한다. 모델이 근거(from · found)나 by 를 적을 자리도 없다.
 import crypto from 'node:crypto'
 import { config } from '../config.js'
@@ -12,10 +14,11 @@ import * as B from './projectBoard.js'
 import { goalsSkill, promptOf } from './projectGoals.js'
 import { countCall } from './projectCalls.js'
 import { codeOf } from './projectGoalJobs.js'
-import { applyOps, diffOf, wordOf, BoardError, OPS } from '../shared/boardOps.js'
+import { applyOps, diffOf, wordOf, findCheck, BoardError, OPS } from '../shared/boardOps.js'
 
 // (a company's skill may set its own under rules.say)
 export const SAY = { chars: 1000, tokens: 8000, timeoutMs: 40000, asks: 3, options: 6 }
+const SAY_LIMIT = { kinds: ['say'], person: { n: 30, minutes: 60 } }
 const FIELDS = ['text', 'title', 'about', 'initiative', 'assignee', 'lead', 'starts', 'due', 'before']
 const arr = (x) => (Array.isArray(x) ? x : [])
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -26,9 +29,9 @@ const orNull = (x) => ({ ...x, type: [x.type, 'null'] })
 const obj = (properties) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties })
 const str = { type: 'string' }
 export const SCHEMA = { name: 'board_change', schema: obj({
-  ops: { type: 'array', items: obj({ op: { type: 'string', enum: OPS }, item: orNull(str), wire: orNull(str), level: orNull({ type: 'integer' }),
+  ops: { type: 'array', items: obj({ op: { type: 'string', enum: OPS.filter((o) => o !== 'add_wire') }, item: orNull(str), wire: orNull(str), level: orNull({ type: 'integer' }),
     fields: { type: 'array', items: obj({ name: { type: 'string', enum: FIELDS }, value: orNull(str) }) } }) },
-  asks: { type: 'array', items: obj({ text: str, options: { type: 'array', items: str } }) },
+  asks: { type: 'array', items: obj({ text: str, options: { type: 'array', items: obj({ text: str, wire: orNull(str), level: orNull({ type: 'integer' }), item: orNull(str) }) } }) },
   note: str }) }
 
 // ---------- the board, as the model reads it ----------
@@ -40,8 +43,8 @@ export function material(board, { owner = false, today = board.today, en = isEn(
   board.initiatives.forEach((x, n) => add(`i${n + 1}`, 'initiative', x.id))
   const ms = [...board.milestones].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   ms.forEach((m, n) => add(`m${n + 1}`, 'milestone', m.id))
-  let own = 0, k = 0
-  for (const w of board.wires) add(w.key === 'custom' ? `x${own += 1}` : w.key, 'wire', w.id)
+  let k = 0
+  board.wires.forEach((w, n) => add(`w${n + 1}`, 'wire', w.id))
   const who = (x) => (x ? ` ${en ? 'assignee' : '담당'} ${short.get(`person:${x.userId}`) || t(x.text)}` : '')
   const days = (x) => (x.starts || x.due ? ` ${x.starts || ''}~${x.due || ''}` : '')
   const out = [], head = (ko, eng) => out.push(`${out.length ? '\n' : ''}## ${en ? eng : ko}`)
@@ -105,6 +108,18 @@ export function toOps(list, refs, tag = crypto.randomBytes(3).toString('hex')) {
   })
 }
 
+// ---------- the answers to choose from, as the person reads them ----------
+// o: { text, wire, level, item } — what it points at is named as the board names it; its own words stand only where it points at nothing on the board
+export function labelOf(o, board, refs, en = isEn()) {
+  if (typeof o === 'string') return clean(o, 80)
+  const at = (x) => refs.get(String(x ?? '').trim()), q = (x) => (en ? `“${x}”` : `「${x}」`)
+  const r = at(o?.item), w = at(o?.wire)?.kind === 'wire' ? board.wires.find((x) => x.id === at(o.wire).id) : r?.kind === 'wire' ? board.wires.find((x) => x.id === r.id) : null
+  const l = w?.levels.find((x) => x.n === o?.level)
+  const name = { check: () => findCheck(board, r.id)?.check.text, initiative: () => board.initiatives.find((x) => x.id === r.id)?.title, milestone: () => board.milestones.find((x) => x.id === r.id)?.title, person: () => board.people.find((x) => x.id === r.id)?.name }[r?.kind]?.()
+  const parts = [name && q(name), w && `${q(w.title)}${l ? (en ? ` level ${l.n} (${l.name})` : ` ${l.n}단계(${l.name})`) : ''}`].filter(Boolean)
+  return parts.length ? parts.join(' · ') : clean(o?.text, 80)
+}
+
 // What a sentence means on this board → { ops, note, asks? }. Reads and writes nothing; what cannot be done is said, not half done
 export async function plan({ board, text, sk, call, owner = false, today = board.today }) {
   const R = { ...SAY, ...(isObj(sk.rules.say) ? sk.rules.say : {}) }, { text: about, refs } = material(board, { owner, today })
@@ -112,7 +127,7 @@ export async function plan({ board, text, sk, call, owner = false, today = board
     { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: R.tokens, effort: 'low', timeoutMs: R.timeoutMs, schema: SCHEMA })
   if (!isObj(j) || !Array.isArray(j.ops)) throw Object.assign(new Error('the model gave no usable answer'), { llm: 'unread' })
   const note = clean(j.note, 300)
-  const asks = arr(j.asks).map((a) => ({ text: clean(a?.text, 200), options: [...new Set(arr(a?.options).map((x) => clean(x, 80)).filter(Boolean))].slice(0, R.options) })).filter((a) => a.text).slice(0, R.asks)
+  const asks = arr(j.asks).map((a) => ({ text: clean(a?.text, 200), options: [...new Set(arr(a?.options).map((x) => labelOf(x, board, refs)).filter(Boolean))].slice(0, R.options) })).filter((a) => a.text).slice(0, R.asks)
   if (asks.length) return { ops: [], note, asks }
   if (!j.ops.length) return { ops: [], note: note || L('보드에서 바꿀 것을 찾지 못했어요. 무엇을 어떻게 바꿀지 조금 더 적어 주세요.', "I couldn't find what to change on the board. Say a little more about what to change, and how.") }
   try {
@@ -126,17 +141,20 @@ export async function plan({ board, text, sk, call, owner = false, today = board
   }
 }
 
-// POST /threads/:id/board/say {text, rev} → { ops, note, asks? }
-export async function say(user, threadId, { text, rev } = {}, { call = forProject(threadId, chatJson) } = {}) {
-  const board = await B.readFor(user.id, threadId)
-  if (!board.canPlan) throw fail(403, L('프로젝트 주인이나 계획 관리를 맡은 사람만 고칠 수 있어요.', "Only the project's owner, or someone the owner gave the plan to, can change this."), 'not_planner')
+// POST /threads/:id/board/say {text, rev, ops?} → { ops, note, asks? }. ops: the changes on the person's screen that are not saved — a draft's, before the
+// goals are set, or their own. What comes back goes after them
+export async function say(user, threadId, { text, rev, ops } = {}, { call = forProject(threadId, chatJson) } = {}) {
+  const now = await B.readFor(user.id, threadId), draft = now.empty && Array.isArray(ops) && ops.length > 0
+  if (!(now.empty ? now.canEdit : now.canPlan)) throw fail(403, L('프로젝트 주인이나 계획 관리를 맡은 사람만 고칠 수 있어요.', "Only the project's owner, or someone the owner gave the plan to, can change this."), 'not_planner')
   const sk = await goalsSkill(), max = sk.rules.say?.chars || SAY.chars, words = String(text ?? '').trim()
   if (!words) throw fail(400, L('무엇을 바꿀지 적어 주세요.', 'Write what to change.'), 'no_text')
   if (words.length > max) throw fail(400, L(`한 번에 ${max}자까지 적을 수 있어요. 나눠서 적어 주세요.`, `Up to ${max} characters at a time. Write it in parts.`), 'too_long')
-  if (board.empty) throw fail(409, L('먼저 목표를 정해 주세요.', 'Set the goals first.'), 'not_set')
-  if (String(rev || '') !== String(board.rev)) throw fail(409, L('그사이 목표가 바뀌었어요. 다시 불러올게요.', 'The goals changed meanwhile. Loading them again.'), 'stale')
-  // (counted with the other small questions a person asks here: a limit of its own needs a kind in the log's table)
-  await countCall({ userId: user.id, group: 'skills', kind: 'skills', limits: sk.rules.limits })
+  if (now.empty && !draft) throw fail(409, L('먼저 목표를 정해 주세요.', 'Set the goals first.'), 'not_set')
+  if (!draft && String(rev || '') !== String(now.rev)) throw fail(409, L('그사이 목표가 바뀌었어요. 다시 불러올게요.', 'The goals changed meanwhile. Loading them again.'), 'stale')
+  const board = await B.withOps(user.id, threadId, now, ops)
+  // (a company's own copy of the skill may be from before this had a limit of its own)
+  const limits = sk.rules.limits?.say ? sk.rules.limits : { ...sk.rules.limits, say: SAY_LIMIT }
+  await countCall({ userId: user.id, group: 'say', kind: 'say', limits })
   try {
     const { code, ...r } = await plan({ board, text: words, sk, call, owner: board.canEdit })
     if (code) console.log(`[board] say refused: ${code}`)

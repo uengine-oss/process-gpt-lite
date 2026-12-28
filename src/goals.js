@@ -134,10 +134,11 @@ export function layDraft(bare, ops, rev = 'draft') {
 }
 // a row that came with nothing to confirm (the AI's answer for it did not come) gets one a level, as it always did — unless the person put some in (mine)
 export const fillOps = (board, mine = [], en = false) => list(board?.wires).filter((w) => w.levels.every((l) => !l.checks.length) && !list(mine).some((o) => ['add_check', 'move_check'].includes(o.op) && [w.id, w.key].includes(o.wire)))
-  .flatMap((w) => w.levels.map((l) => ({ op: 'add_check', id: `new:fill-${w.key}-${l.n}`, wire: w.id, level: l.n, text: en ? `“${l.name}” was confirmed` : `「${l.name}」에 이르렀는지 확인했어요`, by: 'assistant' })))
-// what 「이대로 정하기」 sends of the draft beside the board: the goals and the stakeholders, their row by its key (the board's rows are new)
+  .flatMap((w) => w.levels.map((l) => ({ op: 'add_check', id: `new:fill-${w.key === 'custom' ? w.id.replace(/^new:/, '') : w.key}-${l.n}`, wire: w.id, level: l.n, text: en ? `“${l.name}” was confirmed` : `「${l.name}」에 이르렀는지 확인했어요`, by: 'assistant' })))
+// what 「이대로 정하기」 sends of the draft beside the board: the goals and the stakeholders, their row by its key — one of the project's own by
+// what the draft's changes call it (server lib/projectReadOps.js add_wire)
 export function draftDoc(d) {
-  const key = (id) => { const w = list(d?.wires).find((x) => x.id === id || x.key === id); return w && w.key !== 'custom' ? w.key : null }
+  const key = (id) => { const w = list(d?.wires).find((x) => x.id === id || x.key === id); return !w ? null : w.key === 'custom' ? `new:${w.id}` : w.key }
   return { goals: list(d?.goals).map((g) => ({ ...g, wire: key(g.wire) })), stakeholders: list(d?.stakeholders).map((h) => ({ ...h, wire: key(h.wire) })) }
 }
 export const START_OPS = LIMITS.startOps
@@ -183,8 +184,8 @@ export function backToForm(first, input) {
   for (const a of f.asks) a.text = list(input.answers).find((x) => x.id === a.id)?.a || ''
   return f
 }
-// what stays with a goal once it is set: the room's messages and files, and the mail (the others are shown here only)
-export const staysWith = (e) => !!(e?.messageId || e?.mail)
+// what stays with a goal once it is set: the room's messages and files, a document of the project's folder, and the mail (the others are shown here only)
+export const staysWith = (e) => !!(e?.messageId || e?.mail || folderFile(e?.file))
 const FROM = { message: ['대화에서', 'From the chat'], file: ['파일에서', 'From a file'], mail: ['받은 메일에서', 'From a received mail'], principles: ['프로젝트 원칙에서', "From the project's principles"], topic: ['대화 주제 요약에서', "From a topic's summary"], milestone: ['마일스톤에서', 'From a milestone'], card: ['시작 카드에서', 'From the start card'] }
 export const sourceText = (e, en = false) => `${(FROM[e?.kind] || ['프로젝트 자료에서', "From the project's material"])[en ? 1 : 0]}${e?.name ? ` · ${e.name}` : ''}`
 // what is being read, a line a step: done · now · next

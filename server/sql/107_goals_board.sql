@@ -12,6 +12,8 @@
 --   alter table pro_project_alphas drop column if exists title_by_person;
 --   alter table pro_project_alpha_states drop column if exists about;
 --   alter table pro_project_evidence drop column if exists name, drop column if exists place;
+--   delete from pro_project_call_log where kind = 'say';
+--   alter table pro_project_call_log drop constraint pro_project_call_log_kind, add constraint pro_project_call_log_kind check (kind in ('outside', 'interview', 'draft', 'skills'));
 --   commit;
 
 -- 근거가 문서일 때 화면에 보일 이름과 그 문서 안의 자리(「12쪽 그림」)
@@ -98,6 +100,14 @@ create table if not exists pro_project_read_chunks (
   constraint pro_project_read_chunks_once unique (project_id, user_id, fp, reader)
 );
 create index if not exists pro_project_read_chunks_used on pro_project_read_chunks (used_at);
+
+-- 말로 고치기는 스킬 찾기와 따로 센다
+do $$ begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.pro_project_call_log'::regclass and conname = 'pro_project_call_log_kind' and pg_get_constraintdef(oid) like '%say%') then
+    alter table pro_project_call_log drop constraint if exists pro_project_call_log_kind;
+    alter table pro_project_call_log add constraint pro_project_call_log_kind check (kind in ('outside', 'interview', 'draft', 'skills', 'say'));
+  end if;
+end $$;
 
 do $$
 declare t text;

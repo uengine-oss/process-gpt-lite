@@ -8,11 +8,11 @@ import { q } from './supa.js'
 import { L, isEn } from './lang.js'
 import * as PG from './projectGoals.js'
 import * as PMS from './projectMilestones.js'
-import { withProject, logChange, changesByIds } from './projectStore.js'
+import { withProject, logChange, changesByIds, postChangeChip } from './projectStore.js'
 import { load, write } from './projectGoalStore.js'
 import * as S from './projectBoardStore.js'
 import * as SRC from './projectSources.js'
-import { applyOps, undoOn, summaryOf, wordOf, BoardError, LIMITS } from '../shared/boardOps.js'
+import { applyOps, undoOn, summaryOf, wordOf, isTemp, BoardError, LIMITS } from '../shared/boardOps.js'
 
 export const KIND = 'plan'
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -59,21 +59,32 @@ function tidy(ops) {
     return out
   })
 }
+const refused = (e) => (e instanceof BoardError ? fail(e.code === 'owner_only' ? 403 : 400, wordOf(e.code, isEn()), e.code, { at: e.at }) : e)
+// The board (readFor's) with changes on it that are not saved — a draft's before the goals are set, or a person's own: asked the same as when they are
+// saved (what each may do, their shape, whose evidence), and nothing is written
+export async function withOps(userId, threadId, board, ops) {
+  if (!Array.isArray(ops) || !ops.length) return board
+  const own = tidy(ops), files = await SRC.filesOf(userId, threadId, own), s = SRC.sourcesIn([board.wires, board.initiatives])
+  let laid
+  try { laid = applyOps(board, own, { owner: board.canEdit, max: board.empty ? LIMITS.startOps : LIMITS.ops }).board } catch (e) { throw refused(e) }
+  await SRC.mayUse({ q, threadId }, own, { kept: new Set([...s.messages, ...s.mails, ...s.files]), files })
+  return laid
+}
 // ops onto the rows, in the lock (st: as just read) → { detail, applied, ids } — detail null: nothing differs
 async function applyIn(tx, st, ops, { w, R, files, max, owner = w.isOwner }) {
   const read = async (s) => S.toBoard(s, await S.extrasOf(tx.q, tx.threadId, tx.tenantId), { R, en: isEn(), people: w.people, set: true })
   let { board, missing } = await read(st), now = st
   if (missing.length) { await S.layRows(tx, missing, R, w.userId); now = await load(tx.q, tx.threadId, tx.tenantId); ({ board } = await read(now)) }
   let applied
-  try { applied = applyOps(board, ops, { owner, max }) } catch (e) {
-    throw e instanceof BoardError ? fail(e.code === 'owner_only' ? 403 : 400, wordOf(e.code, isEn()), e.code, { at: e.at }) : e
-  }
+  try { applied = applyOps(board, ops, { owner, max }) } catch (e) { throw refused(e) }
+  const bareRow = applied.board.wires.find((x) => isTemp(x.id) && x.levels.every((l) => !l.checks.length))
+  if (bareRow) throw fail(400, wordOf('empty_wire', isEn()), 'empty_wire', { at: ops.findIndex((o) => o.id === bareRow.id) })
   await SRC.mayUse(tx, ops, { kept: new Set([...now.ev.values()].map(PG.sourceOf)), files })
   const ids = S.realIds(applied.board), real = (id) => ids[id] || id
   const detail = await S.writeBoard(tx, now, board, applied.board, { userId: w.userId, touched: applied.touched.map(real) })
   return { detail, applied, ids }
 }
-// {rev, ops, via?: 'screen' | 'words'} → the board as it is now, with saved: { change, ids: temp id → id, leveled }
+// {rev, ops, via?: 'screen' | 'words' | 'reread'} → the board as it is now, with saved: { change, ids: temp id → id, leveled }
 export async function save(userId, threadId, body = {}) {
   const w = await who(userId, threadId, { plan: true }), { rules: R } = await PG.goalsSkill()
   const ops = tidy(body.ops), files = await SRC.filesOf(userId, threadId, ops)
@@ -85,10 +96,14 @@ export async function save(userId, threadId, body = {}) {
     if (String(body.rev || '') !== String(st.id)) throw fail(409, L('그사이 목표가 바뀌었어요. 다시 불러올게요.', 'The goals changed meanwhile. Loading them again.'), 'stale')
     const { detail, applied, ids } = await applyIn(tx, st, ops, { w, R, files })
     if (!detail) return { change: null, ids: {}, leveled: [] }
-    const c = await logChange(tx, { subject: 'alphas', kind: KIND, byKind: 'person', byUser: userId, summary: summaryOf(applied.changes, isEn()), detail: { ...detail, via: body.via === 'words' ? 'words' : 'screen' } })
+    const c = await logChange(tx, { subject: 'alphas', kind: KIND, byKind: 'person', byUser: userId, summary: summaryOf(applied.changes, isEn()), detail: { ...detail, via: ['words', 'reread'].includes(body.via) ? body.via : 'screen' } })
     return { change: c.id, ids, leveled: applied.leveled }
   })
-  if (saved.change) await PG.announce(w.ownerId, threadId, saved.change)
+  if (saved.change) {
+    await PG.announce(w.ownerId, threadId, saved.change)
+    // (one chip a save, whatever it held. The plan is saved already: a room that takes no message now is no reason to say it was not)
+    await postChangeChip(userId, threadId, { id: saved.change }, { icon: 'goal' }).catch((e) => console.warn('[board] chip', e.message))
+  }
   return stateFor(w, threadId, { saved })
 }
 // The first set's board (lib/projectGoals.js put): what the AI drafted, or the owner put together, as ops on the bare frame
@@ -96,12 +111,12 @@ export async function firstBody(userId, threadId, ops) {
   const w = await who(userId, threadId, { plan: true }), own = tidy(ops)
   return { w, ops: own, files: await SRC.filesOf(userId, threadId, own) }
 }
-// … in its lock. A draft found before makes way → { st: the goals read again, extras: what the goals' own undo does not know of }
+// … in its lock. A draft found before makes way → { st: the goals read again, ids: temp id → id, extras: what the goals' own undo does not know of }
 export async function layFirst(tx, st, ops, { w, R, files }) {
   const now = st.isDraft ? await write(tx, st, { goals: [], wires: [], targets: {} }, { byUser: w.userId, wires: R.wires }) : st
-  const { detail } = await applyIn(tx, now, ops, { w, R, files, max: LIMITS.startOps, owner: true })
+  const { detail, ids } = await applyIn(tx, now, ops, { w, R, files, max: LIMITS.startOps, owner: true })
   const only = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => 'idn'.includes(k[0])))
-  return { st: await load(tx.q, tx.threadId, tx.tenantId), extras: { before: only(detail?.before), after: only(detail?.after) } }
+  return { st: await load(tx.q, tx.threadId, tx.tenantId), ids, extras: { before: only(detail?.before), after: only(detail?.after) } }
 }
 
 // ---------- back ----------

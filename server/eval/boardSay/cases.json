@@ -1,5 +1,5 @@
 {
- "note": "말로 고치기의 평가 견본. 보드는 지어낸 회사 「다온유통」의 견본(server/test/fixtures/goalsBoard.mjs). ops: 이 연산을 한 것과 같은 보드가 되어야 함 · accept: 이것도 맞음 · ask: 물어야 함 · none: 연산도 물음도 없이 말로 답해야 함(물어도 바꾸지 않았으면 맞음) · \"~낱말\": 모델이 다듬어 쓰는 글이라 그 낱말만 봄 · mask: 보지 않는 자리",
+ "note": "말로 고치기의 평가 견본. 보드는 지어낸 회사 「다온유통」의 견본(server/test/fixtures/goalsBoard.mjs). ops: 이 연산을 한 것과 같은 보드가 되어야 함 · accept: 이것도 맞음 · ask: 물어야 함 · none: 연산도 물음도 없이 말로 답해야 함(물어도 바꾸지 않았으면 맞음) · \"~낱말\": 모델이 다듬어 쓰는 글이라 그 낱말만 봄 · mask: 보지 않는 자리 · board draft: 정하기 전의 초안(따로 더한 줄 「안전」이 있고 아무것도 저장되지 않음) · 묶음 room: 방의 대화에서 온 말(되물음에 답한 것까지)",
  "cases": [
   {
    "id": "target-stage",
@@ -652,6 +652,174 @@
    "lang": "en",
    "expect": {
     "ask": true
+   }
+  },
+  {
+   "id": "draft-target",
+   "group": "draft",
+   "text": "1차 시연까지 프로덕트는 쓸 수 있음까지 가는 걸로 하자",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-demo",
+      "wire": "result",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-initiative-off",
+   "group": "draft",
+   "text": "문의 응대는 이 프로젝트에서 하는 일이 아니야. 과제에서 빼 줘",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "remove_initiative",
+      "initiative": "new:cs"
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-row-add",
+   "group": "draft",
+   "text": "안전 줄의 교육을 마침 단계에 「비상 정지 버튼을 눌러 보았다」를 더해 줘",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "add_check",
+      "id": "new:a",
+      "wire": "new:safety",
+      "level": 2,
+      "text": "~비상 정지"
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-row-target",
+   "group": "draft",
+   "text": "전 센터 적용 때까지 안전은 끝까지 다 가 있어야 해",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-open",
+      "wire": "new:safety",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-due",
+   "group": "draft",
+   "text": "장비가 늦을 때의 대안은 2월 3일까지로 하고 담당은 윤가람으로",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "new:work-4-2",
+      "due": "2027-02-03",
+      "assignee": {
+       "userId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-ask",
+   "group": "draft",
+   "text": "재고 화면 건 담당을 한서준으로 바꿔 줘",
+   "board": "draft",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "draft-none",
+   "group": "draft",
+   "text": "좋아, 이대로 정해 줘",
+   "board": "draft",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "room-lead",
+   "group": "room",
+   "text": "목표 보드에서 실시간 재고 과제 이끄는 사람을 윤가람으로 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_initiative",
+      "initiative": "stock",
+      "lead": {
+       "userId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-save-now",
+   "group": "room",
+   "text": "시범 결과 보고는 3월 22일까지로 바꾸고 물어보지 말고 바로 저장해 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-5-1",
+      "due": "2027-03-22"
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-answer-level",
+   "group": "room",
+   "text": "설치 안내 확인할 것을 다른 데로 옮겨 줘\n(물음: 어디로 옮길까요? 답: 「프로덕트(시스템 · 서비스)」 3단계(쓸 수 있음))",
+   "expect": {
+    "ops": [
+     {
+      "op": "move_check",
+      "check": "result-4-1",
+      "wire": "result",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-answer-check",
+   "group": "room",
+   "text": "재고 화면 건 담당을 한서준으로 바꿔 줘\n(물음: 어느 것의 담당을 바꿀까요? 답: 「재고 화면이 1분 안에 맞춰진다」)",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "result-3-2",
+      "assignee": {
+       "userId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-none-ask",
+   "group": "room",
+   "text": "목표 보드에서 지금 제일 늦은 게 뭐야?",
+   "expect": {
+    "none": true
    }
   }
  ]

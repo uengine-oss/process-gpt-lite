@@ -229,6 +229,12 @@ test('PG-J-06 지워진 메시지의 구절은 사라진다 · 하루 뒤에는 
   await J._test.sweep()
   assert.ok(!JSON.stringify((await q('select result from pro_project_goal_jobs where project_id=$1', [tid]))[0]).includes('견적 회신이 지금은 3일 걸려요'), '행에서도')
   assert.equal((await look(me, tid)).result.purpose.evidence, undefined)
+  // (a draft for the board: what its ops, the days that differ and what found no place were found in)
+  const from = { messageId: m1, text: '견적 회신이 지금은 3일 걸려요' }
+  await q(`update pro_project_goal_jobs set result = result || $2::jsonb where project_id=$1`, [tid, { ops: [{ op: 'add_check', id: 'new:a', wire: 'work', level: 1, text: '확인할 것', from, found: from }], conflicts: [{ title: '회신', dates: [{ due: '2027-03-01', from }, { due: '2027-03-05' }] }], unplaced: [{ text: '회신', from }] }])
+  const { result: kept } = await look(me, tid)
+  assert.deepEqual([kept.ops, kept.conflicts[0].dates, kept.unplaced], [[{ op: 'add_check', id: 'new:a', wire: 'work', level: 1, text: '확인할 것' }], [{ due: '2027-03-01' }, { due: '2027-03-05' }], [{ text: '회신' }]])
+  assert.ok(!JSON.stringify((await q('select result from pro_project_goal_jobs where project_id=$1', [tid]))[0]).includes(from.text))
   await q(`update pro_project_goal_jobs set finished_at = now() - interval '25 hours' where project_id=$1`, [tid])
   assert.equal(await look(me, tid), null)
   await J._test.sweep()

@@ -75,16 +75,19 @@ export async function layRows(tx, missing, R, userId) {
 
 // What an op called 'new:…' → a row's id, everywhere in the board (in place) → { temp: id }
 export function realIds(b) {
-  const ids = {}, of = (id) => (isTemp(id) ? (ids[id] ||= uid()) : id)
+  const ids = {}, of = (id) => (isTemp(id) ? (ids[id] ||= uid()) : id), rows = new Set(b.wires.filter((w) => isTemp(w.id)))
   for (const i of b.initiatives) i.id = of(i.id)
   for (const w of b.wires) {
+    w.id = of(w.id)
     w.behind = w.behind.map(of)
     for (const p of w.parts) p.initiative = of(p.initiative)
     for (const l of w.levels) {
+      if (rows.has(w)) l.id = uid()
       l.abouts = Object.fromEntries(Object.entries(l.abouts).map(([k, v]) => [of(k), v]))
       for (const c of l.checks) { c.id = of(c.id); c.initiative = of(c.initiative) }
     }
   }
+  for (const [m, t] of Object.entries(b.targets)) b.targets[m] = Object.fromEntries(Object.entries(t).map(([w, n]) => [of(w), n]))
   return ids
 }
 
@@ -109,6 +112,15 @@ export async function writeBoard(tx, st, before, after, { userId, touched = [] }
     }
   }
   await tx.q('update pro_project_initiatives set removed_at=now() where project_id=$1 and removed_at is null and not (id = any($2::uuid[]))', [tx.threadId, after.initiatives.map((i) => i.id)])
+
+  // ---- rows of the project's own that were not there
+  const known = new Set(st.raw.alphas.map((a) => a.id))
+  for (const [ord, w] of after.wires.entries()) {
+    if (known.has(w.id)) continue
+    await tx.q(`insert into pro_project_alphas(id, tenant_id, project_id, area, title, about, ord, created_by_kind, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [w.id, tx.tenantId, tx.threadId, areaOf(w.view), w.title, w.about || null, ord, w.by === 'assistant' ? 'assistant' : 'person', userId])
+    await tx.q('insert into pro_project_alpha_states(id, tenant_id, project_alpha_id, ord, name) select s, $1, $2, n, name from unnest($3::uuid[], $4::text[]) with ordinality as x(s, name, n)', [tx.tenantId, w.id, w.levels.map((l) => l.id), w.levels.map((l) => l.name)])
+  }
 
   // ---- checkpoints: where each stands now and its fields (their judgements are not looked at)
   const rows = [], fresh = []

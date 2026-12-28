@@ -1,6 +1,6 @@
 // 말로 고치기(lib/projectBoardSay.js plan — 스킬 project-goals 의 board-say)를 실제 모델로 잰다 (change goals-board, tasks 4.4). 사례는 cases.json,
 // 채점은 score.mjs. DB 는 쓰지 않고, 아무것도 저장하지 않는다. 키는 BOARD_SAY_ENV 의 .env 에서 PRO_LLM_* 만 읽고 출력하지 않는다.
-//   cd server && BOARD_SAY_ENV=<.env> node eval/boardSay/measure.mjs [--n 1] [--max 60] [--only <사례,묶음>] [--out <file.json>]
+//   cd server && BOARD_SAY_ENV=<.env> node eval/boardSay/measure.mjs [--n 1] [--max 80] [--only <사례,묶음>] [--out <file.json>]
 //   가짜 모델로: node eval/boardSay/measure.mjs --model fake (모두 맞아야 함) · --model wrong (모두 틀려야 함)
 // --max: 모델에 보내는 요청의 상한. 다시 부르는 것까지 센다. 닿으면 멈추고, 재지 못한 사례를 적는다.
 // 끝 코드: 0 — 맞은 비율이 --pass(기본 0.9) 이상이고 바꾸지 말아야 할 때 바꾼 것이 없음 · 1 — 그보다 낮음 · 2 — 다 재지 못함
@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const args = process.argv.slice(2), arg = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d), num = (k, d) => (Number(arg(k, d)) > 0 ? Number(arg(k, d)) : d)
-const N = Math.floor(num('--n', 1)), MAX = Math.floor(num('--max', 60)), PASS = num('--pass', 0.9), KIND = arg('--model', 'real'), ONLY = arg('--only', '').split(',').filter(Boolean), OUT = arg('--out', '')
+const N = Math.floor(num('--n', 1)), MAX = Math.floor(num('--max', 80)), PASS = num('--pass', 0.9), KIND = arg('--model', 'real'), ONLY = arg('--only', '').split(',').filter(Boolean), OUT = arg('--out', '')
 const LLM = /^PRO_LLM_[A-Z_]+=/
 for (const k of Object.keys(process.env)) if (/^PRO_LLM_/.test(k) && (process.env.BOARD_SAY_ENV || KIND !== 'real')) delete process.env[k]
 if (KIND === 'real' && process.env.BOARD_SAY_ENV) {

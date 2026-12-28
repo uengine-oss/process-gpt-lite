@@ -781,8 +781,12 @@ export async function put(userId, threadId, body = {}) {
     if (!first && String(body.baseId || '') !== String(now.id)) throw fail(409, L('그사이 목표가 바뀌었어요. 다시 불러올게요.', 'The goals changed meanwhile. Loading them again.'), 'stale')
     if (lay) {
       if (!first) throw fail(409, L('이미 목표를 정했어요. 보드에서 고쳐 주세요.', 'The goals are set already. Change them on the board.'), 'already_set')
-      ;({ st: now, extras } = await B.layFirst(tx, was, lay.ops, { ...lay, R }))
-      const d = now.doc, wire = (k) => d.wires.find((w) => w.id === k || (w.key !== 'custom' && w.key === k))?.id || null
+      let ids
+      ;({ st: now, extras, ids } = await B.layFirst(tx, was, lay.ops, { ...lay, R }))
+      // (a row is named by its key, by what the ops called it, or as the draft it came from had it)
+      const [job] = await tx.q(`select result->'draft'->'wires' as wires from pro_project_goal_jobs where project_id=$1 and tenant_id=$2 and result ? 'draft' order by created_at desc limit 1`, [threadId, tx.tenantId])
+      const drafted = new Map([...arr(was.doc.draft?.wires), ...arr(job?.wires)].map((w) => [w.id, w.key === 'custom' ? ids[`new:${w.id}`] : w.key]))
+      const d = now.doc, wire = (k0) => { const k = ids[k0] || drafted.get(k0) || k0; return d.wires.find((w) => w.id === k || (w.key !== 'custom' && w.key === k))?.id || null }
       const named = (list) => arr(list).filter(isObj).map((x) => ({ ...x, wire: wire(x.wire) }))
       doc = { goals: named(body.doc?.goals), wires: d.wires, targets: d.targets, stakeholders: named(body.doc?.stakeholders) }
     }

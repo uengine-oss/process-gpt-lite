@@ -3,6 +3,7 @@
 //   GB-U-03 옮기면 확인한 표시와 근거가 따라가고 오르내림이 미리 보임                    GB-U-04 하나라도 안 되면 아무것도 안 바뀜 · 까닭과 자리
 //   GB-U-05 권한   GB-U-06 마일스톤 선 · 어긋난 날짜는 알리기만   GB-U-07 되돌리기: 칸마다, 뒤에 바뀐 것은 그대로   GB-U-08 과제를 빼도 확인할 것은 남음
 //   GB-U-09 줄 이름   GB-U-10 견본 JSON = 연산으로 만든 것   GB-U-11 화면 빌드가 이 파일을 갖는다 · import 없음
+//   GB-U-12 줄 더하기: 주인만 · 둘까지 · 단계 셋에서 여섯 · 되돌리면 줄도 사라지고, 그 뒤에 더한 것이 있으면 남는다
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -134,4 +135,20 @@ test('GB-U-10 견본', () => {
 test('GB-U-11 한 벌', () => {
   assert.ok(!/^\s*import\b|\brequire\(/m.test(fs.readFileSync(new URL('../shared/boardOps.js', import.meta.url), 'utf8')))
   assert.match(fs.readFileSync(new URL('../../install/docker/pgpt.Dockerfile', import.meta.url), 'utf8'), /AS web-build[\s\S]*COPY server\/shared \.\/server\/shared[\s\S]*vite build/)
+})
+
+test('GB-U-12 줄 더하기', () => {
+  const b = sample(), row = (o = {}) => ({ op: 'add_wire', id: 'new:x', title: '안전', view: 'work', levels: ['앎', '배움', '이어짐'], ...o }), check = { op: 'add_check', id: 'new:c', wire: 'new:x', level: 1, text: '위험한 자리를 적었다' }
+  const r = O.applyOps(b, [row(), check, { op: 'set_target', milestone: 'ms-demo', wire: 'new:x', level: 1 }]), w = r.board.wires.at(-1)
+  assert.deepEqual([r.board.wires.length, w.key, w.title, w.view, w.levels.map((l) => [l.n, l.name, l.checks.length]), w.level, r.changes[0].ko], [8, 'custom', '안전', 'work', [[1, '앎', 1], [2, '배움', 0], [3, '이어짐', 0]], 0, '줄 더함: 안전'])
+  assert.deepEqual(code(() => O.applyOps({ ...b, canEdit: false }, [row()])), ['owner_only', 0])
+  for (const [o, why] of [[{ title: ' ' }, 'no_title'], [{ levels: ['가', '나'] }, 'bad_levels'], [{ levels: [...'가나다라마바사'] }, 'bad_levels'], [{ levels: ['가', '', '다'] }, 'bad_levels'], [{ id: 'result' }, 'bad_id']]) assert.deepEqual(code(() => O.applyOps(b, [row(o)])), [why, 0], why)
+  assert.deepEqual(code(() => O.applyOps(b, [row(), row()])), ['bad_id', 1])
+  assert.deepEqual(code(() => O.applyOps(b, ['a', 'b', 'c'].map((k) => row({ id: `new:${k}` })))), ['too_many_wires', 2])
+  assert.equal(O.applyOps(b, [row({ view: '없는 관점' })]).board.wires.at(-1).view, 'customer', '모르는 관점이면 첫 관점')
+  const d = O.diffOf(b, r.board, r.touched)
+  assert.equal(O.diffOf(b, O.undoOn(r.board, d).board), null)
+  // (something was put on it since: the row stays for it)
+  const later = O.applyOps(r.board, [{ ...check, id: 'new:later', level: 2 }]).board, left = O.undoOn(later, d).board.wires.at(-1)
+  assert.deepEqual([left.id, left.levels.map((l) => l.checks.map((c) => c.id))], ['new:x', [[], ['new:later'], []]])
 })
