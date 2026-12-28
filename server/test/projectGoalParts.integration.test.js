@@ -26,8 +26,10 @@ const server = http.createServer((req, res) => {
     const b = JSON.parse(raw), js = b.response_format?.json_schema, user = b.messages.at(-1).content
     const send = (code, x) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(x)) }
     if (model.refuse && js) { model.seen.push({ refused: true }); return send(400, { error: { message: model.refuse } }) }
-    const schema = js?.schema || shapeIn(user), label = js ? labelOf(js.name) : schema.properties.levels ? `wire_${/이번에 쓸 줄: (\S+)/.exec(user)[1]}` : schema.properties.wires ? 'frame' : 'start'
+    const schema = js?.schema || shapeIn(user), label = js ? labelOf(js.name) : schema.properties.levels ? `wire_${/이번에 쓸 줄: (\S+)/.exec(user)[1]}` : schema.properties.wires ? 'frame' : schema.properties.found?.type === 'array' ? 'read' : 'start'
     const call = { label, limit: b.max_tokens, format: b.response_format?.type, strict: js?.strict, user, asked: Object.keys(schema.properties), levels: Object.keys(schema.properties.levels?.properties || {}) }
+    // (the reading of it all — projectRead.integration.test.js — is answered here, and not counted: these are the tests of what is written after it)
+    if (['read', 'merge'].includes(label)) return send(200, limited(JSON.stringify(label === 'read' ? { found: [] } : {}), { limit: b.max_tokens }))
     model.seen.push(call)
     model.now += 1; model.most = Math.max(model.most, model.now)
     await new Promise((ok) => { setTimeout(ok, 15) })
@@ -91,7 +93,7 @@ async function room() {
   Object.assign(model, { think: () => 0, answer: confirmed, refuse: null, hold: null, seen: [], now: 0, most: 0, bad: null })
   Object.defineProperty(config.llm, 'frontModel', { value: `fake-${crypto.randomBytes(3).toString('hex')}`, configurable: true })   // (what a model refused is remembered by its name)
   const tid = (await PS.createProject({ userId: me.id, title: '견적 회신 시범' })).id
-  const say = (role, text) => q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,'text',$3,clock_timestamp())`, [tid, role, { text }])
+  const say = async (role, text) => { await new Promise((ok) => { setTimeout(ok, 2) }); return q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,'text',$3,clock_timestamp())`, [tid, role, { text }]) }
   await say('user', '견적 회신이 지금은 3일 걸려요. 시범이 끝나면 하루 안에 나가야 합니다.')
   for (let i = 0; i < 8; i++) await say(i % 2 ? 'user' : 'agent', `늘 하던 이야기 ${i}`)
   await PMS.addItem(me.id, tid, { title: '시범 보고', date: PMS.addDays(PMS.today(), 14) })
