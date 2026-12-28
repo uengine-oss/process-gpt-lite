@@ -260,8 +260,12 @@ export async function unsubscribe(me, id, { resumeMine = false } = {}) {
   emit(String(me.id), 'team-jobs', {})
   return { ok: true, resumed }
 }
-// 끝난 구독 때문에 멈춰 있는 내 작업(팀 보드 · 알림에서 다시 켠다)
-export const waitingMine = (me) => q(`select distinct on (s.id) x.share_id, s.id as schedule_id, s.name, h.title from pro_job_subs x join pro_job_shares h on h.id = x.share_id join pro_schedules s on s.id = x.paused_schedule
+// 끝난 구독 때문에 멈춰 있는 내 작업(팀 보드 · 알림에서 다시 켠다). 이제 볼 수 없는 공유의 이름은 주지 않는다
+export async function waitingMine(me) {
+  const v = await viewerOf(me)
+  return (await waitingRows(me)).map(({ owner, reach, ...w }) => (canSee(v, { user_id: owner, reach }) ? w : { ...w, title: null }))
+}
+const waitingRows = (me) => q(`select distinct on (s.id) x.share_id, s.id as schedule_id, s.name, h.title, h.user_id as owner, h.reach from pro_job_subs x join pro_job_shares h on h.id = x.share_id join pro_schedules s on s.id = x.paused_schedule
     where x.tenant_id = $1 and x.user_id = $2 and coalesce(s.paused, false) and (x.ended_at is not null and x.reason <> 'subscriber' or x.ended_at is null and (h.state = 'held' or h.told_paused))
       and not exists (select 1 from pro_job_subs y join pro_job_shares g on g.id = y.share_id where y.paused_schedule = s.id and y.ended_at is null and g.state = 'on' and not g.told_paused)
     order by s.id, x.created_at desc`, [S.T(), String(me.id)])
@@ -286,6 +290,7 @@ export async function decide(me, askId, { accept } = {}, { change = changeCron }
   if (!a) throw gone()
   const h = await ownShare(me, a.share_id)
   if (!h.s) throw gone()
+  await settle(h.id) // (범위에서 빠진 사람의 요청이면 여기서 닫혀 아래에서 409 가 된다)
   // 답 · 예약의 주기 · 그 시각에 부르는 pg_cron 등록이 한 트랜잭션이다: 중간에 실패하면 모두 전과 같고 요청이 남아 다시 수락할 수 있다
   const moved = await together(async (c) => {
     const won = (await c.query(`update pro_job_asks set state = $2, decided_at = now() where id = $1 and state = 'asked' returning id`, [a.id, accept ? 'accepted' : 'declined'])).rows.length

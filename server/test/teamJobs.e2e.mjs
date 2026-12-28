@@ -311,8 +311,13 @@ try {
   await no(409, garam, 'POST', `/team-jobs/asks/${aD.id}`, { accept: true })
   assert.equal(await cronNow(), '0 9 * * *')
   await askOf(daon, '0 21 * * *') // (범위 밖으로 나가면 이 요청도 닫힌다)
+  const aLate = (await ok(garam, 'GET', `/team-jobs/shares/${S1.id}`)).asks[0]
+  const daons = await schedule(daon, '다온의 순위', 'x', { paused: true })
+  await q('update pro_job_subs set paused_schedule = $3 where share_id = $1 and user_id = $2', [S1.id, daon.id, daons.id])
   await seedOrg(q, T, ids, { daon: 'lab' })
   org.forget()
+  await assert.rejects(withTenant(T, () => SV.decide(garam, aLate.id, { accept: true })), (e) => e.status === 409, '범위에서 빠진 사람의 요청은 수락되지 않는다')
+  assert.deepEqual((await withTenant(T, () => SV.waitingMine(daon))).map((w) => [w.schedule_id, w.title]), [[daons.id, null]], '이제 볼 수 없는 공유의 이름은 주지 않는다')
   await withTenant(T, () => SV.settle(S1.id))
   assert.equal((await q('select reason from pro_job_subs where share_id = $1 and user_id = $2', [S1.id, daon.id]))[0].reason, 'reach')
   assert.deepEqual((await ok(garam, 'GET', `/team-jobs/shares/${S1.id}`)).asks, [], '범위에서 빠진 사람의 요청은 남지 않는다')

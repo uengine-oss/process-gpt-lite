@@ -68,7 +68,7 @@ Process GPT 본판(포털 · 데이터베이스 정의)에서도 찾아보았다
 
 ### D4. 공유할 수 있는지는 세 겹으로 본다
 
-정해진 규칙(로그인 동의를 물은 적 · 프로세스 · 타이머 · 한 번만 · 프로젝트 방 · 멈춤) → 최근 실행이 실제로 쓴 도구 → 모델의 뜻 판단. 답하지 못하면 공유하지 않는다. 공유한 뒤에도 실행마다 쓴 도구를 다시 보고(실행 기록 `result.tools` 에 빠짐없이 남긴 이름. 로컬 에이전트 서버도 같은 `tool_start` 를 보낸다. 화면용 `work` 는 30개에서 잘리고 「변동 없음」에는 없다), 시킨 글의 지문이 바뀌면 멈추고 주인에게 묻는다. 주기는 지문에 넣지 않는다.
+정해진 규칙(로그인 동의를 물은 적 · 프로세스 · 타이머 · 한 번만 · 프로젝트 방 · 멈춤) → 최근 실행이 실제로 쓴 도구 → 모델의 뜻 판단. 답하지 못하면 공유하지 않는다. 공유한 뒤에도 실행마다 쓴 도구를 다시 보고(실행 기록 `result.tools` 에 빠짐없이 남긴 이름. 로컬 에이전트 서버도 같은 `tool_start` 를 보낸다(cli-agent 저장소의 `core/events.py` 에서 확인). 화면용 `work` 는 30개에서 잘리고 「변동 없음」에는 없다), 시킨 글의 지문이 바뀌면 멈추고 주인에게 묻는다. 주기는 지문에 넣지 않는다.
 
 **선택하지 않은 안:** 시킨 글에서 「메일」 같은 낱말 찾기 — 표현이 다른 것을 놓치고 뜻이 다른 것을 막는다. 낱말 규칙은 이 저장소의 원칙에도 어긋난다. 재개 때 최근 실행의 도구를 보지 않기 — 고쳤다는 말만 믿게 된다. 대신 다섯 번을 기다려야 하고, 그 말을 거절 글에 적었다.
 
@@ -178,6 +178,8 @@ classDiagram
   Offers --> Judge : 새 짝만
   Judge --> Matches
   Repeat --> Offers : 공유된 작업 후보
+  Offers --> Service : 볼 수 있나
+  Offers --> Rel : 제안
   Service --> Judge : 개인 일인가
   Service --> Scheduler : 수락한 주기
   Service --> Rel
@@ -206,7 +208,7 @@ classDiagram
 | Matches | 판정 답과 하루 횟수 | 새로 | `pro_job_matches` · `pro_job_judge_days` |
 | Base | 예약 · 실행 · 결과 메시지 | 기존 | `pro_schedules` · `pro_mission_runs` · `pro_messages` |
 
-**흐름과 관계.** 화면의 요청은 Routes 를 거쳐 Service 만 관계를 바꾼다. 공유할 때 개인 자료를 읽는 일인지는 Judge 에 묻는다. 실행이 끝나면 Missions 가 Deliver 를 부르고, Deliver 는 Service 로 지금도 보내도 되는지 본 뒤 Deliveries 에 줄을 넣은 쪽만 메시지를 남긴다. 그다음 Offers 가 Context 를 거쳐 보이는 작업만 모으고, Matches 에 답이 없는 짝만 Judge 에 묻는다. Repeat 는 공유된 작업만 후보로 얻어 온다. 5분마다 도는 정리가 Cost 를 불러 전달 줄에 비용을 채운다.
+**흐름과 관계.** 화면의 요청은 Routes 를 거쳐 Service 가 공유 · 구독 · 요청을 바꾼다. 제안만 Offers 가 쓴다. 공유할 때 개인 자료를 읽는 일인지는 Judge 에 묻는다. 실행이 끝나면 Missions 가 Deliver 를 부르고, Deliver 는 Service 로 지금도 보내도 되는지 본 뒤 Deliveries 에 줄을 넣은 쪽만 메시지를 남긴다. 그다음 Offers 가 Context 를 거쳐 보이는 작업만 모으고, Matches 에 답이 없는 짝만 Judge 에 묻는다. Repeat 는 공유된 작업만 후보로 얻어 온다. 5분마다 도는 정리가 Cost 를 불러 전달 줄에 비용을 채운다.
 
 **왜 이렇게.** 정의와 실행을 있던 자리에 두면 공유하지 않는 사람의 정기 작업은 아무것도 바뀌지 않는다(D1).
 
