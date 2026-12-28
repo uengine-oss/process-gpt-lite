@@ -21,6 +21,7 @@ import { skillName } from '../skills.js'
 import { ownNote } from '../raise/outward.js'
 import { raiseOn } from '../raise/ladder.js'
 import { asJob } from '../usage.js'
+import { chatJson } from '../llm.js'
 import * as D from './draft.js'
 import * as ST from './study.js'
 import * as C from './cases.js'
@@ -222,13 +223,26 @@ export async function draftOf(user, msgId) {
   const usd = d?.spend_run ? (await costOf([d.spend_run])).get(d.spend_run) : null
   return d ? { ...seenDraft(d), ...(usd != null ? { usd } : {}) } : null
 }
+// Whose a draft is: making it and saving it each start by taking the row (from one of `from`, or from one whose server went away), and the row's
+// `tries` as it then stands is that run's own. Everything it writes later asks for that number, so one that was taken over writes nothing.
 const JSONB = ['marks', 'doing', 'decided', 'checked']
-const setDraft = async (msgId, user, from, set) => {
-  const cols = Object.keys(set)
-  const [d] = await q(`update pro_learned_drafts set updated_at=now()${['making', 'saving'].includes(set.state) ? ', tries = tries + 1' : ''}${cols.map((k, i) => `, ${k}=$${i + 5}${JSONB.includes(k) ? '::jsonb' : ''}`).join('')}
-    where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state = any($4) or (state='${set.state === 'saving' || from.includes('saving') ? 'saving' : 'making'}' and updated_at < now() - interval '${STUCK_MS / 1000} seconds')) returning *`,
-  [T(), msgId, String(user.id), from, ...cols.map((k) => (JSONB.includes(k) ? JSON.stringify(set[k]) : set[k]))])
-  return d || null
+const colsOf = (set, at) => Object.keys(set).map((k, i) => `, ${k}=$${i + at}${JSONB.includes(k) ? '::jsonb' : ''}`).join('')
+const valuesOf = (set) => Object.entries(set).map(([k, v]) => (JSONB.includes(k) ? JSON.stringify(v) : v))
+const takeDraft = async (msgId, user, from, set) => (await q(`update pro_learned_drafts set updated_at=now(), tries=tries+1${colsOf(set, 6)}
+    where tenant_id=$1 and msg_id=$2 and user_id=$3 and (state = any($4) or (state=$5 and updated_at < now() - interval '${STUCK_MS / 1000} seconds')) returning *`,
+[T(), msgId, String(user.id), from, set.state, ...valuesOf(set)]))[0] || null
+const setMine = async (d, state, set = {}, db = q) => (await db(`update pro_learned_drafts set updated_at=now()${colsOf(set, 5)} where tenant_id=$1 and msg_id=$2 and state=$3 and tries=$4 returning *`,
+  [T(), d.msg_id, state, d.tries, ...valuesOf(set)]))[0] || null
+// While one goes on (minutes, with a model that thinks) it says so in its row, well inside STUCK_MS: alive is never taken for gone, on any server.
+// Its server gone or hung, that stops by itself; after an hour it is given up. touch: the row, or null when it is another's now — then no more
+// model is called. → {ask, stop}
+export const HOLD = { every: 30_000, most: 3_600_000 }
+function hold(touch, ask = chatJson) {
+  const end = Date.now() + HOLD.most
+  let lost = false
+  const t = setInterval(async () => { if (Date.now() > end || !(await touch().catch(() => true))) { lost = true; clearInterval(t) } }, HOLD.every)
+  t.unref()
+  return { ask: (...a) => (lost ? Promise.reject(Object.assign(new Error('taken over, put away or an hour old'), { learn: 'lost' })) : ask(...a)), stop: () => clearInterval(t) }
 }
 async function spent(msgId, user) {
   const [d] = await q('select tries from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and user_id=$3', [T(), msgId, String(user.id)])
@@ -275,49 +289,48 @@ export async function makeDraft(user, msgId, { ask } = {}) {
   const [made] = await q(`insert into pro_learned_drafts (tenant_id,msg_id,user_id,kind,skill,state,run_id,tries) values ($1,$2,$3,$4,$5,'making',$6,1) on conflict do nothing returning *`,
     [T(), msgId, String(user.id), l.kind, l.skill || null, m.content.raise.run || null])
   if (!made) await spent(msgId, user)
-  const d = made || await setDraft(msgId, user, ['failed'], { state: 'making', doing: null })
+  const d = made || await takeDraft(msgId, user, ['failed'], { state: 'making', doing: null })
   if (!d) return { state: (await draftOf(user, msgId))?.state || 'making', done: Promise.resolve() }
   const limit = await dayLimit()
   if (!(await C.takeDay(limit, user.id))) {
-    await q(made ? `delete from pro_learned_drafts where tenant_id=$1 and msg_id=$2` : `update pro_learned_drafts set state='failed' where tenant_id=$1 and msg_id=$2`, [T(), msgId])
+    await (made ? q(`delete from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and state='making' and tries=1`, [T(), msgId]) : setMine(d, 'making', { state: 'failed' }))
     throw await dayOver(limit, user)
   }
   await setLearn(user, m, ['offer'], 'draft')
-  return { state: 'making', done: learnFrom(user, m, { ask }) }
+  return { state: 'making', done: learnFrom(user, m, d, { ask }) }
 }
 // (the way the job was done with is read also while it rests: three misses in a row, and learning again is how it comes back)
 const againOf = (l) => (l.kind === 'again' ? l.skill : null)
-async function learnFrom(user, m, { ask } = {}) {
-  const l = m.content.learn, run = crypto.randomUUID(), beat = (doing) => setDraft(m.id, user, ['making'], { doing }).catch(() => {})
+async function learnFrom(user, m, d, { ask } = {}) {
+  const l = m.content.learn, run = crypto.randomUUID(), mine = (set, db) => setMine(d, 'making', set, db), beat = (doing) => mine({ doing }).catch(() => {}), held = hold(mine, ask)
   try {
-    await setDraft(m.id, user, ['making'], { spend_run: run })
+    if (!(await mine({ spend_run: run }))) return null
     const r = await asJob('learn_way', async () => {
       let text = ''
       const [{ job, known }, had] = await Promise.all([jobOf(user, m), q('select id from pro_learned_cases where tenant_id=$1 and msg_id=$2', [T(), m.id])])
       const have = await C.haveOf(user, { except: had[0]?.id || null, also: againOf(l) })
-      const out = await ST.study({ job, known, have, used: { kind: l.kind, skill: l.skill || null }, forks: await SF.ready(), read: async (s) => (text = (await C.skillText(user, s)).text), name: wayName }, { ask, model: await trier(), beat })
+      const out = await ST.study({ job, known, have, used: { kind: l.kind, skill: l.skill || null }, forks: await SF.ready(), read: async (s) => (text = (await C.skillText(user, s)).text), name: wayName }, { ask: held.ask, model: await trier(), beat })
       return { have, text, ...out }
     }, { userId: user.id, costRun: run })
     await C.spentCalls(r.calls)
-    const c = await C.putCase(user, m.id, r.fresh), decided = r.decided && { ...r.decided, alike: undefined }
-    if (r.out === 'skip') {
+    const decided = r.decided && { ...r.decided, alike: undefined }
+    // (put away, or taken over by another server while this went on: nothing of it is put down)
+    const kept = await C.whileMine(d, 'making', async (db) => {
+      const c = await C.putCase(user, m.id, r.fresh, db)
+      if (r.out !== 'skip') return mine({ ...r.fields, kind: r.kind, skill: r.kind === 'new' ? null : r.skill, name: r.skill, marks: r.marks, state: r.marks.length ? 'blocked' : 'ready', case_id: c.id, decided,
+        checked: { ...r.checked, alike: r.alike, calls: r.calls, list: listSha(r.have.ways), way: r.kind === 'fork' ? C.forkSha(r.text, r.have, r.skill) : waySha(r.have.ways, r.skill), ...(r.have.ways.find((w) => w.skill === r.skill)?.paused ? { rested: true } : {}) } }, db)
       // nothing is kept as a way: the case stays with the way that handled it, or by itself for when the same kind of job comes again
-      if (r.why === 'enough') await C.keepSeen(user, c.id, r.skill, { sha: ST.sha(r.have.ways.find((w) => w.skill === r.skill).body), ok: r.checked.base.fresh })
+      if (r.why === 'enough') await C.keepSeen(user, c.id, r.skill, { sha: ST.sha(r.have.ways.find((w) => w.skill === r.skill).body), ok: r.checked.base.fresh }, db)
       else if (r.why === 'none' && r.decided.to.length) {
         // (one of the person's ways is said to cover it: kept there to test with, not yet tried. A company skill, habit or process has no use for it)
         const at = r.decided.to.find((x) => x.type === 'way')
-        await (at ? C.keepSeen(user, c.id, at.skill, null) : C.dropCase(user, c.id))
+        await (at ? C.keepSeen(user, c.id, at.skill, null, db) : C.dropCase(user, c.id, db))
       }
-      if (r.why === 'link') await C.found(user.id, ...r.decided.to.map((x) => x.skill), 1)
-      // (the draft may have been put away while this went on: then its case goes too)
-      if (!(await setDraft(m.id, user, ['making'], { state: 'skip', decided, checked: { ...r.checked, calls: r.calls } }))) return C.dropCase(user, c.id)
-      await patchMsg(user.id, m.id, { learn: { ...l, state: 'noted', why: r.why, to: r.why === 'enough' ? [{ type: 'way', name: r.skill, skill: r.skill }] : r.decided?.to || [], said: r.decided?.why || '' } })
-      return null
-    }
-    const kept = await setDraft(m.id, user, ['making'], { ...r.fields, kind: r.kind, skill: r.kind === 'new' ? null : r.skill, name: r.kind === 'new' ? r.skill : r.skill, marks: r.marks, state: r.marks.length ? 'blocked' : 'ready', case_id: c.id, decided,
-      checked: { ...r.checked, alike: r.alike, calls: r.calls, list: listSha(r.have.ways), way: r.kind === 'fork' ? C.forkSha(r.text, r.have, r.skill) : waySha(r.have.ways, r.skill), ...(r.have.ways.find((w) => w.skill === r.skill)?.paused ? { rested: true } : {}) } })
-    if (!kept) await C.dropCase(user, c.id)
-  } catch (e) { console.warn('[learned] draft', String(e.message).slice(0, 160)); await setDraft(m.id, user, ['making'], { state: 'failed', doing: { why: e.learn || 'error' } }).catch(() => {}) }
+      if (r.why === 'link') await C.found(user.id, ...r.decided.to.map((x) => x.skill), 1, db)
+      return mine({ state: 'skip', case_id: c.id, decided, checked: { ...r.checked, calls: r.calls } }, db)
+    })
+    if (kept?.state === 'skip') await patchMsg(user.id, m.id, { learn: { ...l, state: 'noted', why: r.why, to: r.why === 'enough' ? [{ type: 'way', name: r.skill, skill: r.skill }] : r.decided?.to || [], said: r.decided?.why || '' } }, "content->'learn'->>'state' <> 'declined'")
+  } catch (e) { console.warn('[learned] draft', String(e.message).slice(0, 160)); await mine({ state: 'failed', doing: { why: e.learn || 'error' } }).catch(() => {}) } finally { held.stop() }
   return null
 }
 
@@ -335,9 +348,14 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
   // (a save cut short may have made it already, under the name it had then: this answer goes on with that one)
   if (had.kind === 'new') { const [w] = await q('select skill from pro_learned_ways where tenant_id=$1 and user_id=$2 and msg_id=$3', [T(), String(user.id), msgId]); if (w) fields.name = w.skill }
   await spent(msgId, user)
-  const d = await setDraft(msgId, user, ['ready', 'blocked'], { ...fields, state: 'saving', doing: null })
-  if (!d) throw err(409, L('저장하는 중이에요.', 'It is being saved.'), 'busy')
-  const back = (state, set = {}) => setDraft(msgId, user, ['saving'], { state, ...set })
+  const d = await takeDraft(msgId, user, ['ready', 'blocked'], { ...fields, state: 'saving', doing: null })
+  if (!d) throw busyErr()
+  const held = hold(() => setMine(d, 'saving'), ask)
+  try { return await saveMine(user, m, d, fields, { ask: held.ask }) } finally { held.stop() }
+}
+const busyErr = () => err(409, L('저장하는 중이에요.', 'It is being saved.'), 'busy')
+async function saveMine(user, m, d, fields, { ask }) {
+  const msgId = m.id, mine = (set, db) => setMine(d, 'saving', set, db), back = (state, set = {}) => mine({ state, ...set })
   // (said to the person also when they stopped waiting for this answer: the draft carries why)
   const no = async (e, state = 'ready', set = {}) => { await back(state, { doing: { why: e.code, text: e.message }, ...set }); return e }
   let marks
@@ -375,14 +393,14 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     if (!same && !goOn) {
       const limit = await dayLimit()
       if (!(await C.takeDay(limit, user.id))) throw await dayOver(limit, user)
-      const beat = (doing) => setDraft(msgId, user, ['saving'], { doing }).catch(() => {})
+      const beat = (doing) => mine({ doing }).catch(() => {})
       const g = await asJob('learn_way', async () => ST.recheck({ kind: d.kind, skill: d.kind === 'new' ? fields.name : d.skill, fields, fresh, have, alike: checked.alike || [], before: co?.text ?? null }, { ask, model: await trier(), beat }), { userId: user.id, costRun: d.spend_run || undefined })
       await C.spentCalls(g.calls)
       checked = { ...g, ...(checked.rested ? { rested: true } : {}), alike: checked.alike, calls: (checked.calls || 0) + g.calls, list: listSha(have.ways), way: co ? coSha : waySha(have.ways, d.skill) }
       if (g.broken.length) throw await no(err(409, L('고친 글로는 전에 되던 일이 안 돼요. 아래를 보고 다시 고쳐 주세요.', 'With this text something that worked before no longer does. See below and change it again.'), 'broken', { broken: g.broken.map(({ kind, texts }) => ({ kind, texts })) }), 'ready', { checked })
       // (another way kept while this was tested: which one is opened was tested without it)
       if (d.kind !== 'fork' && othersSha((await C.haveOf(user, { light: true })).ways, d.skill) !== othersSha(have.ways.filter((w) => !w.paused), d.skill)) throw err(409, L('확인하는 사이 다른 방식이 바뀌었어요. 다시 저장하면 바뀐 방식까지 넣어 확인해요.', 'Another way changed while this was tested. Save again to test with it.'), 'list')
-      await setDraft(msgId, user, ['saving'], { checked })
+      await mine({ checked })
     }
   } catch (e) {
     if (e.code === 'broken') throw e
@@ -391,9 +409,13 @@ export async function save(user, msgId, given = {}, { ask } = {}) {
     throw await no(err(503, L('모델이 답하지 않아 이전 사례가 새 순서로도 되는지 확인하지 못했어요. 저장하지 않았으니 다시 저장해 주세요.', "Couldn't test the earlier cases, so it was not saved. Save again."), 'untested'))
   }
   try {
+    if (!(await mine())) throw busyErr() // (another save took this one over: the way is that one's to write)
     const skill = d.kind === 'fork' ? await keepInFork(user, d, fields, tested) : d.kind === 'again' ? await keepAgain(user, d, msgId, fields, tested) : await keepNew(user, { msgId: m.id, run: d.run_id }, fields)
-    await C.settleCases(user, skill, [d.case_id, ...(checked.alike || [])].filter(Boolean), { body: fields.body, base: d.kind === 'fork' ? {} : checked.base, fresh: d.case_id })
-    await back('saved', { skill, body: null, description: null, marks: [], doing: null, checked: { cases: checked.cases, hidden: checked.hidden, calls: checked.calls } })
+    const saved = await C.whileMine(d, 'saving', async (db) => {
+      await C.settleCases(user, skill, [d.case_id, ...(checked.alike || [])].filter(Boolean), { body: fields.body, base: d.kind === 'fork' ? {} : checked.base, fresh: d.case_id }, db)
+      return mine({ state: 'saved', skill, body: null, description: null, marks: [], doing: null, checked: { cases: checked.cases, hidden: checked.hidden, calls: checked.calls } }, db)
+    })
+    if (!saved) throw busyErr()
     await setLearn(user, m, ['draft', 'offer'], 'saved')
     await patchMsg(user.id, m.id, { learned: { skill, kind: d.kind } })
     // (the notice on this answer, or on the one it was raised from, asks no more)
@@ -571,23 +593,24 @@ export async function tieNext({ ask } = {}) {
   if (!(await learnOn())) return null
   const limit = await dayLimit(), r = await C.claimLink(limit)
   if (!r) return null
-  if (!(await C.takeDay(limit, r.user_id))) { await C.setLink(r.id, 'making', { state: 'found', tries: r.tries - 1 }); return null }
+  const link = (set = {}) => C.setLink(r.id, 'making', set, r.tries), held = hold(link, ask)
   try {
+    if (!(await C.takeDay(limit, r.user_id))) { await link({ state: 'found', tries: r.tries - 1 }); return null }
     const [u] = await q('select id::text, username as name, email from users where tenant_id=$1 and id::text=$2', [T(), r.user_id])
     const user = u || { id: r.user_id }, run = crypto.randomUUID()
     const { ways } = await C.haveOf(user, { light: true }), [a, b] = [r.a, r.b].map((x) => ways.find((w) => w.skill === x && !w.links))
     // (rested, or the last place taken, just now: it waits until both are in use and there is a place)
-    if (!a || !b || ways.length >= ST.LIMITS.live) { await C.setLink(r.id, 'making', { state: 'found', tries: r.tries - 1 }); return null }
+    if (!a || !b || ways.length >= ST.LIMITS.live) { await link({ state: 'found', tries: r.tries - 1 }); return null }
     const people = (await q('select username, email from users where tenant_id=$1 and not coalesce(is_agent, false)', [T()])).flatMap((x) => [x.username, x.email])
-    const g = await asJob('learn_way', () => ST.tie({ a, b, ways, times: r.times || 1, known: { people, places: [T()] } }, { ask }), { userId: r.user_id, costRun: run })
+    const g = await asJob('learn_way', () => ST.tie({ a, b, ways, times: r.times || 1, known: { people, places: [T()] } }, { ask: held.ask }), { userId: r.user_id, costRun: run })
     await C.spentCalls(g.calls)
-    const kept = await C.setLink(r.id, 'making', g.out === 'ready' ? { state: 'ready', ...g.fields, name: wayName(g.fields.name), why: g.why, checked: { ...g.checked, calls: g.calls } } : { state: g.failed ? 'failed' : 'none', why: g.why })
+    const kept = await link(g.out === 'ready' ? { state: 'ready', ...g.fields, name: wayName(g.fields.name), why: g.why, checked: { ...g.checked, calls: g.calls } } : { state: g.failed ? 'failed' : 'none', why: g.why })
     if (kept?.state !== 'ready') return kept
     const [last] = await q(`select w.target from pro_model_retry w where w.tenant_id=$1 and w.user_id=$2 and w.job='way' and w.target is not null
       and (select count(*) from pro_learned_reads x where x.tenant_id=$1 and x.run_id=w.run_id and x.skill = any($3)) = 2 order by w.created_at desc limit 1`, [T(), r.user_id, [r.a, r.b]])
     if (last) await patchMsg(r.user_id, last.target, { wayNotice: { skill: r.a, with: r.b, kind: 'link', link: r.id } }, "not (content ? 'wayNotice')")
     return kept
-  } catch (e) { console.warn('[learned] tie', String(e.message).slice(0, 160)); await C.setLink(r.id, 'making', { state: r.tries >= 3 ? 'failed' : 'found' }); return null }
+  } catch (e) { console.warn('[learned] tie', String(e.message).slice(0, 160)); await link({ state: r.tries >= 3 ? 'failed' : 'found' }); return null } finally { held.stop() }
 }
 export const listLinks = (user) => q(`select id, a, b, name, description, body, why, times, checked from pro_learned_links where tenant_id=$1 and user_id=$2 and state='ready' order by created_at`, [T(), String(user.id)])
 export async function answerLink(user, id, keep) {

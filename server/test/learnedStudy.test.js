@@ -235,7 +235,7 @@ test('생각하는 모델에게 묻는 호출은 생각할 자리까지 넉넉�
   for (const o of thinks) assert.ok(o.maxTokens >= 8000 && o.timeoutMs >= 120_000, JSON.stringify(o))
 })
 
-test('생각하다 끊긴 답은 생각 없이 한 번 더 묻고, 그래도 끊기거나 다른 까닭이면 그대로 알린다', async () => {
+test('LW-80 생각하다 끊긴 답은 생각 없이 한 번 더 묻고, 그래도 끊기거나 다른 까닭이면 그대로 알린다', async () => {
   const cut = () => Promise.reject(Object.assign(new Error('cut'), { llm: 'cut' })), seen = []
   const m = ST.meter((s, u, o) => { seen.push(o); return o.think === false ? Promise.resolve({ ok: 1 }) : cut() })
   assert.deepEqual(await m.ask('s', 'u', { maxTokens: 8000 }), { ok: 1 })
@@ -245,4 +245,11 @@ test('생각하다 끊긴 답은 생각 없이 한 번 더 묻고, 그래도 끊
   await assert.rejects(ST.meter(() => { n++; return cut() }).ask('s', 'u', {}), /cut/); assert.equal(n, 2)
   await assert.rejects(ST.meter(() => { n++; return Promise.reject(new Error('down')) }).ask('s', 'u', {}), /down/); assert.equal(n, 3)
   await assert.rejects(ST.meter(() => { n++; return cut() }, 1).ask('s', 'u', {}), (e) => e.learn === 'over'); assert.equal(n, 4)
+})
+
+test('LW-78 한 배우기가 함께 기다리는 모델 호출은 넷까지다. 하나가 실패해도 자리는 다음 호출로 넘어간다', async () => {
+  let now = 0, most = 0
+  const m = ST.meter(async (n) => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 5)); now--; if (n % 3 === 0) throw new Error('down'); return n })
+  const got = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => m.ask(i)))
+  assert.deepEqual([most, now, m.calls, got.filter((x) => x.status === 'fulfilled').length], [4, 0, 20, 13])
 })

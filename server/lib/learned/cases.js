@@ -44,6 +44,20 @@ export async function takePlace(userId, skill, change) {
     return { r }
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
 }
+// What a learning or a save puts down at its end, only while the draft is still its own (state, and the count its start was given — ways.js 「whose
+// it is」): looked at and written in one transaction, so one taken over by another server meanwhile leaves the draft and the cases alone.
+// (the answer's row first, as deleting that answer takes them.) → what write(db) returned, or null when it is no longer its own
+export async function whileMine(d, state, write) {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    await c.query('select 1 from pro_messages where id=$1 for key share', [d.msg_id])
+    const { rows } = await c.query('select 1 from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and state=$3 and tries=$4 for update', [T(), d.msg_id, state, d.tries])
+    const r = rows.length ? await write((sql, args) => c.query(sql, args).then((x) => x.rows)) : null
+    await c.query('commit')
+    return r
+  } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+}
 const caseOf = (r) => ({ id: r.id, skill: r.skill, situation: r.situation, must: r.must, solved: r.solved, hidden: r.hidden, base: r.base, at: r.created_at })
 export const casesOf = async (userId, skill = null) => (await q(`select * from pro_learned_cases where tenant_id=$1 and user_id=$2 and ($3::text is null or skill=$3) order by created_at`, [T(), String(userId), skill])).map(caseOf)
 // everything the decision reads, only what this person sees → study.js have. (light: no company, habit or process — for the test of a changed text)
@@ -71,24 +85,24 @@ export async function skillText(user, skill) {
 export const forkSha = (text, have, skill) => ST.sha(text, ...(have.ofCompany || []).filter((c) => c.skill === skill).map((c) => c.id).sort())
 
 // ---------- the cases ----------
-export async function putCase(user, msgId, c) {
-  const [r] = await q(`insert into pro_learned_cases (tenant_id, user_id, msg_id, situation, must, solved) values ($1,$2,$3,$4,$5::jsonb,$6::jsonb)
+export async function putCase(user, msgId, c, db = q) {
+  const [r] = await db(`insert into pro_learned_cases (tenant_id, user_id, msg_id, situation, must, solved) values ($1,$2,$3,$4,$5::jsonb,$6::jsonb)
     on conflict (tenant_id, msg_id) where msg_id is not null do update set situation=excluded.situation, must=excluded.must, solved=excluded.solved, hidden=false, base=null returning *`,
   [T(), String(user.id), msgId, c.situation, JSON.stringify(c.must), JSON.stringify(c.solved)])
   return caseOf(r)
 }
 // a case the way handled as it is: kept with it to test with, at most a few — the rest teach nothing and are let go
-export async function keepSeen(user, id, skill, base) {
-  const [r] = await q(`update pro_learned_cases set skill=$4, hidden=true, base=$5::jsonb where tenant_id=$1 and user_id=$2 and id=$3
+export async function keepSeen(user, id, skill, base, db = q) {
+  const [r] = await db(`update pro_learned_cases set skill=$4, hidden=true, base=$5::jsonb where tenant_id=$1 and user_id=$2 and id=$3
     and (select count(*) from pro_learned_cases x where x.tenant_id=$1 and x.user_id=$2 and x.skill=$4 and x.hidden) < ${KEEP.seen} returning id`, [T(), String(user.id), id, skill, JSON.stringify(base)])
-  if (!r) await dropCase(user, id)
+  if (!r) await dropCase(user, id, db)
 }
 // the way was kept: its new cases are its own, and what each came to with this text is the next change's 「before」
-export async function settleCases(user, skill, ids, { body, base = {}, fresh = null }) {
-  if (ids.length) await q(`update pro_learned_cases set skill=$4, hidden=false where tenant_id=$1 and user_id=$2 and id = any($3)`, [T(), String(user.id), ids, skill])
-  for (const [id, ok] of Object.entries(base)) await q('update pro_learned_cases set base=$4::jsonb where tenant_id=$1 and user_id=$2 and id=$3', [T(), String(user.id), id === 'fresh' ? fresh : id, JSON.stringify({ sha: ST.sha(body), ok })])
+export async function settleCases(user, skill, ids, { body, base = {}, fresh = null }, db = q) {
+  if (ids.length) await db(`update pro_learned_cases set skill=$4, hidden=false where tenant_id=$1 and user_id=$2 and id = any($3)`, [T(), String(user.id), ids, skill])
+  for (const [id, ok] of Object.entries(base)) await db('update pro_learned_cases set base=$4::jsonb where tenant_id=$1 and user_id=$2 and id=$3', [T(), String(user.id), id === 'fresh' ? fresh : id, JSON.stringify({ sha: ST.sha(body), ok })])
 }
-export const dropCase = async (user, id) => (await q('delete from pro_learned_cases where tenant_id=$1 and user_id=$2 and id=$3 returning id', [T(), String(user.id), id])).length > 0
+export const dropCase = async (user, id, db = q) => (await db('delete from pro_learned_cases where tenant_id=$1 and user_id=$2 and id=$3 returning id', [T(), String(user.id), id])).length > 0
 
 // ---------- how much a day ----------
 // one person at most a third of the company's day, so that one can't use it all up
@@ -106,9 +120,9 @@ export const today = async (userId = null, day = dayOf()) => (await q('select jo
 // ---------- opened together ----------
 export const noteRead = (user, run, skill) => q('insert into pro_learned_reads (tenant_id, user_id, run_id, skill) values ($1,$2,$3,$4) on conflict do nothing', [T(), String(user.id), run, skill])
 export const pairOf = (a, b) => [a, b].sort()
-export async function found(userId, a, b, times) {
+export async function found(userId, a, b, times, db = q) {
   const [x, y] = pairOf(a, b)
-  await q(`insert into pro_learned_links (tenant_id, user_id, a, b, times) values ($1,$2,$3,$4,$5) on conflict do nothing`, [T(), String(userId), x, y, times])
+  await db(`insert into pro_learned_links (tenant_id, user_id, a, b, times) values ($1,$2,$3,$4,$5) on conflict do nothing`, [T(), String(userId), x, y, times])
 }
 // pairs both in use, opened in one run three times or more, that no way ties yet and that were never proposed (counting only: whether they need a
 // guide is the model's reading)
@@ -124,9 +138,10 @@ export const claimLink = async (limit, day = dayOf()) => (await q(`update pro_le
     where tenant_id=$1 and not exists (select 1 from pro_learned_days d where d.tenant_id=l.tenant_id and d.day=$5::date and (d.jobs >= $2 or coalesce((d.people->>l.user_id)::int, 0) >= $3))
     and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.skill in (l.a, l.b) and w.removed_at is null and not w.paused) = 2
     and (select count(*) from pro_learned_ways w where w.tenant_id=l.tenant_id and w.user_id=l.user_id and w.removed_at is null and not w.paused) < $4 and tries < 3 and (state='found' or (state='making' and updated_at < now() - interval '10 minutes')) order by created_at limit 1 for update skip locked) returning *`, [T(), limit, shareOf(limit), ST.LIMITS.live, day]))[0] || null
-export const setLink = async (id, from, set) => {
+// (tries: only while the claim that was given this count still holds it)
+export const setLink = async (id, from, set, tries = null) => {
   const cols = Object.keys(set)
-  return (await q(`update pro_learned_links set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 4}${k === 'checked' ? '::jsonb' : ''}`).join('')} where tenant_id=$1 and id=$2 and state=$3 returning *`, [T(), id, from, ...cols.map((k) => (k === 'checked' ? JSON.stringify(set[k]) : set[k]))]))[0] || null
+  return (await q(`update pro_learned_links set updated_at=now()${cols.map((k, i) => `, ${k}=$${i + 5}${k === 'checked' ? '::jsonb' : ''}`).join('')} where tenant_id=$1 and id=$2 and state=$3 and ($4::int is null or tries=$4) returning *`, [T(), id, from, tries, ...cols.map((k) => (k === 'checked' ? JSON.stringify(set[k]) : set[k]))]))[0] || null
 }
 
 // (one company) what has outlived the records' keeping: reads, the days' counts, cases no way took or that went to a company skill, cases of a way put

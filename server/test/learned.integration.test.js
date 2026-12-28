@@ -29,7 +29,7 @@ const inT = (fn) => tenantStore.run({ tenant: T }, fn)
 
 const STEPS = ['시트 읽기', '하나로 모으기']
 const GOOD = { name: '여러 시트 모으기', when: '여러 사람이 준 시트를 하나로 모을 때. 요약만 바라면 쓰지 않는다.', steps: ['각 시트의 열 이름을 먼저 맞춘다', '행을 이어 붙이고 겹친 행을 뺀다'], tools: ['read_file'], check: ['행 수의 합이 맞는지 본다'], stuck: ['열 이름이 다르면 멈춘다 → 뜻이 같은 열끼리 먼저 짝짓는다'] }
-const W0 = () => ({ check: 'done', drafts: [], draft: () => GOOD, left: () => [], judge: true, prompts: [], calls: [], decide: null, situation: null, mark: () => true, pick: null, tie: null })
+const W0 = () => ({ wait: null, check: 'done', drafts: [], draft: () => GOOD, left: () => [], judge: true, prompts: [], calls: [], decide: null, situation: null, mark: () => true, pick: null, tie: null })
 let W = W0()
 const reply = (content) => json({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) }, finish_reason: 'stop' }] })
 const llm = async (b) => {
@@ -41,6 +41,7 @@ const llm = async (b) => {
   // (배우기의 판단 · 확인을 하는 모델: 부탁에 그 방식의 이름이 들어 있으면 그 방식을 고른다)
   const key = Object.entries({ case: 'You turn one finished job', decide: 'You look after one person', near: 'You narrow a long list', try: 'You are about to do a job', mark: 'You check a plan', pick: 'You choose which way', tie: 'Two ways of working' }).find(([, x]) => sys.startsWith(x))?.[0]
   if (key) W.calls.push({ key, sys, user, tools: b.tools })
+  if (key && W.wait) { const said = await W.wait(key, sys); if (said) return reply(said) }
   if (key === 'case') return reply({ situation: W.situation || `${skillName(W.draft(0).name || '빈')} 일을 해 달라`, must: ['열을 맞춘다'], steps: ['맞춘다'], stuck: [] })
   if (key === 'decide') { const used = /done with "([^"]+)"/.exec(user)?.[1], id = used && [...user.matchAll(/^- ([WC]\d+) "([^"]*)":/gm)].find((x) => x[2] === used)?.[1]; return reply(W.decide ? W.decide(user) : id ? { do: 'add', to: [id], alike: [], why: '같은 일이에요' } : { do: 'new', to: [], alike: [], why: '처음 보는 일이에요' }) }
   if (key === 'near') return reply({ near: [] })
@@ -1103,4 +1104,138 @@ it('LW-34 말로 적은 예약 작업: 부른 방식만 전달하고 세지 않�
   assert.ok((await run('모으기', false, skill)).includes('거둔 방식이에요'))
   const off = await run(`/${skill} 자료를 모아 줘`)
   assert.ok(off.includes('거둔 방식이에요') && !off.includes(`'${skill}':`))
+})
+
+// ---- 배우는 동안의 주인 (2026-12-28: 실제 모델로는 한 번에 2~4분이 걸린다) ----
+const row = async (id) => (await q('select state, tries, body, case_id, updated_at > now() - interval \'1 minute\' as fresh from pro_learned_drafts where tenant_id=$1 and msg_id=$2', [T, id]))[0]
+// (그 단계를 적은 뒤에 되돌린다: 적는 갱신이 나중에 오면 시각이 다시 새것이 된다)
+const at = (id, step) => until(async () => (await q('select 1 from pro_learned_drafts where tenant_id=$1 and msg_id=$2 and doing->>\'step\'=$3', [T, id, step])).length)
+const age = (id, by = '5 minutes') => q(`update pro_learned_drafts set updated_at=now() - $3::interval where tenant_id=$1 and msg_id=$2`, [T, id, by])
+const gate = () => { let open; const p = new Promise((r) => { open = r }); return { p, open } }
+const caseText = async (id) => (await q('select id, situation, skill from pro_learned_cases where tenant_id=$1 and msg_id=$2', [T, id]))
+// (살아 있으면 every 마다 시각을 찍는다. 멈춘 서버는 찍지 못하는 것으로 흉내 낸다)
+const beating = async (every, fn) => { const was = LW.HOLD.every; LW.HOLD.every = every; try { return await fn() } finally { LW.HOLD.every = was } }
+
+it('LW-72 오래 걸려도 살아 있으면 만드는 중이다: 4분이 지나도 실패로 보이지 않고, 다시 눌러도 두 번 돌지 않는다. 저장도 같다', () => beating(40, async () => {
+  const { m } = await raisedAnswer(await room()), g = gate()
+  W = W0(); W.draft = () => ({ ...GOOD, name: '오래 걸리는 방식' }); W.wait = (key) => (key === 'case' ? g.p : null)
+  await api(learnUrl(m.id, '/draft'), {})
+  await until(() => W.calls.length); await age(m.id)
+  assert.ok(await until(async () => (await row(m.id)).fresh, 2000), '도는 동안 시각을 새로 찍는다')
+  assert.equal((await api(learnUrl(m.id, '/draft'))).state, 'making')
+  assert.equal((await api(learnUrl(m.id, '/draft'), {})).state, 'making')
+  await sleep(100)
+  assert.deepEqual([(await row(m.id)).tries, W.calls.filter((c) => c.key === 'case').length], [1, 1])
+  g.open()
+  const d = await until(async () => { const x = await api(learnUrl(m.id, '/draft')); return x.state !== 'making' && x })
+  assert.equal(d.state, 'ready', JSON.stringify(d))
+  // 끝난 뒤에는 더 찍지 않는다
+  await age(m.id); await sleep(200)
+  assert.equal((await row(m.id)).fresh, false)
+  // 고친 글을 다시 확인하느라 오래 걸리는 저장
+  const h = gate(); W.wait = (key) => (key === 'try' ? h.p : null); W.calls = []
+  const saving = api(learnUrl(m.id, '/save'), { ...d, body: `${d.body}\n- 고친 줄` })
+  await until(() => W.calls.some((c) => c.key === 'try')); await age(m.id)
+  assert.ok(await until(async () => (await row(m.id)).fresh, 2000))
+  assert.equal((await api(learnUrl(m.id, '/draft'))).state, 'saving')
+  assert.equal((await api(learnUrl(m.id, '/save'), d)).code, 'busy')
+  h.open(); assert.equal((await saving).status, 200)
+}))
+it('LW-73 정말 죽은 배우기는 4분 뒤 실패로 보이고 이어받을 수 있다', async () => {
+  const { m } = await raisedAnswer(await room())
+  W = W0(); W.draft = () => ({ ...GOOD, name: '이어받은 방식' })
+  await q(`insert into pro_learned_drafts (tenant_id, msg_id, user_id, kind, state, tries, updated_at) values ($1,$2,$3,'new','making',1, now() - interval '3 minutes')`, [T, m.id, me.id])
+  assert.equal((await api(learnUrl(m.id, '/draft'))).state, 'making')
+  await age(m.id)
+  assert.equal((await api(learnUrl(m.id, '/draft'))).state, 'failed')
+  assert.equal((await drafted(m.id)).state, 'ready')
+  assert.equal((await row(m.id)).tries, 2)
+})
+for (const [how, name, late] of [['초안이 나온', '새 실행', null], ['두지 않기로 한', '이어 간 실행', { do: 'none', to: [], alike: [], why: '한 번뿐이에요' }]])
+  it(`LW-74 멈췄다가 늦게 깨어난 옛 실행은 새 실행의 초안과 사례를 건드리지 못한다 — ${how} 때`, () => beating(3_600_000, async () => {
+    const { m } = await raisedAnswer(await room()), g = gate(), old = W0(), now = W0()
+    let olds = 0
+    W = old; W.draft = () => ({ ...GOOD, name: '옛 실행' }); W.situation = `옛 실행이 적은 ${skillName(name)} 일`
+    // (옛 실행은 판단에서 멈춘다. 깨어나면 그때 정한 것으로 끝까지 간다)
+    let made
+    W.wait = async (key) => { if (key !== 'decide') return null; await g.p; olds++; return late || { do: 'new', to: [], alike: [], why: '옛 판단' } }
+    const done = inT(() => LW.makeDraft(me, m.id)).then((r) => { made = r.done })
+    await done; await until(() => old.calls.some((c) => c.key === 'decide')); await at(m.id, 'decide'); await age(m.id)
+    W = now; W.draft = () => ({ ...GOOD, name, steps: ['새 순서 하나', '새 순서 둘'] }); W.situation = `새 실행이 적은 ${skillName(name)} 일`
+    const d = await drafted(m.id)
+    assert.equal(d.state, 'ready', JSON.stringify(d))
+    const before = [await row(m.id), await caseText(m.id)]
+    g.open(); await made
+    assert.equal(olds, 1)
+    assert.deepEqual([await row(m.id), await caseText(m.id)], before)
+    assert.deepEqual((await msg(m.id)).content.learn.state, 'draft')
+    const s = await api(learnUrl(m.id, '/save'), d)
+    assert.deepEqual([s.status, s.skill], [200, skillName(name)], JSON.stringify(s))
+  }))
+it('LW-75 늦게 깨어난 옛 저장은 아무것도 쓰지 않고, 새 저장이 끝까지 간다', () => beating(3_600_000, async () => {
+  const { m } = await raisedAnswer(await room()), g = gate(), h = gate()
+  W = W0(); W.draft = () => ({ ...GOOD, name: '두 번 저장한 방식' })
+  const d = await drafted(m.id)
+  const waits = [g.p, h.p]
+  W.wait = (key) => (key === 'try' ? waits.shift() : null)
+  const old = api(learnUrl(m.id, '/save'), { ...d, body: `${d.body}\n- 옛 저장` })
+  await until(() => waits.length === 1); await at(m.id, 'check'); await age(m.id)
+  const now = api(learnUrl(m.id, '/save'), { ...d, body: `${d.body}\n- 새 저장` })
+  await until(() => waits.length === 0)
+  // 옛 저장이 먼저 끝나도 새 저장은 저장하는 중 그대로다
+  g.open(); assert.notEqual((await old).status, 200)
+  assert.deepEqual([(await row(m.id)).state, (await row(m.id)).tries], ['saving', 3])
+  assert.equal((await q('select 1 from pro_learned_ways where tenant_id=$1 and msg_id=$2', [T, m.id])).length, 0)
+  h.open(); const s = await now
+  assert.equal(s.status, 200, JSON.stringify(s))
+  assert.match(await textOf(s.skill), /새 저장/)
+  assert.deepEqual([(await wayOf(s.skill)).versions.length, (await row(m.id)).state, (await casesOf(s.skill)).length], [1, 'saved', 1])
+}))
+it('LW-76 만드는 중에 버리면 더는 모델을 부르지 않고, 초안도 사례도 남지 않는다', () => beating(40, async () => {
+  const { m } = await raisedAnswer(await room()), g = gate()
+  W = W0(); W.wait = (key) => (key === 'decide' ? g.p : null)
+  const r = await inT(() => LW.makeDraft(me, m.id))
+  await until(() => W.calls.some((c) => c.key === 'decide'))
+  await api(learnUrl(m.id), { answer: 'no' }); await sleep(200)
+  const n = W.calls.length + W.prompts.length
+  g.open(); await r.done
+  assert.deepEqual([W.calls.length + W.prompts.length, await row(m.id), await caseText(m.id), (await msg(m.id)).content.learn.state], [n, undefined, [], 'declined'])
+}))
+it('LW-77 상위 방식 살펴보기도 살아 있으면 하나만 돌고, 늦게 깨어난 옛 것은 새 제안을 바꾸지 못한다', async () => {
+  const a = (await kept('오래 보는 짝 하나')).skill, b = (await kept('오래 보는 짝 둘')).skill, [x, y] = [a, b].sort()
+  await q(`delete from pro_learned_links where tenant_id=$1`, [T])
+  const [l] = await q(`insert into pro_learned_links (tenant_id, user_id, a, b, times) values ($1,$2,$3,$4,3) returning id`, [T, me.id, x, y])
+  const late = () => q(`update pro_learned_links set updated_at=now() - interval '11 minutes' where id=$1`, [l.id]), link = async () => (await q('select state, name, tries from pro_learned_links where id=$1', [l.id]))[0]
+  const g = gate(), guide = (name) => ({ do: 'link', why: '늘 이어서 써요', name, when: '짝을 볼 때', rules: [`하나면 → '${a}'`, `둘이면 → '${b}'`] })
+  W = W0(); W.tie = () => guide('짝 안내')
+  let first = true
+  W.wait = async (key) => { if (key !== 'tie' || !first) return null; first = false; await g.p; return { do: 'none', why: '옛 판단' } }
+  W.pick = (line, names) => names.find((n) => line.includes(`${n[2]} 일`))?.[1] || null
+  let old
+  await beating(40, async () => {
+    old = inT(() => LW.tieNext())
+    await until(() => !first); await late(); await sleep(200)
+    assert.equal(await inT(() => LW.tieNext()), null, '살아 있는 것은 이어받지 않는다')
+  })
+  // (그 서버가 멈춘 줄 알고 다른 서버가 이어받아 살펴보는 중이다)
+  await q(`update pro_learned_links set tries=2, updated_at=now() where id=$1`, [l.id])
+  g.open(); await old
+  assert.deepEqual(await link(), { state: 'making', name: null, tries: 2 })
+})
+it('LW-79 오늘 횟수를 다 쓴 사람의 짝은 기다리다가 다음 날 살펴보고, 다른 사람의 짝은 오늘 살펴본다', async () => {
+  const C = await import('../lib/learned/cases.js'), [d1, d2] = ['2020-04-01', '2020-04-02']
+  await q('delete from pro_learned_links where tenant_id=$1', [T])
+  const pair = async (who, k) => {
+    for (const x of [`${k}-하나`, `${k}-둘`]) await q('insert into pro_learned_ways (tenant_id, skill, user_id) values ($1,$2,$3)', [T, x, who.id])
+    await q(`insert into pro_learned_links (tenant_id, user_id, a, b, times, created_at) values ($1,$2,$3,$4,3, now() - $5::interval)`, [T, who.id, `${k}-둘`, `${k}-하나`, who === me ? '2 hours' : '1 hour'])
+  }
+  await pair(me, '내-짝'); await pair(other, '남의-짝')
+  try {
+    await inT(async () => {
+      for (let i = 0; i < 2; i++) assert.equal(await C.takeDay(6, me.id, d1), true)
+      assert.equal((await C.claimLink(6, d1)).user_id, other.id, '먼저 생긴 내 짝이 막지 않는다')
+      assert.equal(await C.claimLink(6, d1), null)
+      assert.equal((await C.claimLink(6, d2)).user_id, me.id)
+    })
+  } finally { await q(`delete from pro_learned_links where tenant_id=$1`, [T]); await q(`delete from pro_learned_days where tenant_id=$1`, [T]); await q(`delete from pro_learned_ways where tenant_id=$1 and skill like '%-짝-%'`, [T]) }
 })

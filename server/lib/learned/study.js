@@ -23,10 +23,17 @@ const { line, list } = D
 export const LIMITS = { live: 20, cases: 8, calls: 100, held: 0.4, look: 240, chunk: 60, atOnce: 4, together: 3, share: 3 }
 export const sha = (...xs) => crypto.createHash('sha256').update(xs.map((x) => String(x || '').trim()).join('\n\u0000')).digest('hex').slice(0, 16)
 const over = () => Object.assign(new Error('the calls of this learning are used up'), { learn: 'over' })
-// one learning's model calls, counted; the one over the limit is never made. An answer cut off while the model was still thinking is asked for
+// one learning's model calls, counted; the one over the limit is never made, and no more than atOnce wait for a model together. An answer cut off while the model was still thinking is asked for
 // once more without thinking (2026-12-28: two of eight real learnings thought past 8,000 tokens)
 export function meter(ask = chatJson, limit = LIMITS.calls) {
-  const once = (a) => { if (m.calls >= limit) return Promise.reject(over()); m.calls++; return ask(...a) }
+  const waiting = []
+  let busy = 0
+  const once = async (a) => {
+    if (m.calls >= limit) throw over()
+    m.calls++
+    if (busy >= LIMITS.atOnce) await new Promise((go) => waiting.push(go)); else busy++
+    try { return await ask(...a) } finally { if (waiting.length) waiting.shift()(); else busy-- } // (its place goes straight to the next one waiting)
+  }
   const m = { calls: 0, ask: (sys, user, o = {}) => once([sys, user, o]).catch((e) => { if (e.llm !== 'cut' || o.think === false) throw e; return once([sys, user, { ...o, think: false }]) }) }
   return m
 }
