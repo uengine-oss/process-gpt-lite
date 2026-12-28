@@ -23,6 +23,7 @@
 // is moved here by hand: the engine moves instances. Server: routes/boards.js.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import OutLink from '../components/OutLink.vue'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
 import BpmnView from '../components/BpmnView.vue'
@@ -196,10 +197,10 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <h1>프로세스 보드</h1>
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
           <span class="sp" />
-          <router-link v-if="app.me?.admin" class="lk" to="/packages" data-testid="board-packages">패키지 가져오기 →</router-link>
-          <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
-          <router-link class="lk" to="/data" data-testid="board-hub-data">회사 자료 →</router-link>
-          <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
+          <OutLink v-if="app.me?.admin" class="lk" to="/packages" data-testid="board-packages">패키지 가져오기</OutLink>
+          <OutLink class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록</OutLink>
+          <OutLink class="lk" to="/data" data-testid="board-hub-data">회사 자료</OutLink>
+          <OutLink v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도</OutLink>
         </div>
         <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
           <router-link class="x press" :to="{ query: {} }" aria-label="프로젝트 거르기 풀기">✕</router-link></p>
