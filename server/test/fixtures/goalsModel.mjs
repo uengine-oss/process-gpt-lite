@@ -4,13 +4,15 @@
 const arr = (x) => (Array.isArray(x) ? x : [])
 export const shapeIn = (text) => { try { return JSON.parse(text.slice(text.lastIndexOf('\n{') + 1)) } catch { return null } }
 export const labelOf = (name = '') => name.replace(/^goals_/, '')
+// (a check that may name a milestone is an object: this model names none, unless whole says { text, milestone })
+const checksIn = (list, shape) => (shape?.items?.type === 'object' ? list.map((x) => (typeof x === 'string' ? { text: x, milestone: '' } : x)) : list.map((x) => x.text ?? x))
 export function partOf(whole, name, schema) {
   const label = labelOf(name), props = Object.keys(schema?.properties || {})
   if (label.startsWith('wire_')) {
     const key = label.slice(5), w = key === 'custom' ? { levels: arr(whole.custom?.levels).map((l) => l.checks) } : whole.wires?.[key]
     if (!w) return {}
     const asked = Object.keys(schema.properties.levels.properties)
-    return { levels: Object.fromEntries(asked.map((l) => [l, w.levels[Number(l.slice(1)) - 1] || []])),
+    return { levels: Object.fromEntries(asked.map((l) => [l, checksIn(w.levels[Number(l.slice(1)) - 1] || [], schema.properties.levels.properties[l])])),
       evidence: arr(whole.evidence).filter((e) => e?.wire === key && asked.includes(`l${e.level}`)).map(({ wire: _, ...e }) => e) }
   }
   if (!label.startsWith('frame')) return whole
