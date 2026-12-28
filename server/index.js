@@ -112,6 +112,9 @@ import { awayRoutes } from './routes/away.js'
 import { awarenessRoutes } from './routes/awareness.js'
 import { contextRoutes } from './routes/context.js'
 import { teamActivityRoutes } from './routes/teamActivity.js'
+import { teamJobsRoutes } from './routes/teamJobs.js'
+import { settleOfSchedule } from './lib/teamJobs/service.js'
+import { sweepAll as sweepTeamJobs } from './lib/teamJobs/deliver.js'
 import { contextGradeRoutes } from './routes/contextGrade.js'
 import { meetingRoutes } from './routes/meetings.js'
 import { dictationRoutes } from './routes/dictation.js'
@@ -625,6 +628,10 @@ app.use('/api', awayRoutes(auth))
 app.use('/api', awarenessRoutes(auth))
 app.use('/api', contextRoutes(auth))
 app.use('/api', teamActivityRoutes(auth))
+app.use('/api', teamJobsRoutes(auth))
+// 정기 작업 나누기 (change team-shared-jobs): results not delivered yet, shares whose task changed · stopped · went, what a run cost
+repeatEvery(5 * 60_000, () => sweepTeamJobs(), { first: 45_000 })
+const jobMoved = (id) => settleOfSchedule(id).catch((e) => console.warn('[team-jobs] settle', e.message))
 app.use('/api', contextGradeRoutes(auth))
 // meetings in a team room: mesh WebRTC signalling, transcription, materials, minutes (routes/meetings.js)
 app.use('/api', meetingRoutes(auth))
@@ -1269,7 +1276,7 @@ app.post('/api/panel-ask', auth, async (req, res) => {
 
 // ---------- schedules ----------
 app.get('/api/schedules', auth, async (req, res) => res.json(await listSchedules(req.user.id)))
-app.delete('/api/schedules/:id', auth, async (req, res) => { await deleteSchedule(req.user.id, req.params.id); res.json({ ok: true }) })
+app.delete('/api/schedules/:id', auth, async (req, res) => { await deleteSchedule(req.user.id, req.params.id); await jobMoved(req.params.id); res.json({ ok: true }) })
 // A short interval (every minute) can fire again while the last run is still working; that tick
 // is skipped rather than stacking runs of the same task.
 const firing = new Set()
@@ -1407,6 +1414,7 @@ app.post('/api/missions/:id/pause', auth, async (req, res) => {
   if (!(await ownSchedule(req))) return res.status(404).end()
   const [s] = await q('update pro_schedules set paused=$2 where id=$1 returning paused', [req.params.id, !!req.body.paused])
   ontoTimer(req.params.id)
+  await jobMoved(req.params.id)
   res.json(s)
 })
 // a routine's alarm level (lib/alarms.js): 'strong' rings on the Android app until 「받음」, 'normal' is the usual notice — the chat's

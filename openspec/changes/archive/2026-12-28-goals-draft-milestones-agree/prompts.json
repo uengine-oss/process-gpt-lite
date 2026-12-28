@@ -1,0 +1,225 @@
+{
+  "about": "「목표 정하기」가 모델을 부르는 차례. 이번에는 마지막의 「줄마다 확인할 것」만 바뀌었다. 부르는 수는 그대로다.",
+  "features": [
+    {
+      "name": "목표 정하기",
+      "note": "프로젝트에 쌓인 대화와 파일을 읽어 목표 초안을 만들고, 사람이 고친 뒤 줄마다 단계와 확인할 것을 정리한다.",
+      "steps": [
+        {
+          "id": "start",
+          "name": "첫 초안",
+          "after": [],
+          "when": "읽을 자료가 있을 때",
+          "retry": "답이 끊기면 목적과 목표, 물을 것으로 나눠 16,000 한도로 다시. 30초 안에 거절되거나 읽지 못한 답이면 한 번 더",
+          "model": "빠른 앞단 모델",
+          "temperature": 0,
+          "maxTokens": 12000,
+          "called": {
+            "path": "server/lib/projectGoalStart.js",
+            "name": "start"
+          },
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/start.md",
+              "seen": "30bbc4c9ea"
+            },
+            {
+              "path": "skills/project-goals/prompts/start-en.md",
+              "role": "영어",
+              "seen": "edf785f9ff"
+            }
+          ],
+          "in": [
+            {
+              "what": "프로젝트 원칙, 시작 카드, 받은 메일, 마일스톤"
+            },
+            {
+              "what": "주제 요약",
+              "limit": "12개까지, 하나에 320자"
+            },
+            {
+              "what": "파일 앞부분",
+              "limit": "10개까지, 하나에 1,600자"
+            },
+            {
+              "what": "메시지",
+              "limit": "처음 6개와 마지막 24개, 하나에 1,200자, 모두 합쳐 18,000자"
+            },
+            {
+              "what": "물을 것 네 가지"
+            }
+          ],
+          "out": {
+            "what": "목적, 목표, 성공 기준과 칸마다의 근거",
+            "schema": {
+              "path": "server/lib/projectGoalParts.js",
+              "name": "startSchema"
+            }
+          },
+          "trace": "start"
+        },
+        {
+          "id": "confirm",
+          "name": "사람이 보고 고침",
+          "kind": "person",
+          "after": [
+            "start"
+          ],
+          "note": "프로젝트 주인이 목적과 목표를 고치고 빈 물음에 답한다."
+        },
+        {
+          "id": "frame",
+          "name": "뼈대",
+          "after": [
+            "confirm"
+          ],
+          "retry": "답이 끊기면 목표와 사람, 줄의 문장과 마일스톤의 단계로 나눠 16,000 한도로 다시. 뒤의 것을 받지 못해도 앞의 것으로 이어 간다",
+          "model": "빠른 앞단 모델",
+          "temperature": 0,
+          "maxTokens": 10000,
+          "called": {
+            "path": "server/lib/projectGoalParts.js",
+            "name": "frame"
+          },
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/frame.md",
+              "seen": "55a7f58564"
+            },
+            {
+              "path": "skills/project-goals/prompts/frame-en.md",
+              "role": "영어",
+              "seen": "3995a1e8f5"
+            }
+          ],
+          "in": [
+            {
+              "what": "첫 초안과 같은 자료 전체(마일스톤 포함)"
+            },
+            {
+              "what": "사람이 확인한 목적과 목표",
+              "limit": "목표 5개까지"
+            },
+            {
+              "what": "물음에 한 답"
+            },
+            {
+              "what": "줄 일곱과 단계 이름"
+            }
+          ],
+          "out": {
+            "what": "목표가 이어질 줄과 마일스톤, 이해관계자, 줄마다 한 문장과 읽을 자료의 번호, 마일스톤마다 줄이 이를 단계",
+            "schema": {
+              "path": "server/lib/projectGoalParts.js",
+              "name": "frameSchema"
+            }
+          },
+          "trace": "frame"
+        },
+        {
+          "id": "fill",
+          "name": "대화에서 목표 찾기(뼈대)",
+          "after": [],
+          "when": "아무도 누르지 않았는데 대화에서 저절로 초안을 찾을 때. 첫 초안과 확인을 거치지 않는다",
+          "retry": "답이 끊긴 때만 뼈대와 같게 나눠 다시",
+          "model": "빠른 앞단 모델",
+          "temperature": 0,
+          "maxTokens": 10000,
+          "called": {
+            "path": "server/lib/projectGoals.js",
+            "name": "fill"
+          },
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/fill.md",
+              "seen": "8a0336a1d1"
+            },
+            {
+              "path": "skills/project-goals/prompts/fill-en.md",
+              "role": "영어",
+              "seen": "596a638f31"
+            }
+          ],
+          "in": [
+            {
+              "what": "프로젝트 원칙, 시작 카드, 받은 메일, 마일스톤"
+            },
+            {
+              "what": "메시지",
+              "limit": "처음 8개와 마지막 40개, 하나에 3,000자, 모두 합쳐 48,000자"
+            },
+            {
+              "what": "줄 일곱과 단계 이름"
+            }
+          ],
+          "out": {
+            "what": "분명한 목표가 있는지와 뼈대. 없으면 여기서 끝난다",
+            "schema": {
+              "path": "server/lib/projectGoalParts.js",
+              "name": "frameSchema"
+            }
+          }
+        },
+        {
+          "id": "wire",
+          "name": "줄마다 확인할 것",
+          "after": [
+            "frame",
+            "fill"
+          ],
+          "when": "줄마다 한 번, 넷까지 나란히. 「다시 만들기」는 받지 못한 줄만",
+          "retry": "답이 끊기면 아래 단계 절반, 위 단계 절반으로 나눠 12,000 한도로 다시. 나눠 부를 때도 넣는 마일스톤 정보는 같다",
+          "model": "빠른 앞단 모델",
+          "temperature": 0,
+          "maxTokens": 6000,
+          "called": {
+            "path": "server/lib/projectGoalParts.js",
+            "name": "lines"
+          },
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/wire.md",
+              "seen": "bf6c243814"
+            },
+            {
+              "path": "skills/project-goals/prompts/wire-en.md",
+              "role": "영어",
+              "seen": "8f15d5f3d9"
+            }
+          ],
+          "in": [
+            {
+              "what": "오늘 날짜와 프로젝트 이름"
+            },
+            {
+              "what": "다가오는 마일스톤의 이름과 날짜(이번에 더함)"
+            },
+            {
+              "what": "확인한 목표, 성공 기준, 숫자와 목표마다의 마일스톤(마일스톤은 이번에 더함)",
+              "limit": "목표 5개까지"
+            },
+            {
+              "what": "사람의 답, 이해관계자, 모든 줄의 한 문장"
+            },
+            {
+              "what": "뼈대가 그 줄에 고른 자료",
+              "limit": "8개, 모두 합쳐 4,000자"
+            },
+            {
+              "what": "그 줄의 단계 이름과 단계마다 이를 마일스톤의 날짜(날짜는 이번에 더함)"
+            }
+          ],
+          "out": {
+            "what": "단계마다 확인할 것 2~3개와 문장이 말하는 마일스톤의 번호, 이미 이룬 것의 근거",
+            "schema": {
+              "path": "server/lib/projectGoalParts.js",
+              "name": "wireSchema"
+            }
+          },
+          "change": "확인할 것이 말하는 마일스톤을 번호로 함께 받는다. 그 단계의 마일스톤이 아니면 스키마로 막고, 스키마를 지키지 않는 모델의 답에서는 서버가 뺀다",
+          "trace": "wire"
+        }
+      ]
+    }
+  ]
+}

@@ -8,6 +8,8 @@
 //   PG-P-07 스키마를 받지 않는 모델 · 다른 말로 거절하는 모델에서도 온다
 //   PG-P-08 부르는 수의 상한 · 실패한 까닭은 숫자와 종류만 남고 화면에는 가지 않는다
 //   PG-P-09 대화에서 찾는 초안도 나눠 받는다 · 줄이 절반도 없으면 남기지 않는다
+//   PG-P-10 줄을 쓰는 네 길(정리 · 끊긴 뒤 나눠 받기 · 다시 만들기 · 대화에서 찾은 초안)이 모두 같은 마일스톤의 이름 · 날짜 · 이를 단계와 목표의 마일스톤을 받는다
+//           뼈대의 뒤 절반을 못 받으면 아는 것만 넘긴다 · 단계와 어긋나는 마일스톤을 말한 체크는 빠진다 (change goals-draft-milestones-agree)
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=120000 test/projectGoalParts.integration.test.js  (needs a local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -300,4 +302,76 @@ test('PG-P-09 대화에서 찾는 초안도 나눠 받는다', { skip }, async (
   s = await PG.fill({ user: me, threadId: tid })
   assert.deepEqual([s?.doc?.draft, model.seen.length], [undefined, 9], '아무도 기다리지 않으므로 다시 부르지 않는다')
   PG._test.failedUntil.clear()
+})
+
+test('PG-P-10 줄마다 마일스톤의 날짜와 이를 단계, 목표의 마일스톤을 받는다', { skip }, async () => {
+  const day = (n) => PMS.addDays(PMS.today(), n), K1 = `k1 · ${day(14)} · 시범 보고`, K2 = `k2 · ${day(40)} · 마지막 보고`
+  const two = async () => { const tid = await room(); await PMS.addItem(me.id, tid, { title: '마지막 보고', date: day(40) }); return tid }
+  const whole = { ...WHOLE, goals: [{ ...WHOLE.goals[0], milestone: 'k2' }], targets: [{ milestone: 'k1', levels: { result: 2, team: 1 } }, { milestone: 'k2', levels: { result: 4, team: 3 } }] }
+  const answer = (label, call) => (label.startsWith('frame') ? partOf(whole, `goals_${label}`, { properties: Object.fromEntries(call.asked.map((k) => [k, {}])) }) : null)
+  const mine = (label, call) => (label.startsWith('frame') ? (({ id, ...x }) => x)(frameOf(answer(label, call))) : null)
+  const levels = R.wires.find((w) => w.key === 'team').levels.ko
+  // what every call that writes a line must hold, whichever way it was asked for
+  const holds = (c, title, why) => {
+    assert.ok(c.user.includes(`다가오는 마일스톤:\n- ${K1}\n- ${K2}`), `${why}: 이름과 날짜`)
+    assert.match(c.user, new RegExp(`- ${title}\n(  .*\n)*  마일스톤: ${K2}`), `${why}: 목표의 마일스톤`)
+  }
+  const dated = (c, why) => assert.ok(c.user.includes([`l1 ${levels[0]} — ${K1}까지`, `l2 ${levels[1]} — ${K2}까지`, `l3 ${levels[2]} — ${K2}까지`, `l4 ${levels[3]} — 마지막 마일스톤 뒤(날짜 없음)`].join('\n')), `${why}: 이를 단계`)
+  // 1 · 2 — put in order; 「팀」 is cut, and asked for in halves, which do not come either
+  const tid = await two()
+  model.answer = mine
+  model.think = (label) => (label === 'wire_team' ? 1e6 : 0)
+  let j = await go(tid, SET)
+  const wires = model.seen.filter((c) => c.label.startsWith('wire_'))
+  assert.ok(wires.length > 8)
+  for (const c of wires) holds(c, '사람이 고친 목표', c.label)
+  for (const c of ofLine('team')) dated(c, c.levels.join())
+  assert.deepEqual(ofLine('team').map((c) => c.levels.length), [5, 3])
+  assert.ok(ofLine('work')[0].user.includes('이 줄은 단계마다의 날짜를 정하지 않았다'), '뼈대가 정하지 않은 줄')
+  assert.deepEqual([j.result.draft.goals[0].title, j.result.draft.goals[0].by], ['사람이 고친 목표', 'person'], '목표의 말은 그대로')
+  // 3 — asked for again, whole and then in halves
+  model.seen = []
+  model.think = (label, c) => (c.levels.length === 5 ? 1e6 : 0)
+  j = await go(tid, { kind: 'redo', wires: [line(j, 'team').id] })
+  assert.deepEqual([j.result.missing, ofLine('team').map((c) => c.levels.join())], [[], ['l1,l2,l3,l4,l5', 'l1,l2,l3', 'l4,l5']])
+  for (const c of model.seen) { holds(c, '사람이 고친 목표', '다시 만들기'); dated(c, '다시 만들기') }
+  // 4 — found in the talk
+  const t2 = await two()
+  Object.assign(model, { answer, think: () => 0 })
+  const s = await PG.fill({ user: me, threadId: t2 })
+  assert.equal(s.doc.draft.wires.length, 8)
+  for (const c of model.seen.filter((x) => x.label.startsWith('wire_'))) holds(c, '견적을 하루 안에 회신한다', '대화에서 찾은 초안')
+  dated(ofLine('team')[0], '대화에서 찾은 초안')
+  // the frame's second half did not come: the names, the dates and the goal's milestone are still said, the levels' are not made up
+  const t3 = await two()
+  const say = (list) => list.map(([text, milestone]) => ({ text, milestone }))
+  Object.assign(model, { answer: (label, c) => (label !== 'wire_team' ? mine(label, c) : { levels: { l1: say([['마지막 보고 전에 정했다', 'k2'], ['없는 날까지 했다', 'k7']]), l2: say([['함께 했다', '']]), l3: say([['함께 봤다', 'k1']]), l4: say([['넓혔다', '']]), l5: say([['마쳤다', '']]) }, evidence: [] }), think: (label) => (['frame', 'frame_lines'].includes(label) ? 1e6 : 0) })
+  j = await go(t3, SET)
+  assert.deepEqual([j.status, j.result.missing, j.result.draft.targets], ['done', [], {}])
+  for (const c of model.seen.filter((x) => x.label.startsWith('wire_'))) { holds(c, '사람이 고친 목표', '반쪽 뼈대'); assert.ok(c.user.includes('이 줄은 단계마다의 날짜를 정하지 않았다')) }
+  assert.deepEqual(line(j, 'team').levels.slice(0, 3).map((l) => l.checks.map((c) => c.text)), [['마지막 보고 전에 정했다'], ['함께 했다'], ['함께 봤다']], '견줄 날짜가 없으면 있는 마일스톤은 두고 없는 것만 뺀다')
+  // an endpoint that does not keep to the schema: a check that names a milestone its level is not due by is left out, the rest stay
+  const t4 = await two()
+  Object.assign(model, { think: () => 0, answer: (label, c) => (label !== 'wire_team' ? mine(label, c) : { levels: { l1: say([['첫 보고까지 정했다', 'k1'], ['마지막 보고까지 정했다', 'k2']]), l2: say([['없는 날까지 했다', 'k7'], ['함께 했다', '']]), l3: say([['함께 봤다', 'k2']]), l4: say([['마지막 보고까지 넓혔다', 'k2']]), l5: say([['마쳤다', '']]) }, evidence: [] }) })
+  j = await go(t4, SET)
+  assert.deepEqual(line(j, 'team').levels.map((l) => l.checks.map((c) => c.text)), [['첫 보고까지 정했다'], ['함께 했다'], ['함께 봤다'], [`「${levels[3]}」에 이르렀는지 확인했어요`], ['마쳤다']])
+  assert.ok(!JSON.stringify(j.result.draft.wires).includes('"milestone"'), '맞춰 보는 데만 쓰고 저장하지 않는다')
+  // moved after the draft was made: asked for again, the line is written to the day it is on now
+  const t6 = await two()
+  Object.assign(model, { answer: mine, think: (label) => (label.startsWith('wire_team') ? 1e6 : 0) })
+  j = await go(t6, SET)
+  assert.deepEqual(j.result.missing.length, 1)
+  const last = (await PMS.rowOf(me.id, t6)).list.items.find((x) => x.title === '마지막 보고')
+  await PMS.editItem(me.id, t6, last.id, { title: last.title, date: day(50) })
+  Object.assign(model, { seen: [], think: () => 0 })
+  j = await go(t6, { kind: 'redo', wires: [line(j, 'team').id] })
+  assert.deepEqual(j.result.missing, [])
+  assert.ok(ofLine('team')[0].user.includes(`l2 ${levels[1]} — k2 · ${day(50)} · 마지막 보고까지`), '다시 만들 때의 날짜')
+  // no milestone ahead: nothing about one is asked or said
+  const t5 = (await PS.createProject({ userId: me.id, title: '날짜 없는 시범' })).id
+  await q(`insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,'user','text',$2,clock_timestamp())`, [t5, { text: '견적 회신이 지금은 3일 걸려요. 시범이 끝나면 하루 안에 나가야 합니다.' }])
+  Object.assign(model, { seen: [], bad: null, answer: (label, c) => { const x = mine(label, c); return x && { ...x, goals: x.goals.map((g) => ({ ...g, milestone: '' })) } } })
+  j = await go(t5, SET)
+  assert.deepEqual([j.status, j.result.missing, model.bad], ['done', [], null])
+  assert.deepEqual(model.seen.filter((x) => x.label.startsWith('wire_')).flatMap((c) => c.user.match(/.{0,60}(마일스톤|"milestone").{0,20}/g) || []), [])
 })

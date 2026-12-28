@@ -251,6 +251,7 @@ export const useApp = defineStore('app', {
     booted: false,             // the first load is done (boot): a page drawn again does not wait for it once more
     localActive: {},           // instId → the card of its local CLI agent run that is on now (Home cards — server lib/localAgents)
     nextAgent: null,           // the composer's agent for the message it is sending now: {key, agent} (ComposerAgent · src/chatAgent.js)
+    teamJobsTick: 0,           // bumps when a shared periodic task changes (정기 작업 나누기 — components/teamjobs): the team board and an open task read again
     missionTick: 0,             // bumps on mission run events so open lists refresh            // detail of the instance page               // text pushed into the composer from elsewhere
   }),
   getters: {
@@ -981,6 +982,8 @@ export const useApp = defineStore('app', {
         this.loadAgenda()
       } else if (type === 'mission') {
         this.missionTick++
+      } else if (type === 'team-jobs') {
+        this.teamJobsTick++
       } else if (type === 'process') {
         this.loadProcesses()
         if (this.instance && d.instId === this.instance.inst.proc_inst_id) this.refreshInstance()

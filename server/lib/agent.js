@@ -2587,7 +2587,7 @@ export function fillDocTurn({ user, session, threadId, text, file, conv, title =
 // out: what was done outside, row, finished: from an answer already given})
 // base: the request without what an earlier hand-over added to it (set by delegate itself)
 // modelRetry: this is the once-more of a run that ended on a passing failure of the agent's model (lib/modelErrors.js — set by delegate itself)
-export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null }) {
+export async function delegate({ user, session, threadId, text, onDelta, silent, mode, divider, quietIfUnchanged, hwpxTemplateUrl, fileTag, pin: given = null, background = false, privateFiles = null, narrow = false, files: handed = null, hide = null, schedule = null, modelRetry = null, raised = null, toolsUsed = null }) {
   // (the call as it came — sent once more, with the note, when the agent's model fails on the way: below, after the stream)
   const args0 = arguments[0]
   // (nothing is sent, and nothing written, with lists the agent would cut short)
@@ -2929,7 +2929,8 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const before = live ? await capture({ userId: user.id, jwt: session.access_token, open: live }) : null
   // the live editor's edit calls from here on (mcp/office.js → lib/officeEdits.js): did any of them change the document?
   const editsFrom = Date.now()
-  const usedTools = new Set()
+  // (toolsUsed: the caller's own set — every tool that ran, also when the turn posts nothing: lib/missions.js)
+  const usedTools = toolsUsed || new Set()
   // did the agent do anything that could change its working folder (a tool other than its to-do list · think step, or a file it wrote)?
   // A project's turn that did not is not waited for in storage at its end (lib/folders/threadFolders.js finishProjectWork)
   let touched = false
@@ -2955,7 +2956,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
     ? await HR.pendingAsk({ threadId, conv: convFor, except: userMsgId, by: user.id }).catch((e) => { console.warn('[hitl] pending', e.message); return null }) : null
   // (answered from a card's buttons: that card's question only — not a newer one asked since)
   if (resume && tapped && resume.id !== tapped.id) resume = null
-  if (resume && pin && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind) && await HR.asideSince({ threadId, conv: pin.conversationId, askId: resume.id }).catch(() => true)) {
+  if (resume && pin && !pin.folder && ['schedule', 'brief', 'mail', 'subscription'].includes(pin.kind) && await HR.asideSince({ threadId, conv: pin.conversationId, askId: resume.id }).catch(() => true)) {
     console.log(`[hitl] not resumed: something came into the conversation since the question thread=${String(threadId).slice(0, 8)}`)
     resume = null
   }
@@ -3044,7 +3045,7 @@ export async function delegate({ user, session, threadId, text, onDelta, silent,
   const forkRead = new Set()
   // the person asking inside a conversation of its own (a scheduled task's, the briefs', a mail's): what came into it that the agent never
   // saw goes before what they said (lib/ownConversations.js ownExcerpt — review 11-25 #8)
-  if (pin && !background && !pin.folder && ['schedule', 'brief', 'mail'].includes(pin.kind)) {
+  if (pin && !background && !pin.folder && ['schedule', 'brief', 'mail', 'subscription'].includes(pin.kind)) {
     const seen = await ownExcerpt(user.id, threadId, pin.conversationId).catch(() => '')
     if (seen) text = `${seen}\n\n${text}`
   }
