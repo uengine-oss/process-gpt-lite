@@ -34,5 +34,5 @@
 ## 6. 마무리
 - [x] 6.1 녹화 순서 재현 시험과 다른 경우들, 관련 시험 회귀
 - [x] 6.2 스펙 델타 · design.md(이전 수정 표 · 그림) · 설명 문서, spec-check
-- [ ] 6.4 (병합 전 · 오케스트레이터) 바뀐 끝내기 물음을 실제 모델로 재기: `server/eval/browserGoal/measure.mjs`
+- [x] 6.4 (병합 전 · 오케스트레이터) 바뀐 끝내기 물음을 실제 모델로 재기: `server/eval/browserGoal/measure.mjs`
 - [x] 6.3 영상 두 편, draft PR, 검수 요청
