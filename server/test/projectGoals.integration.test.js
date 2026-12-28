@@ -26,6 +26,7 @@ delete process.env.PRO_GOALS_OUTSIDE
 Object.assign(process.env, { PRO_BACKGROUND: '0', PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_FOLDERS_ROOT: path.join(ROOT, 'folders'), PRO_ONTOLOGY_BOLT_URL: '', PRO_CONTEXT_ROUTER_URL: '', PRO_MEMENTO_URL: 'http://127.0.0.1:9',
   PRO_JUDGE_URL: 'http://127.0.0.1:9/judge', PRO_JUDGE_LLM: '0', PRO_DEEPAGENTS_URL: 'https://deepagents.fake.example', PRO_LLM_BASE_URL: 'https://llm.fake.example/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off', PRO_LLM_MODEL: 'fake', PRO_LLM_FAST_MODEL: 'fake' })
 
+const { partOf } = await import('./fixtures/goalsModel.mjs')
 const { config } = await import('../config.js')
 const { q, pool } = await import('../lib/supa.js')
 const PG = await import('../lib/projectGoals.js')
@@ -43,11 +44,12 @@ const sk = await PG.goalsSkill(), R = sk.rules, msk = await PMS.milestoneSkill()
 const enc = new TextEncoder()
 const real = globalThis.fetch
 const json = (v, o = {}) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { headers: { 'Content-Type': 'application/json' }, ...o })
-const MODES = ['interview', 'draft', 'fill', 'update', 'need', 'rank']
+const MODES = ['interview', 'frame', 'fill', 'update', 'need', 'rank']
 const read = Object.fromEntries(MODES.map((k) => [k, []]))
 // (an answer: a value, or a function of what the model read; 'broken' — not JSON)
 const script = Object.fromEntries(MODES.map((k) => [k, []]))
 let front = {}
+let whole = null   // the draft whose frame was given last: its lines are asked for after it
 const outside = []
 let directory = () => json('no', { status: 500 })
 globalThis.fetch = async (url, opts = {}) => {
@@ -57,12 +59,14 @@ globalThis.fetch = async (url, opts = {}) => {
     const sys = String(b.messages?.[0]?.content || ''), user = String(b.messages?.at(-1)?.content || '')
     const answer = (content) => json({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] })
     if (b.logprobs) return json({ choices: [{ message: { content: 'A' } }] })
-    const mode = MODES.find((k) => sys === PG.promptOf(sk, k))
+    const mode = MODES.find((k) => sys === PG.promptOf(sk, k)), shape = b.response_format?.json_schema
+    if (sys === PG.promptOf(sk, 'wire')) return answer(JSON.stringify(partOf(whole, shape.name, shape.schema)))
     if (mode) {
       read[mode].push(user)
       const v = script[mode].shift()
       const x = typeof v === 'function' ? v(user) : v
-      return answer(x === 'broken' ? 'sorry, no' : JSON.stringify(x ?? (mode === 'fill' ? { found: false } : {})))
+      if (x?.wires) whole = x
+      return answer(x === 'broken' ? 'sorry, no' : x?.wires ? JSON.stringify(partOf(x, shape.name, shape.schema)) : JSON.stringify(x ?? (mode === 'fill' ? { found: false } : {})))
     }
     if (Object.values(msk.prompts).includes(sys)) return answer('{"milestones": [], "add": [], "change": [], "remove": []}')
     if (sys.includes('what you understood and how the work will go')) return answer(JSON.stringify({ understood: '살펴볼게요.', steps: ['읽기'], tier: 'light', certainty: 'sure', memory: false, dates: false, ...front }))
@@ -166,7 +170,7 @@ async function goaled(u, title) {
   const tid = await room(u, title)
   const m1 = await said(tid, 'user', '지금은 견적에 10일이 걸려요. 3일 안에 내고 싶어요.')
   await PMS.addItem(u.id, tid, { title: '시범 보고', date: D(14) })
-  script.draft.push(drafted())
+  script.frame.push(drafted())
   const d = await worked(u, tid, { kind: 'draft', answers: [{ id: 'goal', q: '무엇이 이루어져야 하나요?', text: '견적을 3일 안에' }, { id: 'way', skipped: true }] })
   assert.equal(d.status, 200, d.text)
   const p = await call(u, 'PUT', `${tid}/goals`, { doc: d.body.job.result.draft, baseId: null, interview: { answers: [{ id: 'goal', q: '무엇이?', text: '견적을 3일 안에' }] } })
@@ -193,10 +197,10 @@ test('PG-I-01 인터뷰 → 초안 → 확인', { skip }, async () => {
   assert.deepEqual(i.body.job.result.questions.map((x) => x.id), ['goal', 'decider', 'milestone', 'way'])
   assert.deepEqual(i.body.job.result.questions[0].evidence, { messageId: m1, text: '3일 안에 내고 싶어요' })
   assert.ok(read.interview.at(-1).includes(`k1 · ${D(14)} · 시범 보고`), '마일스톤을 읽는다')
-  script.draft.push(drafted())
+  script.frame.push(drafted())
   const d = await worked(me, tid, { kind: 'draft', answers: [{ id: 'goal', q: '무엇이 이루어져야 하나요?', text: '견적을 3일 안에' }, { id: 'way', skipped: true }] })
   assert.equal(d.status, 200, d.text)
-  assert.ok(read.draft.at(-1).includes('무엇이 이루어져야 하나요?\n  → 견적을 3일 안에') && read.draft.at(-1).includes('(건너뜀)'))
+  assert.ok(read.frame.at(-1).includes('무엇이 이루어져야 하나요?\n  → 견적을 3일 안에') && read.frame.at(-1).includes('(건너뜀)'))
   assert.equal(await rows(tid), 0, '아직 아무것도 저장하지 않았다')
   // evidence from another room is refused
   const other = await room(me, '다른 프로젝트'), theirs = await said(other, 'user', '다른 말')
@@ -483,7 +487,7 @@ test('PG-I-10 메일에서 옮긴 구절은 주인에게만', { skip }, async ()
   const m1 = await said(tid, 'user', '지금은 견적에 10일이 걸려요.')
   await q(`insert into pro_messages(thread_id,role,kind,content) values ($1,'user','text',$2)`, [tid, { text: '이 메일로 시작해요', fromMail: { actionId } }])
   await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [tid, mate.id, me.id, TENANT])
-  script.draft.push(drafted())
+  script.frame.push(drafted())
   const doc = (await worked(me, tid, { kind: 'draft', answers: [] })).body.job.result.draft
   const mail = { mail: actionId, text: SECRET }
   Object.assign(W(doc, 'team').levels[0].checks[0], { state: 'proposed', evidence: mail })

@@ -19,6 +19,7 @@ const TENANT = `goaljobs-test-${crypto.randomBytes(3).toString('hex')}`
 delete process.env.PRO_TENANT_FROM_HEADER
 Object.assign(process.env, { PRO_BACKGROUND: '0', PRO_TENANT_ID: TENANT, PRO_TENANT_HOSTS: '', PRO_ONTOLOGY_BOLT_URL: '', PRO_CONTEXT_ROUTER_URL: '', PRO_LLM_BASE_URL: 'http://127.0.0.1:9/v1', PRO_LLM_API_KEY: 'test', PRO_LLM_KEYS: 'off' })
 const { q, pool } = await import('../lib/supa.js')
+const { partOf } = await import('./fixtures/goalsModel.mjs')
 const PG = await import('../lib/projectGoals.js')
 const PN = await import('../lib/projectNote.js')
 const PS = await import('../lib/projectStore.js')
@@ -27,9 +28,15 @@ const J = await import('../lib/projectGoalJobs.js')
 const skip = !(await q('select 1 from pro_project_goal_jobs limit 1').then(() => true, () => false)) && 'no database'
 const sk = await PG.goalsSkill(), R = sk.rules
 const FILE = '단가 오류를 월 12건에서 3건 이하로 줄인다.'
-const asked = []           // { mode, text } — what the model was given
-let says = () => ({})      // (mode, text) → its answer
-const call = async (sys, text) => { const mode = ['interview', 'start', 'draft'].find((k) => sys === PG.promptOf(sk, k)); asked.push({ mode, text }); return says(mode, text) }
+const asked = []           // { mode, text } — what the model was given (a draft's frame; its lines' calls are not counted here)
+let says = () => ({})      // (mode, text) → its answer; a whole draft is given in the parts asked for
+const call = async (sys, text, { schema: s } = {}) => {
+  const mode = ['interview', 'start', 'frame', 'wire'].find((k) => sys === PG.promptOf(sk, k))
+  if (mode === 'wire') return partOf(DRAFT, s.name, s.schema)
+  asked.push({ mode, text })
+  const x = await says(mode, text)
+  return x?.wires ? partOf(x, s.name, s.schema) : x
+}
 let readFile = async (c) => (c.name.startsWith('계획') ? FILE : '')
 J._test.set({ call, deps: { readFile: (c, u) => readFile(c, u) } })
 
@@ -178,7 +185,7 @@ test('PG-J-04 부탁한 사람이 볼 수 있는 것만 읽는다 · 파일 하�
 
 test('PG-J-05 확인한 목표를 그대로 두고 정리한다 · 정하면 목적은 원칙에 남고 일거리는 사라진다', { skip }, async () => {
   const { me } = await setup(), { tid, m1 } = await filled(me)
-  says = (mode) => (mode === 'draft' ? DRAFT : FIRST)
+  says = (mode) => (mode === 'frame' ? DRAFT : FIRST)
   await put(me, tid)
   const { result } = await over(me, tid)
   await put(me, tid, { kind: 'draft', purpose: '고객을 기다리게 하지 않는다', goals: [{ title: '사람이 고친 목표', success: '하루 안에 나간다', evidence: result.goals[0].evidence, kpi: result.goals[0].kpi }, { title: '사람이 더한 목표', by: 'person' }], answers: [{ id: 'way', text: '매주 만나요' }] })
@@ -232,7 +239,7 @@ test('PG-J-07 자료가 거의 없으면 질문으로 시작한다 · 주인만'
 test('PG-J-08 그사이 바뀐 목적은 말없이 덮어쓰지 않는다 · 목표를 저장하지 못하면 목적도 그대로', { skip }, async () => {
   const { me } = await setup(), { tid } = await filled(me)
   const intent = async () => (await PN.noteRow(me.id, tid))?.note.intent || ''
-  says = (mode) => (mode === 'draft' ? DRAFT : FIRST)
+  says = (mode) => (mode === 'frame' ? DRAFT : FIRST)
   await put(me, tid)
   const { result } = await over(me, tid)
   await put(me, tid, { kind: 'draft', purpose: '회신을 빠르게 한다', goals: [{ title: '견적을 하루 안에 회신한다' }] })
@@ -264,7 +271,7 @@ test('PG-J-09 한 사람 · 한 회사가 동시에 하는 수 · 넘으면 차�
   for (let i = 0; i < 3; i++) tids.push((await filled(me)).tid)
   const other = (await filled(mate)).tid
   let go; const held = new Promise((r) => { go = r })
-  says = async (mode) => { await held; return mode === 'draft' ? DRAFT : FIRST }
+  says = async (mode) => { await held; return mode === 'frame' ? DRAFT : FIRST }
   const most = J.JOBS.perCompany
   try {
     for (const t of tids) await put(me, t)

@@ -35,6 +35,7 @@ Object.assign(process.env, { PRO_BACKGROUND: '0', PRO_TENANT_ID: TENANT, PRO_TEN
 const { q, pool } = await import('../lib/supa.js')
 const { withTenant } = await import('../lib/tenant.js')
 const PS = await import('../lib/projectStore.js')
+const { partOf } = await import('./fixtures/goalsModel.mjs')
 const PG = await import('../lib/projectGoals.js')
 const J = await import('../lib/projectGoalJobs.js')
 const PGS = await import('../lib/projectGoalStore.js')
@@ -79,7 +80,8 @@ const drafted = (o = {}) => ({ goals: [{ title: '견적을 3일 안에 낸다', 
   wires: Object.fromEntries(R.wires.map((w) => [w.key, { about: `${w.ko} 설명`, levels: w.levels.ko.map((_, i) => [`${w.ko} ${i + 1}-가`, `${w.ko} ${i + 1}-나`]) }])), custom: null,
   targets: [{ milestone: 'k1', levels: { opportunity: 1, team: 2 } }], evidence: [{ wire: 'opportunity', level: 1, check: 1, from: 'm1', quote: '견적에 10일이 걸려요', confidence: 0.9 }], ...o })
 const CUSTOM = { title: '공장장의 만족', view: 'customer', about: '결정하는 분', levels: [{ name: '알고 있음', checks: ['공장장이 이야기를 들었어요'] }, { name: '써 봤음', checks: ['공장장이 써 봤어요'] }, { name: '만족함', checks: ['공장장이 좋다고 했어요'] }] }
-const model = (answer) => { const f = async (...a) => { f.calls.push(a); return typeof answer === 'function' ? answer(...a) : answer }; f.calls = []; return f }
+// (a whole draft is given in the parts asked for; calls: those for its lines are not among them)
+const model = (answer) => { const f = async (...a) => { const s = a[2]?.schema; if (!s?.name.startsWith('goals_wire_')) f.calls.push(a); return typeof answer === 'function' ? answer(...a) : answer.wires ? partOf(answer, s.name, s.schema) : answer }; f.calls = []; return f }
 // 「목표 정하기」, whose work goes on behind: put in, waited for → its result
 async function worked(userId, tid, body, call) {
   J._test.set({ call })
@@ -210,7 +212,7 @@ test('PGS-I-04 두 서버: 채우기는 하나, 상한은 함께', { skip }, asy
   const u = await person('정하윤')
   const tid = await project(u)
   await said(tid, '지금은 견적에 10일이 걸려요')
-  const fill = `let n = 0; await G.fill({ user: { id: '${u.id}' }, threadId: '${tid}', call: async () => { n += 1; await new Promise((r) => setTimeout(r, 1500)); return ${JSON.stringify({ found: true, ...drafted() })} } }); return n`
+  const fill = `const { partOf } = await import('./test/fixtures/goalsModel.mjs'); let n = 0; await G.fill({ user: { id: '${u.id}' }, threadId: '${tid}', call: async (_s, _u, { schema: s }) => { if (s.name === 'goals_frame') { n += 1; await new Promise((r) => setTimeout(r, 1500)) } return partOf(${JSON.stringify({ found: true, ...drafted() })}, s.name, s.schema) } }); return n`
   const asked = await Promise.all([other(fill), other(fill), other(fill)])
   assert.deepEqual([asked.reduce((a, b) => a + b), await count('pro_project_goals where project_id=$1', [tid]), await count('pro_project_changes where project_id=$1', [tid])], [1, 1, 1], '모델은 한 번만')
   assert.equal((await q('select goals_fill_until from pro_projects where id=$1', [tid]))[0].goals_fill_until, null, '끝나면 풀린다')

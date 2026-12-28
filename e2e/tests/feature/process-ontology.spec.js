@@ -366,7 +366,7 @@ test('F-PO-18 화면 — 인스턴스 화면에서 내 단계 내기: 김민지�
   await page.getByTestId('onto-routines-link').click()
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe('/routines')
   await expect(page.getByTestId('routine-map-link')).toBeVisible({ timeout: 20000 })
-  await expect(page.getByRole('link', { name: '개선 분석 →' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '개선 분석', exact: true })).toHaveCount(0)
   await expect(page.getByTestId('routine-classic-improve')).toHaveText('클래식 개선 분석')
   const item = page.locator(`[data-testid=instance-map-case][data-inst="${T0.proc_inst_id}"]`)
   await expect(item.getByTestId('instance-kind')).toHaveText('Lite')
