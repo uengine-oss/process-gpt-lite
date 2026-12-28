@@ -162,7 +162,16 @@ try {
   assert.equal(sent.reduce((a, b) => a + b, 0), 1)
   await withTenant(T, () => Promise.all([D.sweep(), D.sweep()]))
   assert.equal((await got(narae, S1.id)).length, 3)
-  log('여섯 곳이 함께 보내도 한 번만 간다')
+  // 보내다 멈춘 실행(전달 줄이 없음)은 정리가 한 번 보낸다
+  await q(`delete from pro_messages where id in (select message_id from pro_job_deliveries where run_id = $1)`, [r3.id]); await q('delete from pro_job_deliveries where run_id = $1', [r3.id])
+  const was = (await q('select started_at, finished_at from pro_mission_runs where id = $1', [r3.id]))[0], since = (await q('select open_from from pro_job_shares where id = $1', [S1.id]))[0].open_from
+  await q(`update pro_job_shares set open_from = now() - interval '10 minutes' where id = $1`, [S1.id]); await q(`update pro_job_subs set created_at = now() - interval '10 minutes' where share_id = $1`, [S1.id])
+  await q(`update pro_mission_runs set started_at = now() - interval '3 minutes', finished_at = now() - interval '2 minutes' where id = $1`, [r3.id])
+  assert.equal((await got(narae, S1.id)).length, 2)
+  await withTenant(T, async () => { await D.sweep(); await D.sweep() })
+  assert.equal((await got(narae, S1.id)).length, 3, '빠진 전달을 정리가 한 번 보낸다')
+  await q('update pro_mission_runs set started_at = $2, finished_at = $3 where id = $1', [r3.id, was.started_at, was.finished_at]); await q('update pro_job_shares set open_from = $2 where id = $1', [S1.id, since])
+  log('여섯 곳이 함께 보내도 한 번만 가고, 보내다 멈춘 것은 정리가 한 번 보낸다')
 
   // ── 보내지 않는 것 ──
   fakes.agent.on('음원 순위', { text: '변동 없음' })
@@ -231,6 +240,12 @@ try {
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 409])
   assert.equal((await q('select cron from pro_schedules where id = $1', [chart.id]))[0].cron, '0 8,20 * * *')
   assert.equal((await ok(narae, 'GET', `/team-jobs/shares/${S1.id}`)).state, 'on', '주기가 바뀌어도 같은 작업이다')
+  // 요청한 사이 주기가 바뀌면 옛 주기를 보고 한 요청은 적용하지 않고 닫는다
+  const cronNow = async () => (await q('select cron from pro_schedules where id = $1', [chart.id]))[0].cron
+  const a2 = (await ok(narae, 'POST', `/team-jobs/shares/${S1.id}/asks`, { cron: '0 7 * * *' })).asks[0]
+  await q(`update pro_schedules set cron = '0 6 * * *' where id = $1`, [chart.id])
+  assert.equal((await no(409, garam, 'POST', `/team-jobs/asks/${a2.id}`, { accept: true })).j.code, 'moved')
+  assert.equal(await cronNow(), '0 6 * * *'); assert.deepEqual((await ok(garam, 'GET', `/team-jobs/shares/${S1.id}`)).asks, [])
   log('주기 변경은 요청 → 제공자가 받아들일 때만, 두 번 답해도 한 번')
 
   // ── 개인 도구를 쓴 실행 · 바뀐 할 일 ──
@@ -289,10 +304,18 @@ try {
   await ok(garam, 'PATCH', `/team-jobs/shares/${S1.id}`, { reach: 'department' })
   await ok(daon, 'POST', `/team-jobs/shares/${S1.id}/subscription`, {})
   await no(404, haneul, 'GET', `/team-jobs/shares/${S1.id}`)
+  // 구독자 둘의 요청: 하나를 수락하면 다른 하나는 지난 주기를 보고 한 것이라 닫힌다
+  const askOf = async (who, cron) => (await ok(who, 'POST', `/team-jobs/shares/${S1.id}/asks`, { cron })).asks.find((x) => x.mine)
+  const [aN, aD] = [await askOf(narae, '0 9 * * *'), await askOf(daon, '0 21 * * *')]
+  await ok(garam, 'POST', `/team-jobs/asks/${aN.id}`, { accept: true })
+  await no(409, garam, 'POST', `/team-jobs/asks/${aD.id}`, { accept: true })
+  assert.equal(await cronNow(), '0 9 * * *')
+  await askOf(daon, '0 21 * * *') // (범위 밖으로 나가면 이 요청도 닫힌다)
   await seedOrg(q, T, ids, { daon: 'lab' })
   org.forget()
   await withTenant(T, () => SV.settle(S1.id))
   assert.equal((await q('select reason from pro_job_subs where share_id = $1 and user_id = $2', [S1.id, daon.id]))[0].reason, 'reach')
+  assert.deepEqual((await ok(garam, 'GET', `/team-jobs/shares/${S1.id}`)).asks, [], '범위에서 빠진 사람의 요청은 남지 않는다')
   await new Promise((r) => setTimeout(r, 31000)) // 두 서버의 조직도 기억은 30초
   await fire(chart); await until(async () => (await got(narae, S1.id)).length === n4 + 1, '전달')
   assert.equal((await got(daon, S1.id)).length, 0)

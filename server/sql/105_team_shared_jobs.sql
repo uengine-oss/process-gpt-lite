@@ -60,6 +60,7 @@ create table if not exists pro_job_asks (
   share_id    uuid not null references pro_job_shares(id) on delete cascade,
   user_id     text not null,
   cron        text not null,
+  cron_from   text not null,                       -- 요청할 때의 주기. 그사이 바뀌었으면 수락해도 바꾸지 않는다
   state       text not null default 'asked' check (state in ('asked', 'accepted', 'declined', 'void')),
   created_at  timestamptz not null default now(),
   decided_at  timestamptz

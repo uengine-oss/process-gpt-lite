@@ -274,7 +274,7 @@ export async function ask(me, id, { cron } = {}) {
   const want = String(cron || '').trim().replace(/\s+/g, ' ')
   if (!validCron(want)) throw new JobError(400, 'cron', L('선택한 실행 주기를 확인하지 못했어요. 다시 골라 주세요.', 'Choose the schedule again.'))
   if (want === h.s?.cron) throw new JobError(409, 'same', L('현재와 같은 실행 주기예요. 다른 주기를 골라 주세요.', "That's the current schedule."))
-  await q(`insert into pro_job_asks (tenant_id, share_id, user_id, cron) values ($1, $2, $3, $4) on conflict (share_id, user_id) where state = 'asked' do update set cron = excluded.cron, created_at = now()`, [S.T(), h.id, v.id, want])
+  await q(`insert into pro_job_asks (tenant_id, share_id, user_id, cron, cron_from) values ($1, $2, $3, $4, $5) on conflict (share_id, user_id) where state = 'asked' do update set cron = excluded.cron, cron_from = excluded.cron_from, created_at = now()`, [S.T(), h.id, v.id, want, h.s.cron])
   await tell(h.user_id, () => ({ type: 'job_ask', title: L(`실행 주기 변경 요청 · ${h.title}`, `Schedule change request · ${h.title}`),
     text: L(`${personName(v.org, v.id)}님이 실행 주기를 바꿔 달라고 요청했어요.`, `${personName(v.org, v.id)} asked to change how often it runs.`), url: shareUrl(h.id) }))
   emit(h.user_id, 'team-jobs', {})
@@ -287,11 +287,17 @@ export async function decide(me, askId, { accept } = {}, { change = changeCron }
   const h = await ownShare(me, a.share_id)
   if (!h.s) throw gone()
   // 답 · 예약의 주기 · 그 시각에 부르는 pg_cron 등록이 한 트랜잭션이다: 중간에 실패하면 모두 전과 같고 요청이 남아 다시 수락할 수 있다
-  await together(async (c) => {
+  const moved = await together(async (c) => {
     const won = (await c.query(`update pro_job_asks set state = $2, decided_at = now() where id = $1 and state = 'asked' returning id`, [a.id, accept ? 'accepted' : 'declined'])).rows.length
     if (!won) throw new JobError(409, 'answered', L('다른 화면에서 이미 답한 요청이에요. 다시 열어 확인해 주세요.', 'This request was already answered.'))
-    if (accept && h.s.cron !== a.cron && !(await change(me.id, h.schedule_id, a.cron, h.s.cron, async (sql, p) => (await c.query(sql, p)).rows))) throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.'))
+    if (!accept) return false
+    // 요청한 때의 주기에서만 바꾼다. 그사이 바뀐 주기를 옛 주기를 보고 한 요청으로 덮지 않고, 그 요청은 닫는다
+    if (!(await change(me.id, h.schedule_id, a.cron, a.cron_from, async (sql, p) => (await c.query(sql, p)).rows))) { await c.query(`update pro_job_asks set state = 'void' where id = $1`, [a.id]); return true }
+    // 남은 다른 사람의 요청은 지난 주기를 보고 한 것이다: 닫는다. 새 주기는 구독자 모두에게 알리므로 다시 요청할 수 있다
+    await c.query(`update pro_job_asks set state = 'void', decided_at = now() where share_id = $1 and state = 'asked'`, [h.id])
+    return false
   })
+  if (moved) { emit(h.user_id, 'team-jobs', {}); emit(a.user_id, 'team-jobs', {}); throw new JobError(409, 'moved', L('그사이 작업이 바뀌었어요. 다시 열어 주세요.', 'The task changed meanwhile. Open it again.')) }
   const v = await viewerOf(me)
   const subs = await S.subsOf([h.id])
   for (const x of subs) emit(x.user_id, 'team-jobs', {})
@@ -346,7 +352,12 @@ export async function settle(id) {
   if (!h.s) { await end(h, 'deleted'); return null }
   if (!providerHere(org, h)) { await end(h, 'left'); return null }
   for (const x of await S.subsOf([h.id])) {
-    if (canSee({ org, id: x.user_id }, h) || !(await S.endSub(x.id, 'reach'))) continue
+    if (canSee({ org, id: x.user_id }, h)) continue
+    const out = await together(async (c) => {
+      await c.query(`update pro_job_asks set state = 'void', decided_at = now() where share_id = $1 and user_id = $2 and state = 'asked'`, [h.id, x.user_id])
+      return (await c.query(`update pro_job_subs set ended_at = now(), reason = 'reach' where id = $1 and ended_at is null returning id`, [x.id])).rows.length
+    })
+    if (!out) continue
     await news(h, [x], 'ended')
   }
   if (h.state === 'on' && (fingerprint(h.s) !== h.fp || whyNot(h.s, { room: await S.roomOf(h.s) }))) { await hold(h, 'changed'); return null }

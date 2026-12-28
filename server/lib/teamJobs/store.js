@@ -35,4 +35,3 @@ export const toolsOf = (run) => [...(run?.result?.tools || []), ...(run?.content
 
 export const setState = async (id, from, state, reason) => (await q(`update pro_job_shares set state = $3, reason = $4, ended_at = case when $3 = 'ended' then now() end
     where id = $1 and state = any($2::text[]) returning *`, [id, from, state, reason || null]))[0] || null
-export const endSub = async (id, reason) => (await q('update pro_job_subs set ended_at = now(), reason = $2 where id = $1 and ended_at is null returning *', [id, reason]))[0] || null
