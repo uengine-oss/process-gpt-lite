@@ -57,7 +57,8 @@ async function start({ said = LINK, startUrl = LINK, skill = '', by = A, more = 
   let got = null
   const run = (args) => { const id = crypto.randomUUID(); got = args; args.onCard(id); return Promise.resolve({ state: 'done', summary: '-', notes: [], taskId: id }) }
   const rec = await AB.startTask({ user: { id: by, email: 'a@example.test', name: '시험' }, conv, goal: '글을 PDF 로 저장한다', startUrl, skill }, {
-    run, sitesOf: async () => ({ sites: ['notes.example'], from: 'plan', skills: ['fake-notes'] }), planOf: async () => ({ names: ['fake-notes'], text: '보낸 링크를 노트 사이트에 넣는다' }),
+    // (a link alone names no site; the project's plan lists the note site's skill only — the recording's case)
+    run, sitesOf: async () => [], planOf: async () => ['fake-notes'],
     guardOf: async () => 'auto', routeOf: PC, projectOf: async () => true, waysOf: async () => null, ruleOf: async () => null, ...more })
   t.finish()
   await rec.run
@@ -71,6 +72,7 @@ test('SL-U-01 링크만 보냄: 내 작업으로, 링크의 사이트는 linkSit
   const x = await start()
   assert.ok(acts(x), JSON.stringify({ own: x.a.own, un: x.a.unattended, why: x.rec.readOnlyWhy }))
   assert.deepEqual(x.a.linkSites, ['post.example'])
+  assert.deepEqual(x.a.sites, ['notes.example'])
   assert.ok(!(x.a.sites || []).includes('post.example'), '「일해도 되는 사이트」가 아니다 — 그곳의 쓰기 · 올리기는 판정과 카드')
   assert.ok(Array.isArray(x.a.confined) && !x.a.confined.includes('post.example'), '내 PC 를 얻은 뒤에야 열린다')
   assert.equal(x.a.confinedBy, 'link')
@@ -101,12 +103,19 @@ test('SL-U-05 회사 가드레일은 링크의 사이트까지', { skip: !up }, 
   assert.match(ask.a.askFirst, /post\.example/)
 })
 test('SL-U-06 「이어서」도 같은 규칙', { skip: !up }, async () => {
-  const deps = { sitesOf: async () => ({ sites: ['notes.example'], from: 'plan', skills: ['fake-notes'] }), planOf: async () => ({ names: ['fake-notes'], text: '노트에 넣는다' }), guardOf: async () => 'auto', ruleOf: async () => null, waysOf: async () => null, routeOf: PC, projectOf: async () => true }
+  const deps = { sitesOf: async () => [], planOf: async () => ['fake-notes'], guardOf: async () => 'auto', ruleOf: async () => null, waysOf: async () => null, routeOf: PC, projectOf: async () => true }
   const [{ id: threadId }] = await q(`insert into pro_threads(user_id,kind,title) values ($1,'project','시험 방') returning id`, [A])
   const yes = await AB.carrySites({ userId: A, threadId, said: [LINK], words: ['이어서 해 줘'], startUrl: LINK }, deps)
   assert.deepEqual([yes.act, yes.linkSites, yes.confinedBy], [true, ['post.example'], 'link'])
   const no = await AB.carrySites({ userId: A, threadId, said: ['정리해 줘'], words: ['이어서 해 줘'], startUrl: LINK }, deps)
   assert.deepEqual([no.act, no.linkSites], [false, undefined])
+  // a task that acts on the project's site while the PC is off keeps the link's site for when it goes on on the PC — not where the company asks or blocks
+  const acts = { ...deps, routeOf: async () => ({ kind: 'server' }) }
+  const mine = await AB.carrySites({ userId: A, threadId, said: [`노트에 넣어 줘 ${LINK}`], words: ['이어서'], startUrl: 'https://notes.example/' }, acts)
+  assert.ok(mine.act)
+  assert.deepEqual([mine.sites, mine.linkSites], [['notes.example'], ['post.example']])
+  const asked = await AB.carrySites({ userId: A, threadId, said: [`노트에 넣어 줘 ${LINK}`], words: ['이어서'], startUrl: 'https://notes.example/' }, { ...acts, guardOf: async (h) => (h.includes('post.example') ? 'ask' : 'auto') })
+  assert.equal(asked.linkSites, undefined)
   const off = await AB.carrySites({ userId: A, threadId, said: [LINK], words: ['이어서 해 줘'], startUrl: LINK }, { ...deps, routeOf: async () => ({ kind: 'server' }) })
   assert.equal(off.act, false)
 })

@@ -10,6 +10,7 @@
 //   AP-E-06 PC 에서도 로그인이 필요 → PC 에서 사람을 기다리고, 「서버에서 이어서」도 고를 수 있다. 다시 저절로 옮기지 않는다
 //   AP-E-07 옛 데스크톱 앱(PDF 표시 없음) · PDF 실패 → 완료가 아니라 남은 일과 고를 수 있는 길
 //   AP-E-08 「이어서 하기」: 처음 목표 · 남은 일 · 저장해 둔 PDF 를 가지고 간다
+//   AP-E-10 PC 가 꺼진 채 시작한 작업도 PC 로 옮긴 뒤에는 보낸 링크의 사이트를 다시 묻지 않는다 · 서버로 되돌리면 그 링크를 서버의 로그인으로 열지 않는다
 //   AP-E-09 PC 가 열리지 않음 · PC 가 다른 작업 중 → 서버에 남아 사람에게 묻는다
 // Run: node --test test/browser-across-pc.test.js  (로컬 DB, desktop/ 의 npm ci)
 import test, { before, after } from 'node:test'
@@ -83,7 +84,7 @@ const judgeServer = http.createServer((req, res) => {
   req.on('end', () => {
     const { options, state = '' } = JSON.parse(raw)
     const keys = options.map((o) => o.key)
-    const top = keys.includes('human_check') && /사람인지 확인/.test(state) ? 'human_check' : keys.includes('login_needed') && /로그인해 주세요/.test(state) ? 'login_needed' : keys.includes('idle') ? 'busy' : 'ok'
+    const top = keys.includes('human_check') && /사람인지 확인/.test(state) ? 'human_check' : keys.includes('login_needed') && /로그인해 주세요/.test(state) ? 'login_needed' : keys.includes('idle') ? 'busy' : keys.includes('look') ? 'look' : 'ok'
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ probabilities: Object.fromEntries(keys.map((k) => [k, k === top ? 0.96 : 0.01])), model: 'scripted' }))
   })
@@ -266,6 +267,7 @@ test('AP-E-04 PC 없음 → 서버에서 묻고, PC 를 켠 뒤 「내 PC에서 
   assert.deepEqual([c.content.need, c.content.where.kind, c.content.pcCan ?? null], ['captcha', 'server', null])
   assert.equal(await browser.routeTo(user, c.id, 'pc'), false, 'PC 가 없으면 옮기지 않는다')
   await startPc()
+  assert.ok(await waits(goal, (x) => x.pcCan === '시험 PC'), '기다리는 동안 PC 를 켜면 단추가 생긴다')
   assert.equal(await browser.routeTo(user, c.id, 'pc'), true)
   const r = await p
   assert.equal(r.state, 'done', JSON.stringify(r).slice(0, 400))
@@ -356,4 +358,34 @@ test('AP-E-09 PC 가 열리지 않음 · 다른 작업 중 → 서버에 남아 
   assert.deepEqual([c2.content.where.kind, c2.content.pcCan ?? null], ['server', null], '바쁜 PC 로는 고르게 하지도 않는다')
   await stop(g2, b)
   await stop(busy, a)
+})
+
+test('AP-E-10 보낸 링크: PC 로 옮긴 뒤에는 묻지 않고, 서버로 되돌리면 서버의 로그인으로 열지 않는다', { skip }, async () => {
+  if (!pcLink()) await startPc()
+  await onPcBefore('forget')
+  await offPc()
+  const goal = '꺼진 채 시작한 보낸 링크', sent = `${site.url}/post`
+  const approvals = async () => (await q(`select id, content from pro_messages where thread_id=$1 and kind='choice' and content->>'approval' is not null order by created_at`, [threadId]))
+  const p = run(goal, [['finish', { summary: '-' }]], { ...TASK, confinedBy: 'plan', linkSites: ['127.0.0.1'], said: [sent], saidOwn: [sent], startUrl: sent })
+  const c = await waits(goal, (x) => x.need === 'captcha')
+  assert.ok(c, JSON.stringify((await card(goal))?.content).slice(0, 600))
+  assert.equal(c.content.where.kind, 'server')
+  const n0 = (await approvals()).length
+  openNet = true
+  try {
+    await startPc()
+    assert.equal(await browser.routeTo(user, c.id, 'pc'), true)
+    assert.ok(await waits(goal, (x) => x.where?.kind === 'local' && x.need === 'captcha'), 'PC 에서 그 페이지가 열려 사람을 기다린다')
+    assert.equal((await approvals()).length, n0, '그 사이트를 열어도 되는지 다시 묻지 않는다')
+    assert.ok((await card(goal)).content.confined.includes('127.0.0.1'))
+    site.hits.length = 0
+    assert.equal(await browser.routeTo(user, c.id, 'server'), true)
+    await until(async () => (await card(goal)).content.where?.kind === 'server')
+    await sleep(1500)
+    assert.deepEqual(site.hits.filter((h) => h.includes('/post')), [], '서버 브라우저는 그 링크를 저절로 열지 않는다')
+    assert.ok(!(await card(goal)).content.confined.includes('127.0.0.1'))
+  } finally { openNet = false }
+  const k = await card(goal)
+  if (!['done', 'needs_review', 'failed', 'cancelled'].includes(k.content.state)) browser.cancel(user, k.id)
+  await p
 })

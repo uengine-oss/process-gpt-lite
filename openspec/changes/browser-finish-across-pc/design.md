@@ -4,7 +4,7 @@
 - 결정 기록: A-1228-02(보낸 링크의 사이트). 그 밖은 PO 요청(proposal.md)
 - 스펙: `openspec/specs/browser-handoff` 「서버 브라우저에서 막힌 작업은 내 PC 에서 이어 간다」 외 4개, `openspec/specs/agent-browser` 「프로젝트 방에 보낸 링크의 사이트는 내 PC 에서 묻지 않고 연다」 외 2개
 - 설계 노트: `docs/local-agents/browser.md` 7장
-- PR: PRLINK
+- PR: https://github.com/uengine-oss/process-gpt-lite/pull/352
 - 작업 보드: lite/browser-finish-across-pc
 
 ## 2분 요약
@@ -81,7 +81,7 @@ PC의 앱이 자기 코드로 A4 PDF를 만들고 링크로 보낸다. 비밀 �
 - 프로젝트 목적은 이 확인에만 준다. 동작 판정과 올리기 판정에는 사람의 말로 넣지 않는다.
 
 ### 4. 보낸 링크는 「정한 사이트」가 아니라 따로 센다(A-1228-02)
-보낸 링크의 호스트를 `linkSites` 로 따로 두고, PC의 브라우저를 실제로 얻은 뒤에만 열 수 있는 곳에 더한다. 정한 사이트에 넣으면 그곳에서의 올리기까지 묻지 않게 되기 때문이다. PC를 얻지 못하면 서버의 로그인으로 열지 않고 남은 일로 끝낸다.
+보낸 링크의 호스트를 `linkSites` 로 따로 두고, PC의 브라우저를 실제로 얻은 뒤에만 열 수 있는 곳에 더한다. 서버로 돌아오면 다시 뺀다. 정한 사이트에 넣으면 그곳에서의 올리기까지 묻지 않게 되기 때문이다. PC를 얻지 못하면 서버의 로그인으로 열지 않고 남은 일로 끝낸다.
 - 고르지 않은 안: 링크의 사이트를 정한 사이트에 더하기. 쓰기 · 올리기까지 넓어진다.
 - 고르지 않은 안: 서버 브라우저에서도 열기. 받은 답이 「내 PC가 그 작업을 받기로 한 때만」이다.
 
@@ -265,7 +265,7 @@ sequenceDiagram
 ## 결과
 
 - 녹화의 순서를 시험용 사이트와 실제 데스크톱 앱(Electron)으로 되풀이하면, 서버에서 막힘 → PC로 옮김 → PDF 저장 → 노트 사이트가 `%PDF-` 파일을 받음 → 완료까지 간다.
-- 시험: `server/test/browser-across-pc.test.js`(AP-E-01~09), `server/test/browserWays.test.js`(BW-U-01~08), `server/test/agentBrowserSentLink.test.js`(SL-U-01~06), `server/test/browserDriver.test.js`(두 드라이버 공통 PDF), `desktop/test/browserPdf.test.js`, 화면 `e2e/tests/feature/browser-finish-across-pc.spec.js`(F-BF-01~06).
+- 시험: `server/test/browser-across-pc.test.js`(AP-E-01~10), `server/test/browserWays.test.js`(BW-U-01~08), `server/test/agentBrowserSentLink.test.js`(SL-U-01~06), `server/test/browserDriver.test.js`(두 드라이버 공통 PDF), `desktop/test/browserPdf.test.js`, 화면 `e2e/tests/feature/browser-finish-across-pc.spec.js`(F-BF-01~06).
 - 지켜볼 것: 실행 기록의 `to_pc` · `stays_here`(까닭) · `pdf_failed`(까닭) · `finish_check` 의 `left`.
 
 ### 남은 일

@@ -97,6 +97,13 @@ test('BW-U-04 끝내기: 남은 일이 있으면 끝난 것이 아니다', async
   const down = task(), fail = { ask: async () => { throw new Error('down') } }
   assert.equal(await BR.finishCheck(down, '끝', {}, fail), null)
   assert.equal(BR.unfinishedOf(down, ''), null, '확인이 안 오면 끝을 막지 않는다')
+  const own = task()
+  assert.match(await BR.finishCheck(own, '저장하지 못했어요', {}, { ...fail, left: ['노트 사이트에 올리기'] }), /^Not finished yet/)
+  assert.equal(await BR.finishCheck(own, '저장하지 못했어요', {}, { ...fail, left: ['노트 사이트에 올리기'] }), null)
+  assert.deepEqual(BR.unfinishedOf(own, '').left, ['노트 사이트에 올리기'], '스스로 밝힌 남은 일은 확인이 없어도 남은 일')
+  const off = process.env.PRO_JUDGE_LLM
+  process.env.PRO_JUDGE_LLM = '0'
+  try { assert.match(await BR.finishCheck(task(), '못 했어요', {}, { left: ['올리기'] }), /^Not finished yet/, '물을 모델이 없는 서버도') } finally { if (off === undefined) delete process.env.PRO_JUDGE_LLM; else process.env.PRO_JUDGE_LLM = off }
 })
 test('BW-U-05 스스로 판정하는 작업도 같다 · 프로세스 단계는 예전 그대로', () => {
   const parts = [{ part: '글 열기', state: 'done' }, { part: '노트 사이트에 올리기', state: 'blocked' }]

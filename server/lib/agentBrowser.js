@@ -416,15 +416,18 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
   const workSites = confirm ? cleanSites(sk?.hosts || [], 8) : sites
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
   // (…or it opens the very link they sent, on their PC — sentLinks)
-  const links = person && !classic && !byNow && !declinedHere && !who.turn?.habitId && linkHostsOf(said).length
-    ? await sentLinks({ userId: uid, said, startUrl, project: await Promise.resolve(projectOf(uid, who.threadId)).catch(() => false), routeOf }) : []
-  const linkTask = !confirm && !(sites.length > 0 && forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
+  const sent = person && !classic && !byNow && !declinedHere && !who.turn?.habitId && linkHostsOf(said).length
+    ? await sentLinks({ userId: uid, said, startUrl, project: await Promise.resolve(projectOf(uid, who.threadId)).catch(() => false), routeOf }) : { hosts: [], pc: false }
+  const links = sent.hosts
+  const linkTask = sent.pc && !confirm && !(sites.length > 0 && forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
   const wouldAct = person && ((sites.length > 0 && forRule) || confirm || linkTask)
   // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
   // of them): allowed, as before; 「기록」, as before with a line in the decision ledger; 「묻기」, the task asks once on its card before it
   // opens or does anything (lib/browser.js askFirst); 「차단」, it only reads public pages, in a browser of its own
   const accountMode = wouldAct ? await Promise.resolve(guardOf(linkTask ? [...new Set([...actSites, ...links])] : actSites)).catch(() => 'auto') : 'auto'
   const acting = wouldAct && accountMode !== 'deny'
+  // (the links' sites go along with a task that acts on other sites only where the company neither asks nor blocks)
+  const along = !links.length || linkTask || !acting || ['auto', 'audit'].includes(await Promise.resolve(guardOf(links)).catch(() => 'deny'))
   const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (confine || linkConfine || (linkTask ? [] : null))
   // a scheduled run nobody watches: the schedule's sign-in permission, for this task's sites (lib/scheduleLogins.js consentFor) — a fixed reason
   // when it cannot be used (no permission · expired · the work changed · the company now asks · another site · this server's switch · the guardrail)
@@ -496,7 +499,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
       ...(sharedHosts.length ? { sharedHosts } : {}),
       ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : linkTask ? { confinedBy: 'link' } : planOnly && confined ? { confinedBy: plan.from === 'ways' ? 'ways' : 'plan' } : {}),
-      ...(confined && !confirm && links.length ? { linkSites: links } : {}),
+      ...(confined && !confirm && links.length && along ? { linkSites: links } : {}),
       // (a 「지금 실행」 the person typed: the schedule's work is theirs to cover by — they asked to run it — and its remembered approvals are read and
       // kept there too; 2026-12-10 D-1210-01)
       ...(byNow && plan.work ? { scheduleWork: plan.work, scheduleRef: { scheduleId: plan.scheduleId || String(sched.id) } } : {}) }
@@ -590,11 +593,13 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
   const askSites = d.uncovered && d.unread && !linkStart ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])], 9) : []
   const confirm = askSites.length > 0
   // (the link they sent — in the words that started it or these — on their PC: as when a task starts, sentLinks)
-  const links = linkHostsOf(text).length ? await sentLinks({ userId, said: text, startUrl, project: await Promise.resolve(projectOf(userId, threadId)).catch(() => false), routeOf }) : []
-  const linkTask = !confirm && !(d.sites.length > 0 && d.forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
+  const sent = linkHostsOf(text).length ? await sentLinks({ userId, said: text, startUrl, project: await Promise.resolve(projectOf(userId, threadId)).catch(() => false), routeOf }) : { hosts: [], pc: false }
+  const links = sent.hosts
+  const linkTask = sent.pc && !confirm && !(d.sites.length > 0 && d.forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
   const wouldAct = (d.sites.length > 0 && d.forRule) || confirm || linkTask
   const actSites = confirm ? askSites : linkTask ? [...new Set([...d.sites, ...links])] : d.sites
   const mode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
+  const along = !links.length || linkTask || ['auto', 'audit'].includes(await Promise.resolve(guardOf(links)).catch(() => 'deny'))
   const base = { said: text ? d.words : [], saidOwn: own, unread: d.unread, plan: plan.names }
   if (!wouldAct || mode === 'deny') {
     const why = wouldAct ? "the company's guardrail does not let a task the agent started work as the person (their signed-in browser)"
@@ -612,7 +617,7 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
     ...(confined ? { confined, confinedBy: confirm ? 'approval' : linkTask ? 'link' : d.planOnly && d.confine ? (plan.from === 'ways' ? 'ways' : 'plan') : '' } : {}),
     ...(confirm ? { askFirst: askFirstText(askSites), onAsked: (yes) => { if (yes && mode === 'audit') audit(askSites.join(' · '), L('내 계정으로 일하는 작업(카드로 승인)', 'a task working as the person (approved on its card)')) } }
       : mode === 'ask' ? { askFirst: accountAskText(actSites) } : {}),
-    ...(confined && !confirm && links.length ? { linkSites: links } : {}),
+    ...(confined && !confirm && links.length && along ? { linkSites: links } : {}),
     ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
     ...(sharedHosts.length ? { sharedHosts } : {}) }
 }
@@ -903,12 +908,13 @@ export function linkHostsOf(text) {
 // person of the room sent: their message is not among those words) · in a project room of theirs · when a task of theirs would run in their
 // PC's browser now (its setting takes it — lib/browserRemote.js routeFor). The task may open them there and nothing else changes: they are not
 // among its sites, so writing, sending, deleting and uploading there are judged and asked about as anywhere, and any other site asks as before.
-// → hosts, [] when any of that is not so
+// → { hosts, pc }: pc — a task of theirs would run in their PC's browser now. A task that acts anyway and starts in this server's browser takes
+// the hosts along: they open without a card once it goes on on the PC (lib/browser.js toPcBrowser), never here
 export async function sentLinks({ userId, said = '', startUrl = '', project = false, routeOf = routeFor }) {
   const hosts = project ? linkHostsOf(said).slice(0, 8) : []
-  if (!hosts.length) return []
+  if (!hosts.length) return { hosts, pc: false }
   const r = await Promise.resolve().then(async () => routeOf(String(userId), { own: true, startUrl, person: await personWhere(String(userId)) })).catch(() => null)
-  return r?.kind === 'local' ? hosts : []
+  return { hosts, pc: r?.kind === 'local' }
 }
 // (a project room of this person's own: its principles are on record — lib/projectNote.js noteRow reads only those)
 const inProject = (userId, threadId) => (threadId ? import('./projectNote.js').then((PN) => PN.noteRow(userId, threadId)).then((r) => !!r?.note, () => false) : false)

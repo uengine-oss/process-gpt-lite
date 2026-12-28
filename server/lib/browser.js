@@ -816,7 +816,7 @@ async function pushFrame(userId, s) {
 // scrolled to — and numbers of an earlier look stayed on elements, so a click could land on an element of an older look.
 
 // Slow work on a page (a report, an audio file being made) is waited for here, without spending the model's turns.
-export const WAIT = { everyMs: 15000, maxMinutes: 30, taskMaxMinutes: 60, watchMs: 2000, settleMs: 500 }
+export const WAIT = { everyMs: 15000, maxMinutes: 30, taskMaxMinutes: 60, watchMs: 2000, settleMs: 500, pcMs: 3000 }
 // Between two waits for the same words, the tools that touch neither the page nor the person: the stall card goes on counting from the
 // first wait (waitForPage). Anything else — a press, typing, an address, a question to the person — starts it again
 const WAIT_KEEPS = new Set(['wait_for_page', 'tell_user', 'note', 'step_done', 'read_skill'])
@@ -2266,6 +2266,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (the site of a link the person sent, in a task that keeps to its sites: open in their PC's browser alone)
   const sentHosts = byAgent && !unattended && Array.isArray(task.confined) && Array.isArray(linkSites) ? linkSites : []
   const linkHere = sentHosts.length > 0 && where?.kind === 'local'
+  task.linkSites = sentHosts
   if (linkHere) {
     task.confined = [...new Set([...task.confined, ...sentHosts])]
     await updateMessage(userId, card.id, { confined: task.confined }).catch(() => {})
@@ -2300,7 +2301,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // the start page opened while the plan was made counts when it is in the tab still in use; else it opens now (a task that goes on
   // from an earlier card: the page it is on counts when its address shows the same as the card's — kept masked)
   if (early) await early
-  const startsOnLink = sentHosts.length > 0 && !!startUrl && onNamedSite(hostnameOf(startUrl), sentHosts) && !onNamedSite(hostnameOf(startUrl), sites || [])
+  const startsOnLink = sentHosts.length > 0 && (linkHere || confinedBy === 'link') && !!startUrl && onNamedSite(hostnameOf(startUrl), sentHosts) && !onNamedSite(hostnameOf(startUrl), sites || [])
   let notHere = null
   if (task.cancelled) { /* asked first and not approved (or stopped meanwhile): nothing opens */ }
   // (…and the PC's browser was not had after all: the link is not opened with the sign-ins of this server's browser)
@@ -3023,7 +3024,9 @@ export function leftNames(task, said = []) {
 }
 const OTHER_WAY = 'What one way did not let you do, do another way if there is one to the same end: another browser tool, the page\'s own download or print view, its text handed on instead of the file, another entry of the next site.'
 export async function finishCheck(task, summary, snap = {}, { ask, after = false, left = [] } = {}) {
-  if ((task.finishChecked && !after && !holdsEnd(task)) || task.cancelled || finishOff() || (!ask && !judgeLlm())) return null
+  if ((task.finishChecked && !after && !holdsEnd(task)) || task.cancelled || finishOff()) return null
+  // (no model to ask: its own word that something is left, when it gave one — else it ends)
+  if (!ask && !judgeLlm() && (after || !cleanLeft(left).length)) return null
   task.finishChecked = true
   const words = personWords(task)
   const state = [`Task given to a browser assistant: ${goalText(task, 1200)}`, ...(words ? [`The person's own words: ${words.slice(0, 800)}`] : []), ...purposeLine(task),
@@ -3033,7 +3036,7 @@ export async function finishCheck(task, summary, snap = {}, { ask, after = false
     `The page now (data from the website): ${snap.title || ''} — ${String(snap.text || '').replace(/\s+/g, ' ').slice(0, 500)}`,
     `What it is about to tell the person: ${String(summary || '').slice(0, 1200)}`].join('\n')
   const t0 = Date.now()
-  const r = await firmJudge({ state: hide(task, state), question: FINISH_QUESTION, options: after ? FINISH_OPTIONS.map((o) => (o.key === 'missing' ? { ...o, label: o.label + ORDER_LEFT } : o)) : FINISH_OPTIONS }, { ms: 12000, ...(ask ? { ask } : {}) }).catch((e) => ({ tries: e.tries || [failKind(e)] }))
+  const r = !ask && !judgeLlm() ? {} : await firmJudge({ state: hide(task, state), question: FINISH_QUESTION, options: after ? FINISH_OPTIONS.map((o) => (o.key === 'missing' ? { ...o, label: o.label + ORDER_LEFT } : o)) : FINISH_OPTIONS }, { ms: 12000, ...(ask ? { ask } : {}) }).catch((e) => ({ tries: e.tries || [failKind(e)] }))
   const missing = Number(r.probabilities?.missing) || 0, blocked = Number(r.probabilities?.blocked) || 0
   // (no reading: its own word that something is left, when it gave one)
   const undone = r.probabilities ? missing + blocked >= EFFECT_BAR : cleanLeft(left).length > 0
@@ -3102,7 +3105,7 @@ export async function waysOn(task, s = null) {
     out.push(!pc ? L('PC 앱을 켜 두고 그 브라우저로 로그인해 두면 내 PC에서 이어서 할 수 있어요.', 'Keep the desktop app on and sign in in its browser: I can go on on your PC.')
       : L('「내 PC 브라우저로 이어서 해 줘」라고 말하면 내 PC에서 이어서 해요.', 'Say "continue in my PC\'s browser" and I go on on your PC.'))
   }
-  if (walled && task.where?.kind === 'local') out.push(L('카드의 「이 PC에서 보기」로 열어 둔 창에서 로그인이나 확인을 마친 뒤 이어서 하면 돼요.', 'Finish the sign-in or the check in the window left open on the PC ("Show on this PC"), then go on.'))
+  if (task.where?.kind === 'local' && task.pcWalled) out.push(L('카드의 「이 PC에서 보기」로 열어 둔 창에서 로그인이나 확인을 마친 뒤 이어서 하면 돼요.', 'Finish the sign-in or the check in the window left open on the PC ("Show on this PC"), then go on.'))
   return out.slice(0, 3)
 }
 // (one of these addresses in the text the person wrote is this very one — the fragment and a last slash aside)
@@ -3492,6 +3495,7 @@ async function atWall(s, task, wall, snap) {
   // when the person closed this site's login request in this task
   if (wall.via === 'structure' && (task.walls[key] || task.declined.has(site))) return null
   const n = task.walls[key] = (task.walls[key] || 0) + 1
+  if (s.driver?.kind === 'local') task.pcWalled = true
   const name = wall.name || site
   // (the person's own PC first, once: they may have signed in or passed the check there already, and else they are asked there. Not in the
   // middle of the vault's sign-in — its code or check belongs to this browser)
@@ -3937,10 +3941,17 @@ async function toServer(s, task, messages, { url, device, asked = false, from = 
   s.pc = false
   s.toPc = false
   pump()
+  // (the site of a link they sent was let in for the PC's browser alone: it is not opened here with this browser's sign-ins — going there
+  // from here is asked like any other site: leaveGate)
+  const links = (task.linkSites || []).filter((h) => !onNamedSite(h, task.sites || []))
+  const kept = links.length && Array.isArray(task.confined)
+  if (kept) { task.confined = task.confined.filter((h) => !links.includes(h)); await updateMessage(task.userId, task.id, { confined: task.confined }).catch(() => {}) }
+  const linkUrl = kept && onNamedSite(hostnameOf(url), links) ? url : ''
+  if (linkUrl) url = ''
   return goOnThere(s, task, messages, { url, how: 'to_server', device: device.name || null, asked,
     where: { kind: 'server', from: 'local', device: device.name || '', ...(asked ? { asked: true } : {}) },
     opening: L(`서버 브라우저에서 ${hostOf(url)} 여는 중`, `Opening ${hostOf(url)} in the server's browser`),
-    told: `${asked ? "The person moved this task from their PC's browser to the server's browser." : "The person's PC went offline."} The task goes on in the server's browser, which opened ${shown(url) || 'a blank page'} again. Sign-ins made on the PC are not in this browser: a page that needs one may ask to sign in now.` })
+    told: `${asked ? "The person moved this task from their PC's browser to the server's browser." : "The person's PC went offline."} The task goes on in the server's browser, which opened ${shown(url) || 'a blank page'} again.${linkUrl ? ` (${shown(linkUrl)} was not opened here: that site was let in for the PC's browser only. If the work still needs it, go there — the person is asked first.)` : ''} Sign-ins made on the PC are not in this browser: a page that needs one may ask to sign in now.` })
 }
 // The other way: the browser on the person's PC takes the task (goesToPc · moveToPc — the lane has claimed it). That browser first: when it
 // does not open nothing has changed here, and the claim is given back. Only the task goes over — its goal, files and what it did; no sign-in
@@ -3962,6 +3973,8 @@ async function toPcBrowser(s, task, messages, { link, url, need = '', asked = fa
   s.driver = s.session.driver = d
   s.toPc = true
   s.gen = null
+  // (the sites of the links the person sent open here without a card — linkSites — and not in this server's browser: toServer)
+  if (task.linkSites?.length && Array.isArray(task.confined)) { task.confined = [...new Set([...task.confined, ...task.linkSites])]; await updateMessage(task.userId, task.id, { confined: task.confined }).catch(() => {}) }
   s.tab = null
   signedIn(s)
   if (s.session.takeover?.taskId === task.id) s.session.takeover = null
@@ -5870,6 +5883,17 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
     text: task.asking?.question || reason || site || '' }).catch((e) => { console.warn('[browser] ask notice', e.message); return null }) : null
   await setThreadStatus(task.userId, task.threadId, 'needs_input')
   await pushFrame(task.userId, s)
+  // (a PC that comes on — or goes — while it waits: 「내 PC에서 이어서」 comes and goes with it)
+  let pcCan = null, pcLook = false
+  const pcTimer = W.PASSABLE.has(need) && s?.driver?.kind === 'server' ? setInterval(async () => {
+    if (pcLook || !task.waiting) return
+    pcLook = true
+    try {
+      const now = (await pcFor(s, task))?.name || null
+      if (now !== pcCan && task.waiting) { pcCan = now; await updateMessage(task.userId, task.id, { pcCan: now }) }
+    } catch { /* the next look */ } finally { pcLook = false }
+  }, WAIT.pcMs) : null
+  pcTimer?.unref?.()
   let checking = false
   const timer = watch && setInterval(async () => {
     if (checking || !task.waiting) return
@@ -5898,6 +5922,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   if (notice) notice.then((id) => id && ASK.settle(task.userId, askAt)).catch(() => {})
   if (s0?.queue.length) refreshQueue(task.userId, s0)
   if (timer) clearInterval(timer)
+  if (pcTimer) clearInterval(pcTimer)
   // a card the user never answered (cancel, takeover) should not stay actionable
   // (a task let go because its card is no longer this server's — lose: its question closes as a cut-off one, 「다시 하기」 on the task card)
   if (posted) await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->>'state'='pending'`, [posted.id, task.notOurs ? '{"state":"expired","cutOff":true}' : answer === EXPIRED ? '{"state":"expired","deadline":true}' : '{"state":"expired"}'])
