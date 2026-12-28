@@ -6,7 +6,7 @@ import { onMounted, onBeforeUnmount, ref, useId } from 'vue'
 import Icon from '../Icon.vue'
 import '../../styles/goals.css'
 
-const props = defineProps({ title: String, lead: { type: String, default: '' }, w: { type: Number, default: 600 }, test: { type: String, default: 'goals-sheet' }, locked: Boolean, top: Boolean })
+const props = defineProps({ title: String, lead: { type: String, default: '' }, w: { type: Number, default: 600 }, test: { type: String, default: 'goals-sheet' }, locked: Boolean, top: Boolean, tall: Boolean })
 const emit = defineEmits(['close'])
 const el = ref(null)
 const titleId = useId()
@@ -15,7 +15,15 @@ const me = {}
 const close = () => { if (!props.locked) emit('close') }
 function onKey(e) {
   if (open.at(-1) !== me) return
-  if (e.key === 'Escape') { if (e.isComposing) return; e.preventDefault(); e.stopImmediatePropagation(); close(); return }
+  if (e.key === 'Escape') {
+    // (something open inside that closes first by itself — the board's card, a drag, changes not saved: [data-holds-escape], goals/board/ProjectBoard.vue —
+    //  is given the key; also when the focus is nowhere in particular, as after a press on plain ground)
+    if (e.isComposing || e.target.closest?.('[data-holds-escape]')) return
+    const holds = (e.target === document.body || e.target === el.value) && el.value.querySelector('[data-holds-escape]')
+    e.preventDefault(); e.stopImmediatePropagation()
+    if (!holds || holds.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))) close()
+    return
+  }
   if (e.key !== 'Tab') return
   const f = [...el.value.querySelectorAll('button, a[href], input, textarea, select, summary')].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent)
   if (!f.length) { e.preventDefault(); return }
@@ -40,7 +48,7 @@ const open = []
 
 <template>
   <Teleport to="body">
-    <div class="gveil pgl-goals" :class="{ top }" :data-test="`${test}-veil`" @click.self="close">
+    <div class="gveil pgl-goals" :class="{ top, tall }" :data-test="`${test}-veil`" @click.self="close">
       <div ref="el" class="gsheet" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" :style="{ '--w': `${w}px` }" :data-test="test">
         <header>
           <div class="hd"><h2 :id="titleId" class="serif">{{ title }}</h2><p v-if="lead || $slots.lead" class="lead"><slot name="lead">{{ lead }}</slot></p></div>
@@ -62,6 +70,8 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 .hd { min-width: 0; }
 h2 { margin: 0; font-size: 24px; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; }
 .lead { margin: 3px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--g-soft); }
+/* (a whole board: as much of the screen as there is) */
+.tall .gsheet { max-height: 94vh; max-height: 94dvh; }
 .x { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--field-bg); }
 .gbody { min-height: 0; overflow: hidden auto; padding: 12px 3px 6px; border-top: 1px solid var(--hairline); overscroll-behavior: contain; }
 footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--hairline); }

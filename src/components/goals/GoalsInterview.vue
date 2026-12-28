@@ -1,26 +1,31 @@
 <script>
 // what the person had written when they closed the window, kept while the page is open: thread id → {job, form, answers, i}
 const kept = new Map()
+// … and what they had changed on the draft's board: thread id → {job, ops}
+const planned = new Map()
 </script>
 <script setup>
 // 「목표 정하기」 (its owner's): what was read from the project — the talk, the files, the principles, the milestones — filled in first: the purpose, the
 // goals and how each will be known to be reached, every part with the words it was read from. What was not found is left empty and only that is
 // asked. A project with next to nothing in it starts with the questions, one at a time. Then what the AI made of it to look over and change — nothing
 // is kept before 「이대로 정하기」. A first set the AI found by itself (draft) opens at the looking over.
+// The looking over is the board itself when the work came with its changes (result.ops): laid on the empty board, changed there as later, and set in one
+// go (PUT …/goals board.ops). A draft from before that, or the one the AI found by itself, has none: its rows as they are.
 // The levels are written line by line: a line that did not come stands empty with a word about it, and is asked for again on its own while the rest is looked over.
 // The reading and the writing go on at the server (server/lib/projectGoalJobs.js): this asks how it goes, and closing it stops nothing.
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from '../Icon.vue'
 import SheetShell from './SheetShell.vue'
 import GoalForm from './GoalForm.vue'
 import GoalLine from './GoalLine.vue'
 import SourceLine from './SourceLine.vue'
+import ProjectBoard from './board/ProjectBoard.vue'
 import { useGoals } from './ctx.js'
-import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, staysWith, readingSteps } from '../../goals.js'
+import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, staysWith, readingSteps, layDraft, fillOps, draftDoc, unreadText, readText, START_OPS } from '../../goals.js'
 
 const props = defineProps({ draft: { type: Object, default: null } })
 const emit = defineEmits(['done', 'close'])
-const { app, id, en, s, canGo } = useGoals()
+const { app, id, en, s, canGo, go } = useGoals()
 const at = ref(props.draft ? 'recap' : 'load')   // load → first | q → make → recap (fail: the reading or the writing did not come)
 const job = ref(null)
 const form = ref(null)           // the first screen (firstForm), when the project had something to read
@@ -50,6 +55,28 @@ function fill(first, input = null) {
     i.value = 0
   } else if (first) { form.value = input ? backToForm(first, input) : firstForm(first); qs.value = [] }
 }
+// ---- the draft on the board ----
+const drawn = ref(null)          // {ops, read, unread}: what the work brought for it
+const turn = ref(0)              // which draft this is: another's rows make it a newer board
+const grid = ref(null)
+const lost = ref('')
+const bare = computed(() => { const b = app.boards[id]; return b?.empty ? b : null })
+const laid = computed(() => (drawn.value && bare.value ? layDraft(bare.value, drawn.value.ops, `draft-${turn.value}`) : null))
+const refused = ref(null)        // {code, at, message}: what the board could not take
+async function draw(r) {
+  if (!Array.isArray(r?.ops)) { drawn.value = null; return }
+  if (JSON.stringify(drawn.value?.ops) !== JSON.stringify(r.ops)) turn.value += 1
+  drawn.value = { ops: r.ops, read: r.read || null, unread: r.unread || [] }
+  if (!bare.value) await bring()
+}
+async function bring() {
+  lost.value = ''
+  try { const b = await app.loadBoard(id); if (b && !b.empty) set() } catch (e) { lost.value = e.message || '보드를 불러오지 못했어요. 다시 해 주세요.' }
+}
+// (the goals were set on another screen meanwhile: this draft has no place any more)
+const isSet = ref(false)
+function set() { isSet.value = true; app.loadGoals(id); err.value = '다른 화면에서 이미 목표를 정했어요. 보드에서 이어서 고쳐 주세요.' }
+watch(grid, (g) => { const was = planned.get(id); if (g && was) { planned.delete(id); if (was.job === job.value?.id && was.ops.length) g.propose(was.ops) } })
 function show(j) {
   if (gone) { if (j) app.loadGoals(id); return }   // (closed before the answer came: the panel says how it goes)
   // (being looked over already: only the lines are news)
@@ -57,6 +84,7 @@ function show(j) {
   job.value = j
   if (!j) return fail('start', '초안을 만들지 못했어요. 다시 해 주세요.')
   const live = ['queued', 'running'].includes(j.status)
+  if (j.result?.draft) draw(j.result)
   if (j.result?.draft) {
     if (live) { clearTimeout(timer); timer = setTimeout(look, POLL) }
     if (same) return came(j, live)
@@ -106,6 +134,8 @@ async function begin(fresh = false) {
 if (!props.draft) begin()
 onBeforeUnmount(() => {
   gone = true; clearTimeout(timer)
+  const mine = at.value === 'recap' && job.value?.id ? grid.value?.pending() : null
+  if (mine?.length) planned.set(id, { job: job.value.id, ops: mine })
   if (['first', 'q'].includes(at.value) && job.value?.id) kept.set(id, { job: job.value.id, form: form.value, answers: answers.value, i: i.value })
   // (the panel says how it goes from here)
   if (job.value) app.loadGoals(id)
@@ -148,15 +178,23 @@ const removeGoal = (g) => { draft.value = withoutGoal(draft.value, g.id); editin
 const max = computed(() => s.value?.rules?.maxGoals || 5)
 async function keep() {
   if (saving.value) return
-  saving.value = true; err.value = ''
+  saving.value = true; err.value = ''; refused.value = null
+  // (a row that did not come still gets something to confirm; what the person changed goes last — it was made on all of it)
+  const mine = laid.value ? grid.value?.pending() || [] : [], base = laid.value ? [...laid.value.ops, ...fillOps(laid.value.board, mine, en)] : []
   try {
+    if (base.length + mine.length > START_OPS) throw new Error(en ? 'That is too much to set at once. Take some of it out.' : '한 번에 정할 수 있는 수를 넘었어요. 몇 가지를 빼 주세요.')
     const f = form.value && confirmedForm(form.value)
     const said1 = f ? [...f.goals.filter((g) => g.success).map((g, n) => ({ id: `success${n + 1}`, q: g.title, text: g.success })), ...f.answers] : said()
     const interview = said1.length ? { interview: { answers: said1.filter((a) => a.text).slice(0, 8).map((a) => ({ id: a.id, q: a.q, a: a.text })) } } : {}
-    await app.saveGoals(id, { doc: docOf(draft.value), baseId: s.value?.id || null, ...interview, ...(f?.purpose ? { purpose: f.purpose, ...(form.value.purposeWas === undefined ? {} : { purposeWas: form.value.purposeWas }) } : {}) })
+    await app.saveGoals(id, { ...(laid.value ? { doc: draftDoc(draft.value), board: { ops: [...base, ...mine] } } : { doc: docOf(draft.value) }), baseId: s.value?.id || null, ...interview, ...(f?.purpose ? { purpose: f.purpose, ...(form.value.purposeWas === undefined ? {} : { purposeWas: form.value.purposeWas }) } : {}) })
     kept.delete(id); job.value = null
     emit('done')
   } catch (e) {
+    const i = Number.isInteger(e.data?.at) ? e.data.at - base.length : -1
+    if (i >= 0) refused.value = { code: e.code, at: i, message: e.message }
+    if (drawn.value && ['already_set', 'stale'].includes(e.code)) return set()
+    // (what it was made for changed meanwhile — a milestone taken out: laid again on the board as it is now)
+    if (drawn.value && e.status === 400 && i < 0) bring()
     // (the purpose was changed elsewhere meanwhile: said with what it is now — pressed again, it is this one that is meant)
     if (e.code === 'purpose_changed') { form.value.purposeWas = e.purpose; err.value = e.message } else if (e.status === 409) { await app.loadGoals(id); err.value = '그사이 목표가 바뀌었어요. 확인하고 다시 눌러 주세요.' } else err.value = e.message || '저장하지 못했어요. 다시 눌러 주세요.'
   } finally { saving.value = false }
@@ -166,7 +204,7 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
 </script>
 
 <template>
-  <SheetShell :title="title" :w="['recap', 'first'].includes(at) ? 640 : 560" test="goals-interview" :locked="saving" @close="emit('close')">
+  <SheetShell :title="title" :tall="at === 'recap' && !!drawn" :w="at === 'recap' && drawn ? 1320 : ['recap', 'first'].includes(at) ? 640 : 560" test="goals-interview" :locked="saving" @close="emit('close')">
     <template #lead><span v-if="at === 'q'" data-no-i18n data-test="goals-q-n">{{ en ? `Question ${i + 1} of ${qs.length}` : `질문 ${i + 1} / ${qs.length}` }}</span><span v-else-if="at === 'recap'">고칠 것이 있으면 고친 뒤 정해 주세요. 나중에도 바꿀 수 있어요.</span><span v-else-if="at === 'first'">맞는지 보고 고쳐 주세요. 확인하기 전에는 아무것도 저장하지 않아요.</span><span v-else>아직 아무것도 저장하지 않았어요</span></template>
     <div ref="body" :data-at="at" data-test="goals-interview-body">
       <div v-if="at === 'load' || at === 'make'" class="wait" data-test="goals-wait">
@@ -215,11 +253,20 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
         <p v-if="shownOnly" class="note" data-test="recap-shown-only">정한 뒤에는 대화 · 메일 · 대화방 파일의 근거만 목표와 함께 남아요.</p>
         <template v-if="draft.stakeholders?.length"><h4>만족시켜야 할 사람</h4>
           <p class="note" data-test="recap-stakeholders"><span data-no-i18n>{{ draft.stakeholders.map((h) => `${h.role}${h.key ? (en ? ' (decides)' : '(핵심)') : ''}`).join(', ') }}</span></p></template>
-        <h4>지금 어디까지 왔나요</h4>
+        <h4>{{ drawn ? '단계와 마일스톤' : '지금 어디까지 왔나요' }}</h4>
         <p v-if="found" class="note" data-test="recap-found"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `Evidence found: ${found}. Each shows as “to confirm” once you set the goals, and a level moves only when you confirm.` : `근거를 찾은 체크 ${found}개는 정한 뒤 「확인할 것」으로 보여요. 하나씩 확인해야 단계가 올라가요.` }}</span></p>
         <div v-if="lacks.length" class="lack" data-test="recap-lack"><p><span data-no-i18n>{{ en ? `Not all of the AI's answer came through, so there is nothing to confirm yet for: ${lackNames}. Set as it is, each level gets one standard check, and it can't be made again after that.` : `AI의 답을 다 받지 못해 ${lackNames}만 확인할 것이 비어 있어요. 이대로 정하면 단계마다 기본 확인할 것이 하나씩 들어가고, 정한 뒤에는 다시 만들 수 없어요.` }}</span></p>
-          <button v-if="lacks.length > 1 && askable.length" class="b press" :disabled="!!asking.length || saving" data-test="recap-redo-all" @click="redo(askable)">못 만든 것 다시 만들기</button></div>
-        <dl class="ws"><div v-for="w in wires" :key="w.id" class="wr" data-test="recap-wire"><dt data-no-i18n><small>{{ viewName(w.view, en) }}</small>{{ w.title }}</dt>
+          <button v-if="(lacks.length > 1 || drawn) && askable.length" class="b press" :disabled="!!asking.length || saving" data-test="recap-redo-all" @click="redo(askable)">못 만든 것 다시 만들기</button></div>
+        <template v-if="drawn">
+          <p v-if="readText(drawn.read, en)" class="note" data-no-i18n data-test="recap-read">{{ readText(drawn.read, en) }}</p>
+          <details v-if="drawn.unread.length" class="un" data-test="recap-unread"><summary data-no-i18n>{{ en ? `Not read, or not all of it: ${drawn.unread.length}` : `다 읽지 못한 문서 ${drawn.unread.length}개` }}</summary><ul data-no-i18n><li v-for="(u, n) in drawn.unread" :key="n"><b>{{ unreadText(u, en).name }}</b> {{ unreadText(u, en).why }}</li></ul></details>
+          <p v-if="laid?.dropped" class="note warn" data-test="recap-dropped"><Icon name="alert" :size="13" /><span data-no-i18n>{{ en ? `${laid.dropped} left out: what they were for has changed since.` : `그사이 마일스톤 등이 바뀌어서 ${laid.dropped}개는 넣지 못했어요.` }}</span></p>
+          <p v-if="lost" class="note"><span class="bad" role="alert" data-test="recap-board-lost">{{ lost }}</span> <button type="button" class="ln" @click="bring">다시 하기</button></p>
+          <p v-else-if="!laid && !isSet" class="note" role="status"><span class="spin" />불러오고 있어요…</p>
+          <ProjectBoard v-else-if="laid" ref="grid" :board="laid.board" mode="draft" :busy="saving" :failed="refused" @source="go" @save="keep" @close="emit('close')" />
+          <p v-if="asking.length" class="note" role="status" data-test="recap-redoing"><span class="spin" />다시 만들고 있어요…</p>
+        </template>
+        <dl v-else class="ws"><div v-for="w in wires" :key="w.id" class="wr" data-test="recap-wire"><dt data-no-i18n><small>{{ viewName(w.view, en) }}</small>{{ w.title }}</dt>
           <dd v-if="asking.includes(w.id)" role="status" class="no" data-test="recap-redoing"><span class="spin" aria-hidden="true" /> <span>다시 만들고 있어요…</span></dd>
           <dd v-else-if="lackOf(w)" data-test="recap-missing"><span class="no">아직 만들지 못했어요</span><button v-if="lackOf(w).again" class="ln" :disabled="!!asking.length || saving" data-test="recap-redo" @click="redo([w.id])"><span>다시 만들기</span><span class="sr" data-no-i18n>{{ w.title }}</span></button></dd>
           <dd v-else><span v-if="levelName(w)" data-no-i18n>{{ levelName(w) }}</span><span v-else class="no">첫 단계 전</span><small v-if="ifConfirmed(w)" class="fa" data-no-i18n data-test="recap-if">✦ {{ ifConfirmed(w, en) }}</small><small v-else-if="asksOf(w)" class="fa" data-no-i18n>✦ {{ en ? `${asksOf(w)} to confirm` : `확인할 것 ${asksOf(w)}개` }}</small></dd></div></dl>
@@ -233,7 +280,8 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
       <button v-if="at === 'first'" class="b lg go press" :disabled="!enough || !!editGoal" data-test="goals-make" @click="make">단계로 정리하기</button>
       <template v-else-if="at === 'q'"><button class="b lg press" data-test="goals-skip" @click="step(true)">건너뛰기</button><button class="b lg go press" :disabled="!answers[q.id].text.trim()" data-test="goals-next-q" @click="step(false)">{{ i === qs.length - 1 ? '정리해 보기' : '다음' }}</button></template>
       <template v-else-if="at === 'fail'"><button v-if="failed === 'make' && (form || qs.length)" class="b lg press" data-test="goals-back" @click="at = form ? 'first' : 'q'; err = ''">답 고치기</button><button class="b lg go press" data-test="goals-again" @click="again">다시 하기</button></template>
-      <button v-else-if="at === 'recap'" class="b lg go press" :disabled="saving || !!editing || !draft?.goals?.length" data-test="goals-keep" @click="keep"><span v-if="saving" class="spin" />{{ saving ? '저장하고 있어요…' : '이대로 정하기' }}</button>
+      <button v-else-if="at === 'recap' && isSet" class="b lg go press" data-test="goals-see-board" @click="emit('done')">보드 보기</button>
+      <button v-else-if="at === 'recap'" class="b lg go press" :disabled="saving || !!editing || !draft?.goals?.length || (!!drawn && !laid)" data-test="goals-keep" @click="keep"><span v-if="saving" class="spin" />{{ saving ? '저장하고 있어요…' : '이대로 정하기' }}</button>
       <button v-else class="b lg press" data-test="goals-stop" @click="emit('close')">닫기</button>
     </template>
   </SheetShell>
@@ -281,6 +329,10 @@ h4 small { font-weight: 400; color: var(--g-soft); }
 .lack { display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--g-line); border-radius: 10px; }
 .lack p { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; line-height: 1.5; }
 .lack .b { flex: none; }
+.un { margin: 4px 0; font-size: 13px; }
+.un summary { cursor: pointer; padding: 4px 0; color: var(--g-soft); }
+.un ul { margin: 2px 0 6px; padding-left: 18px; line-height: 1.6; overflow-wrap: anywhere; }
+.un b { font-weight: 600; }
 .sp { flex: 1; }
 footer .bad, .bad { flex-basis: 100%; }
 @media (max-width: 560px) { .ws { grid-template-columns: minmax(0, 1fr); } .lack { flex-direction: column; align-items: stretch; } }
