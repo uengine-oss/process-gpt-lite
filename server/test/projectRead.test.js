@@ -6,6 +6,7 @@
 //   GB-R-05 합치기: 같은 날짜는 하나로, 다른 날짜는 둘 다 · 후보가 많으면 나눠 묶고 한 번 더 · 끊기면 반씩
 //   GB-R-06 연산: 준비하는 일은 「일」 줄 앞 단계 · 날짜와 담당과 자리는 정리의 것 · 아무도 말하지 않은 일도 들어간다 · 못 하는 연산만 빠진다
 //   GB-R-07 다시 읽기: 있는 것은 덮어쓰지 않고 빈 칸만 채운다 · 사람이 뺀 것은 다시 내지 않는다 · 날짜가 다르면 알린다
+//   GB-R-08 초안이 더한 줄(custom)은 줄을 더하는 연산과 그 줄의 확인할 것 · 마일스톤의 단계가 되고, 보드가 쓰지 않은 날짜는 unplaced 로 남는다
 // Run: cd server && node --test test/projectRead.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -127,4 +128,17 @@ test('GB-R-07 다시 읽기는 덮어쓰지 않는다', async () => {
   assert.deepEqual(r.ops.filter((o) => o.op === 'add_check').map((o) => [o.wire, o.level]), [['w-work', 1], ['w-result', 2]])
   r = O.rereadOps({ d, board, R: RULES, same: { i1: 'gone', p1: 'gone', s1: 'gone', s2: 'gone' }, place: {} })
   assert.deepEqual(r.ops, [], '사람이 뺀 것은 다시 내지 않는다')
+})
+
+test('GB-R-08 더한 줄과 남은 날짜', async () => {
+  const set = setOf(), d = await digest(), milestones = [{ id: 'ms1', title: '시연', date: '2027-03-01', end: null }], empty = (await import('../lib/projectBoardStore.js')).toBoard(null, { initiatives: [], abouts: [], milestones }, { R: RULES, milestones, set: false }).board
+  set.wires.push({ id: 'wx', key: 'custom', view: 'work', title: '안전', levels: [{ name: '위험을 앎', checks: [{ text: '위험한 자리를 적었다', evidence: told('다 적었어'), confidence: 0.9 }] }, { name: '교육을 마침', checks: [{ text: '교육을 받았다' }] }, { name: '이어짐', checks: [] }] })
+  set.targets.ms1.wx = 2
+  d.cands.push({ id: 'c90', kind: 'date', text: '전산 심사', due: '2027-05-20', from: doc('표 3', '전산 심사 5/20') }, { id: 'c91', kind: 'date', text: '시연', due: '2027-03-01', from: doc('표 3', '시연 3/1') })
+  const { ops, unplaced } = O.opsOf({ d, bones: { steps: {} }, got: {}, set, R: RULES, milestones }), { board } = applyOps(empty, ops, { owner: true, max: 1500 }), row = board.wires.at(-1)
+  assert.deepEqual([row.id, row.key, row.title, row.levels.map((l) => l.name), row.levels.map((l) => l.checks.map((c) => [c.text, c.state]))], ['new:wx', 'custom', '안전', ['위험을 앎', '교육을 마침', '이어짐'], [[['위험한 자리를 적었다', 'proposed']], [['교육을 받았다', 'open']], []]])
+  assert.equal(board.targets.ms1['new:wx'], 2)
+  assert.deepEqual(unplaced.filter((x) => ['전산 심사', '시연'].includes(x.text)).map((x) => [x.text, x.due, x.from.place]), [['전산 심사', '2027-05-20', '표 3']], '이미 있는 마일스톤의 날은 빼고')
+  const again = O.rereadOps({ d, board: { ...board, rev: 'r' }, R: RULES, same: {}, place: {} })
+  assert.ok(again.unplaced.some((x) => x.text === '전산 심사') && again.unplaced.some((x) => x.text === d.steps[0].text), '줄을 정하지 못한 일도 남는다')
 })

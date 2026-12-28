@@ -18,6 +18,14 @@ const days = (x) => ({ ...(x.starts ? { starts: x.starts } : {}), ...(x.due ? { 
 const at = (key, e) => { const v = e && evidenceOf(e); return v ? { [key]: v } : {} }
 const initiativeOp = (d, i, id) => ({ op: 'add_initiative', id, title: i.title, ...(i.about || i.conflict ? { about: withDates(i.about || i.title, i, LIMITS.longAbout) } : {}), ...(i.lead ? { lead: { text: i.lead } } : {}), ...days(i), ...at('from', fromOf(d, i)), by: 'assistant' })
 const stepFields = (d, x) => ({ ...(x.lead ? { assignee: { text: x.lead } } : {}), ...days(x), ...at('from', fromOf(d, x)), ...at('found', proofOf(d, x)) })
+const daysOf = (ms) => ms.flatMap((m) => [m.date, m.end])
+// what the board has no place for, told to the person: the steps no row took (rest), and the days found that nothing on the board goes by — a document's
+// milestones, which only a person puts in (known: the days the milestones there are have already)
+const loose = (d, rest, known = []) => {
+  const used = new Set([...(d?.initiatives || []), ...(d?.prepare || []), ...(d?.steps || [])].flatMap((x) => x.refs))
+  return [...rest.map((x) => ({ text: x.text, ...(x.lead ? { lead: x.lead } : {}), ...days(x), ...at('from', fromOf(d, x)) })),
+    ...(d?.cands || []).filter((c) => c.kind === 'date' && (c.starts || c.due) && !used.has(c.id) && !known.includes(c.due || c.starts)).map((c) => ({ text: c.text, ...days(c), ...at('from', c.from) }))]
+}
 // the row the preparation goes to: the work's; a company's table without one — the first row of its way of working
 export const workOf = (R) => (R.wires.find((w) => w.key === 'work') || R.wires.find((w) => w.view === 'work') || R.wires[0]).key
 export const isPrepare = (ref) => /^p\d+$/.test(ref)
@@ -35,7 +43,7 @@ export function able(board, ops) {
 const bareBoard = (R, milestones) => toBoard(null, { initiatives: [], abouts: [], milestones }, { R, en: isEn(), people: [], milestones, set: false }).board
 
 // d: the digest or null (a room with little in it) · got: the lines as they came (lib/projectGoalParts.js) · bones.steps: { <row>: [{ ref, level }] } · set: the
-// draft in the older form (what a level says when nothing came for it; the milestones' levels) → { ops, unplaced: the steps no row took }
+// draft in the older form (what a level says when nothing came for it; the milestones' levels) → { ops, unplaced: the steps no row took · days nothing goes by }
 export function opsOf({ d, bones, got, set, R, milestones }) {
   const ops = [], items = new Map(d ? [...d.prepare, ...d.steps].map((x) => [x.id, x]) : []), ids = new Map(), work = workOf(R)
   d?.initiatives.forEach((i, n) => { ids.set(i.id, `new:i${n + 1}`); ops.push(initiativeOp(d, i, `new:i${n + 1}`)) })
@@ -64,15 +72,20 @@ export function opsOf({ d, bones, got, set, R, milestones }) {
   // (preparation no row was given: the work's first level)
   let n = 0
   for (const x of d?.prepare || []) if (!placed.has(x.id)) { placed.add(x.id); ops.push({ op: 'add_check', id: `new:p${++n}`, wire: work, level: 1, text: withDates(x.text, x, LIMITS.text), ...stepFields(d, x), by: 'assistant' }) }
-  const key = new Map(set.wires.map((w) => [w.id, w.key]))
-  for (const [m, t] of Object.entries(set.targets || {})) for (const [w, level] of Object.entries(t)) if (key.get(w) !== 'custom') ops.push({ op: 'set_target', milestone: m, wire: key.get(w), level })
-  return { ops: able(bareBoard(R, milestones), ops).ops, unplaced: (d?.steps || []).filter((x) => !placed.has(x.id)).map((x) => ({ text: x.text, ...(x.lead ? { lead: x.lead } : {}), ...days(x), ...at('from', fromOf(d, x)) })) }
+  // (a row of the project's own: put in with what the draft has to confirm on it. The draft's id for it stays in the op's, so that a goal on it finds it)
+  const rows = new Map(set.wires.map((w) => [w.id, w.key === 'custom' ? `new:${w.id}` : w.key]))
+  for (const w of set.wires.filter((x) => x.key === 'custom')) {
+    ops.push({ op: 'add_wire', id: rows.get(w.id), title: w.title, view: w.view, ...(w.about ? { about: w.about } : {}), levels: w.levels.map((l) => l.name), by: 'assistant' })
+    w.levels.forEach((l, i) => l.checks.forEach((c, k) => ops.push({ op: 'add_check', id: `new:${w.id}-${i + 1}-${k + 1}`, wire: rows.get(w.id), level: i + 1, text: c.text, ...(c.evidence ? { ...at('found', c.evidence), ...(typeof c.confidence === 'number' ? { confidence: c.confidence } : {}) } : {}), by: 'assistant' })))
+  }
+  for (const [m, t] of Object.entries(set.targets || {})) for (const [w, level] of Object.entries(t)) if (rows.has(w)) ops.push({ op: 'set_target', milestone: m, wire: rows.get(w), level })
+  return { ops: able(bareBoard(R, milestones), ops).ops, unplaced: loose(d, (d?.steps || []).filter((x) => !placed.has(x.id)), daysOf(milestones)) }
 }
 
 // ---------- 다시 읽기 ----------
 // same: { <i1 · p1 · s1>: what of the board it is — an initiative, a checkpoint, or 'gone' (a person took it out) } · place: { <s1>: { wire: row id, level } }
 export function rereadOps({ d, board, same, place, R }) {
-  const ops = [], conflicts = conflictsWith(d, board, same), ids = new Map(), work = board.wires.find((w) => w.key === workOf(R)) || board.wires[0], checks = new Map(board.wires.flatMap((w) => w.levels.flatMap((l) => l.checks.map((c) => [c.id, c]))))
+  const ops = [], rest = [], conflicts = conflictsWith(d, board, same), ids = new Map(), work = board.wires.find((w) => w.key === workOf(R)) || board.wires[0], checks = new Map(board.wires.flatMap((w) => w.levels.flatMap((l) => l.checks.map((c) => [c.id, c]))))
   // (empty fields only — and both days, or the one that fits the one there)
   const fill = (was, x, who) => { const t = {}; if (!x.conflict) { if (!was.starts && x.starts && !(was.due && x.starts > was.due)) t.starts = x.starts; if (!was.due && x.due && !((was.starts || t.starts) && x.due < (was.starts || t.starts))) t.due = x.due } if (!was[who] && x.lead) t[who] = { text: x.lead }; return Object.keys(t).length ? t : null }
   d.initiatives.forEach((i, n) => {
@@ -88,9 +101,10 @@ export function rereadOps({ d, board, same, place, R }) {
     if (to === 'gone') continue
     if (was) { const t = was.state === 'done' ? null : fill(was, x, 'assignee'); if (t) ops.push({ op: 'edit_check', check: was.id, ...t }); continue }
     const at = isPrepare(x.id) ? { wire: work.id, level: 1 } : place[x.id]
-    if (at) ops.push({ op: 'add_check', id: `new:k${++n}`, ...at, text: withDates(x.text, x, LIMITS.text), ...(ids.get(x.initiative) ? { initiative: ids.get(x.initiative) } : {}), ...stepFields(d, x), by: 'assistant' })
+    if (!at) rest.push(x)
+    else ops.push({ op: 'add_check', id: `new:k${++n}`, ...at, text: withDates(x.text, x, LIMITS.text), ...(ids.get(x.initiative) ? { initiative: ids.get(x.initiative) } : {}), ...stepFields(d, x), by: 'assistant' })
   }
-  return { ops: able(board, ops).ops, conflicts }
+  return { ops: able(board, ops).ops, conflicts, unplaced: loose(d, rest, daysOf(board.milestones)) }
 }
 // where the material gives another day than the board has: told, never written over
 function conflictsWith(d, board, same) {
