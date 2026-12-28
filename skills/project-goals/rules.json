@@ -45,7 +45,7 @@
   ],
   "views": [
     { "key": "customer", "ko": "고객", "en": "Customer" },
-    { "key": "solution", "ko": "해결책", "en": "Solution" },
+    { "key": "solution", "ko": "솔루션", "en": "Solution" },
     { "key": "work", "ko": "일하는 방식", "en": "Way of working" }
   ],
   "wires": [
@@ -58,7 +58,7 @@
     { "key": "requirements", "view": "solution", "ko": "요구", "en": "Requirements",
       "levels": { "ko": ["떠올림", "범위를 정함", "앞뒤가 맞음", "받아들일 만함", "채워 감", "다 채움"],
                   "en": ["Conceived", "Bounded", "Coherent", "Acceptable", "Being addressed", "Fulfilled"] } },
-    { "key": "result", "view": "solution", "ko": "결과물", "en": "Result",
+    { "key": "result", "view": "solution", "ko": "프로덕트(시스템 · 서비스)", "en": "Product (system · service)",
       "levels": { "ko": ["틀을 정함", "보여 줄 수 있음", "쓸 수 있음", "내보낼 준비 됨", "쓰이고 있음"],
                   "en": ["Shape chosen", "Demonstrable", "Usable", "Ready to release", "In use"] } },
     { "key": "work", "view": "work", "ko": "일", "en": "Work",

@@ -136,7 +136,7 @@ test('PG-P-02 정리는 뼈대와 줄로 나눠, 정한 모양으로 받는다',
   assert.ok(model.most > 1 && model.most <= P.parallel, `나란히 ${model.most}`)
   const [frame, ...lines] = model.seen
   assert.ok(frame.user.includes('늘 하던 이야기 3') && lines.every((c) => !c.user.includes('늘 하던 이야기 3')), '자료 전체는 뼈대를 쓸 때 한 번만')
-  assert.ok(lines.every((c) => ['고객을 기다리게 하지 않는다', '사람이 고친 목표', '하루 안에 나간다', '→ 매주 만나요', '결과물의 뜻', '지금은 3일 걸려요'].every((x) => c.user.includes(x))), '줄마다 같은 뼈대와 그 줄의 자료')
+  assert.ok(lines.every((c) => ['고객을 기다리게 하지 않는다', '사람이 고친 목표', '하루 안에 나간다', '→ 매주 만나요', '프로덕트(시스템 · 서비스)의 뜻', '지금은 3일 걸려요'].every((x) => c.user.includes(x))), '줄마다 같은 뼈대와 그 줄의 자료')
   const { draft, missing } = j.result, w = (k) => draft.wires.find((x) => x.key === k)
   assert.deepEqual([draft.wires.length, missing, j.result.parts], [8, [], undefined])
   assert.deepEqual(w('team').levels.map((l) => l.checks.map((c) => c.text)), WHOLE.wires.team.levels)

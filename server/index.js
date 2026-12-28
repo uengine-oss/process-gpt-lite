@@ -17,6 +17,7 @@ import { turnRoutes } from './lib/turnPlan.js'
 import { projectNoteRoutes } from './routes/projectNote.js'
 import { projectMilestoneRoutes } from './routes/projectMilestones.js'
 import { projectGoalRoutes } from './routes/projectGoals.js'
+import { projectBoardRoutes } from './routes/projectBoard.js'
 import { startGoalJobs } from './lib/projectGoalJobs.js'
 import { projectChangeRoutes } from './routes/projectChanges.js'
 import { createProject } from './lib/projectStore.js'
@@ -837,6 +838,8 @@ app.use('/api', projectNoteRoutes(auth))
 app.use('/api', projectMilestoneRoutes(auth))
 // 프로젝트 목표(lib/projectGoals.js): GET · PUT /threads/:id/goals, GET · POST …/job, POST …/{checks/:check, kpi/:goal, revert, wires/:wire/skills, wires/:wire/skills/outside}
 app.use('/api', projectGoalRoutes(auth))
+// 목표 보드(lib/projectBoard.js): GET /threads/:id/board, POST …/{ops, revert}, PUT …/planners
+app.use('/api', projectBoardRoutes(auth))
 // what a project's chips say (content.projectChange = { changeId } — lib/projectStore.js)
 app.use('/api', projectChangeRoutes(auth))
 // 프로젝트 산출물 구글 드라이브 동기화 · 아카이브(lib/driveSync.js): GET · POST · DELETE /threads/:id/drive-sync, POST …/{now, overwrite, restart, postpone,

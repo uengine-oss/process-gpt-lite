@@ -26,9 +26,11 @@ import * as PMS from './projectMilestones.js'
 import { privateSeenBy } from './privateStore.js'
 import * as SF from './skillFinder.js'
 import { withProject, standingOf, refusal, movedChange, logChange, historyOf as changesOf, changesByIds, postChangeChip } from './projectStore.js'
+import * as SRC from './projectSources.js'
 import { load, write, detailOf, patchFrom, directionOf, SUBJECTS } from './projectGoalStore.js'
 import { methodFor } from './projectMethods.js'
 import { countCall } from './projectCalls.js'
+import { LIMITS as BOARD } from '../shared/boardOps.js'
 
 export const SKILL = 'project-goals'
 export const STATES = ['open', 'proposed', 'done']
@@ -50,7 +52,7 @@ const number = (x) => (typeof x === 'number' && Number.isFinite(x) && Math.abs(x
 // how sure the model said it is, when it said so as asked (0–1): kept with the proposal's row, never shown
 const sureness = (x) => (number(x) !== null && x >= 0 && x <= 1 ? { confidence: x } : {})
 // what a stored row may hold at most, whatever a company's rules say
-const CAP = { goals: 20, wires: 15, levels: 10, checks: 12, rejected: 20, stakeholders: 20 }
+const CAP = { goals: 20, wires: 15, levels: 10, checks: BOARD.checksPerLevel, rejected: 20, stakeholders: 20 }
 
 // ---------- the skill ----------
 let bundled = null
@@ -72,13 +74,14 @@ const wireRule = (R, key) => arr(R.wires).find((w) => w.key === key) || null
 const viewKeys = (R) => arr(R.views).map((v) => v.key)
 
 // ---------- pure: the stored shape ----------
-const sourceOf = (e) => e?.messageId || e?.mail || null
+const FILE = /^folder:[^:\s]{1,80}:.{1,1000}$/s
+export const sourceOf = (e) => e?.messageId || e?.mail || e?.file || null
 export function evidenceOf(x) {
   if (!isObj(x)) return null
-  const at = isUuid(x.messageId) ? { messageId: String(x.messageId) } : isUuid(x.mail) ? { mail: String(x.mail) } : null
-  return at && { ...at, text: clean(x.text, 160) }
+  const at = isUuid(x.messageId) ? { messageId: String(x.messageId) } : isUuid(x.mail) ? { mail: String(x.mail) } : FILE.test(String(x.file ?? '')) ? { file: String(x.file) } : null
+  return at && { ...at, ...(clean(x.name, 1) ? { name: clean(x.name, 120) } : {}), ...(clean(x.place, 1) ? { place: clean(x.place, 80) } : {}), text: clean(x.text, 160) }
 }
-const rejectedOf = (x) => [...new Set(arr(x).map(String).filter(isUuid))].slice(-CAP.rejected)
+const rejectedOf = (x) => [...new Set(arr(x).map(String).filter((s) => isUuid(s) || FILE.test(s)))].slice(-CAP.rejected)
 export function normCheck(x, { checkMax = 200 } = {}) {
   const text = clean(x?.text, checkMax)
   if (!text) return null
@@ -209,11 +212,15 @@ export function viewSet(set, R, en = isEn(), names = null) {
 
 // What the people in the project who are not its owner get: the mail it started from opens for its owner only, so words quoted from it are the
 // owner's too — each piece of evidence that points at a mail, wherever it lies, goes without them and says whose it is (ownerOnly)
-export function forMember(x) {
-  if (Array.isArray(x)) return x.map(forMember)
+// The same for a file of a folder this member may not open, and a card meant for the owner alone (open: the sources this member may — lib/projectSources.js
+// openTo): not even its name
+export function forMember(x, open = null) {
+  if (Array.isArray(x)) return x.map((y) => forMember(y, open))
   if (!isObj(x)) return x
   if (x.mail) return { mail: x.mail, ownerOnly: true }
-  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, forMember(v)]))
+  if (x.file && !open?.has(x.file)) return { file: 'hidden', ownerOnly: true }
+  if (x.messageId && open?.closed.has(x.messageId)) return { messageId: x.messageId, ownerOnly: true }
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, forMember(v, open)]))
 }
 
 // ---------- pure: changes ----------
@@ -347,7 +354,7 @@ export function undoOn(doc0, patch) {
 // ---------- pure: the person's document (PUT) ----------
 // What the owner sends, onto what is stored: a check already there keeps its state and evidence (its own calls change them — only its words
 // may change here); a new one is open, proposed with evidence, or done by the owner's hand. milestoneIds: those the project has now.
-export function fromPerson(input, prev, R, { milestoneIds = new Set(), userId = null, at = new Date().toISOString() } = {}) {
+export function fromPerson(input, prev, R, { milestoneIds = new Set(), userId = null, at = new Date().toISOString(), first = isEmpty(prev) } = {}) {
   const bad = (ko, en, code) => fail(400, L(ko, en), code)
   if (!isObj(input) || !Array.isArray(input.goals) || !Array.isArray(input.wires)) throw bad('목표의 모양이 맞지 않아요.', "The goals aren't in the right shape.", 'bad_doc')
   if (input.goals.length > R.maxGoals) throw bad(`목표는 ${R.maxGoals}개까지예요.`, `Up to ${R.maxGoals} goals.`, 'too_many_goals')
@@ -374,7 +381,8 @@ export function fromPerson(input, prev, R, { milestoneIds = new Set(), userId = 
             // (set without a source: the person's own check, shown as such)
             ...(c.state === 'done' && !e ? { manual: true } : {}) }
         })
-        if (!checks.length) throw bad('단계마다 확인할 것이 하나는 있어야 해요.', 'Every level needs at least one check.', 'empty_level')
+        // (a level its checkpoints were moved out of on the board stays as it is)
+        if (!checks.length && !(old && !old.levels[i].checks.length)) throw bad('단계마다 확인할 것이 하나는 있어야 해요.', 'Every level needs at least one check.', 'empty_level')
         return { id: l.id, name: old?.levels[i]?.id === l.id && rule ? old.levels[i].name : names?.[i] || l.name, checks }
       }) }
   })
@@ -400,7 +408,7 @@ export function fromPerson(input, prev, R, { milestoneIds = new Set(), userId = 
   })
   const targets = Object.fromEntries(Object.entries(isObj(input.targets) ? input.targets : {}).filter(([m]) => known(m)))
   // (the stakeholders come with the first set; after that each is changed by its own call)
-  const stakeholders = isEmpty(prev) ? arr(input.stakeholders).slice(0, R.maxStakeholders) : prev.stakeholders
+  const stakeholders = first ? arr(input.stakeholders).slice(0, R.maxStakeholders) : prev.stakeholders
   return normSet({ goals, wires, targets, stakeholders }, { checkMax: R.checkMax, titleMax: R.titleMax })
 }
 // every piece of evidence in a set (the server checks that each is this room's message or the mail the project started from)
@@ -520,7 +528,7 @@ export async function rowOf(ownerId, threadId) {
   return st && (st.id || st.ready || st.doc.upTo) ? st : null
 }
 const toRoom = (userId, threadId, type, data) => emitToRoom(userId, threadId, type, data).catch(() => emit(userId, type, data))
-const announce = (ownerId, threadId, id) => toRoom(ownerId, threadId, 'projectGoals', { threadId, id: id || null })
+export const announce = (ownerId, threadId, id) => toRoom(ownerId, threadId, 'projectGoals', { threadId, id: id || null })
 const mark = (tx, { ready = false, upTo = null } = {}) => tx.q(`update pro_projects set goals_ready_at = case when $2 then coalesce(goals_ready_at, now()) else goals_ready_at end, goals_read_up_to = coalesce($3::uuid, goals_read_up_to) where id=$1`,
   [tx.threadId, ready, isUuid(upTo) ? upTo : null])
 const dayOf = (at) => PMS.dayOf(at)
@@ -540,9 +548,9 @@ export async function roomFor(userId, threadId, { change = false } = {}) {
   const standing = await standingOf(threadId)
   if (refusal(standing)) throw none()
   if (change && !isOwner) throw fail(403, L('프로젝트 주인이 확인해요.', "The project's owner confirms this."), 'not_owner')
-  return { ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, project: standing.project }
+  return { userId: String(userId), ownerId: isOwner ? String(userId) : String(t.user_id), isOwner, project: standing.project }
 }
-const milestonesOf = async (ownerId, threadId) => (await PMS.rowOf(ownerId, threadId).catch(() => null))?.list.items || []
+export const milestonesOf = async (ownerId, threadId) => (await PMS.rowOf(ownerId, threadId).catch(() => null))?.list.items || []
 
 // In this server's memory only what may be lost: a room whose model call failed rests a while; the fills under way here (which server fills a project
 // is said by its row — goals_fill_until)
@@ -568,7 +576,9 @@ async function practicesOf(threadId) {
 }
 // GET — the goals as the page reads them
 async function stateFor(r, threadId, extra = {}) {
-  const [row, items, sk, used] = await Promise.all([rowOf(r.ownerId, threadId), milestonesOf(r.ownerId, threadId), goalsSkill(), practicesOf(threadId)])
+  // (first: a table of names newer than any kept is put in place by it, and the rows are read with the newest names)
+  const sk = await goalsSkill()
+  const [row, items, used] = await Promise.all([rowOf(r.ownerId, threadId), milestonesOf(r.ownerId, threadId), practicesOf(threadId)])
   const R = sk.rules
   const today = PMS.today()
   const milestones = PMS.sortItems(items).map((m) => ({ id: m.id, title: m.title, date: m.date, end: m.end || null, done: !!m.done, status: PMS.statusOf(m, today).status }))
@@ -578,7 +588,7 @@ async function stateFor(r, threadId, extra = {}) {
   if (!row || isEmpty(row.doc)) return { empty: true, ...base, ...draft }
   const set = viewSet(row.doc, R, isEn(), row.names)
   set.wires = set.wires.map((w) => (used.has(w.id) ? { ...w, practices: used.get(w.id) } : w))
-  return { ...base, ...(r.isOwner ? set : forMember(set)), next: nextOf(row.doc, items, { today, stuckDays: R.stuckDays }), ...draft, history: await historyOf(threadId, R.keepRows) }
+  return { ...base, ...(r.isOwner ? set : forMember(set, await SRC.openTo(r.userId, threadId, set))), next: nextOf(row.doc, items, { today, stuckDays: R.stuckDays }), ...draft, history: await historyOf(threadId, R.keepRows) }
 }
 export async function readFor(userId, threadId, { call } = {}) {
   const r = await roomFor(userId, threadId)
@@ -758,32 +768,37 @@ export async function put(userId, threadId, body = {}) {
   const { rules: R } = await goalsSkill()
   const lastId = await PMS.lastMessageId(threadId)
   const answers = isObj(body.interview) ? answersOf(body.interview.answers, R).filter((a) => a.a) : []
+  // (board: { ops } — the first set as the board's own changes, lib/projectBoard.js; the document then holds the goals and the stakeholders only)
+  const B = isObj(body.board) ? await import('./projectBoard.js') : null, lay = B && await B.firstBody(userId, threadId, body.board.ops)
+  const files = await SRC.filesOf(userId, threadId, body.doc)
   const purpose = clean(body.purpose, 200), PN = purpose ? await import('./projectNote.js') : null
   let plan = null
   const id = await withProject(threadId, async (tx) => {
-    const now = await load(tx.q, threadId, tx.tenantId)
-    const first = isEmpty(now.doc)
+    const was = await load(tx.q, threadId, tx.tenantId)
+    const first = isEmpty(was.doc)
+    let now = was, extras = null, doc = body.doc
     // (while there are no goals, a draft found meanwhile is no one's edit: the person's own set stands)
     if (!first && String(body.baseId || '') !== String(now.id)) throw fail(409, L('그사이 목표가 바뀌었어요. 다시 불러올게요.', 'The goals changed meanwhile. Loading them again.'), 'stale')
+    if (lay) {
+      if (!first) throw fail(409, L('이미 목표를 정했어요. 보드에서 고쳐 주세요.', 'The goals are set already. Change them on the board.'), 'already_set')
+      ;({ st: now, extras } = await B.layFirst(tx, was, lay.ops, { ...lay, R }))
+      const d = now.doc, wire = (k) => d.wires.find((w) => w.id === k || (w.key !== 'custom' && w.key === k))?.id || null
+      const named = (list) => arr(list).filter(isObj).map((x) => ({ ...x, wire: wire(x.wire) }))
+      doc = { goals: named(body.doc?.goals), wires: d.wires, targets: d.targets, stakeholders: named(body.doc?.stakeholders) }
+    }
     const milestoneIds = new Set(now.milestones.filter((m) => !m.removed).map((m) => m.key))
-    const next = fromPerson(byKey(body.doc, now.milestones), now.doc, R, { milestoneIds, userId })
+    const next = fromPerson(byKey(doc, now.milestones), now.doc, R, { milestoneIds, userId, first })
     // evidence: only a message of this room, or the mail this project started from
     // (what is kept already is not asked again — its message may be gone since)
     const kept = new Set([now.doc, now.doc.draft].filter(Boolean).flatMap(evidences).map(sourceOf))
-    const ev = evidences(next).filter((e) => !kept.has(sourceOf(e)))
-    const msgs = [...new Set(ev.map((e) => e.messageId).filter(Boolean))], mails = [...new Set(ev.map((e) => e.mail).filter(Boolean))]
-    if (msgs.length && (await tx.q('select id from pro_messages where thread_id=$1 and id = any($2::uuid[])', [threadId, msgs])).length !== msgs.length) throw fail(400, L('근거가 이 프로젝트의 것이 아니에요.', "That evidence isn't from this project."), 'bad_evidence')
-    if (mails.length) {
-      const known = new Set((await tx.q(`select content->'fromMail'->>'actionId' as a from pro_messages where thread_id=$1 and content ? 'fromMail'`, [threadId])).map((x) => x.a))
-      if (mails.some((x) => !known.has(x))) throw fail(400, L('근거가 이 프로젝트의 것이 아니에요.', "That evidence isn't from this project."), 'bad_evidence')
-    }
+    await SRC.mayUse(tx, evidences(next), { kept, files })
     // (with the goals or not at all; purposeWas: what the purpose was when the draft was read)
     if (purpose) plan = await PN.writeIntent(tx, userId, purpose, { was: typeof body.purposeWas === 'string' ? body.purposeWas : undefined, upTo: lastId })
-    const detail = detailOf(now, await write(tx, now, next, { byUser: userId, wires: R.wires, interview: first && answers.length > 0, dayOf }))
+    const detail = detailOf(was, await write(tx, now, next, { byUser: userId, wires: R.wires, interview: first && answers.length > 0, dayOf }))
     if (!first && !detail) return null
     await mark(tx, { ready: true, upTo: first ? lastId : null })
     const text = isEmpty(next) ? L('목표를 비웠어요', 'Cleared the goals') : first ? L(`목표 ${next.goals.length}개를 정했어요`, `Set ${next.goals.length} goals`) : L('목표를 고쳤어요', 'Changed the goals')
-    return (await logChange(tx, { subject: 'goals', kind: first ? 'set' : 'edit', byKind: 'person', byUser: userId, summary: text, detail: detail ? { ...detail, ...(answers.length ? { interview: answers } : {}) } : null })).id
+    return (await logChange(tx, { subject: 'goals', kind: first ? 'set' : 'edit', byKind: 'person', byUser: userId, summary: text, detail: detail ? { ...detail, ...(extras && Object.keys(extras.after).length ? { board: extras } : {}), ...(answers.length ? { interview: answers } : {}) } : null })).id
   })
   if (plan) await PN.tellPlan(userId, threadId, plan)
   if (id) await announce(r.ownerId, threadId, id)
@@ -846,6 +861,9 @@ export async function revert(userId, threadId, { rowId, changeId, chipId } = {})
     id = chip?.change
   }
   if (!isUuid(id)) throw none()
+  // (a plan saved on the board goes back whole, by the board's own rules)
+  const [plan] = await changesByIds(threadId, [id])
+  if (plan?.kind === 'plan') { await (await import('./projectBoard.js')).revert(userId, threadId, { changeId: plan.id }); return stateFor(r, threadId) }
   const undone = await withProject(threadId, async (tx) => {
     const ch = (await changesByIds(threadId, [id], tx.q)).find((c) => c.id === String(id) && SUBJECTS.includes(c.subject))
     if (!ch) throw none()
@@ -856,6 +874,7 @@ export async function revert(userId, threadId, { rowId, changeId, chipId } = {})
     const u = undoOn(now.doc, patchFrom(ch.detail, now))
     const detail = u.n ? detailOf(now, await write(tx, now, u.doc, { byUser: userId, wires: R.wires, undo: true, dayOf })) : null
     if (!detail) throw fail(409, L('그 뒤에 다시 바뀌어서 되돌릴 것이 없어요.', 'It changed again since, so there is nothing to undo.'), 'changed_since')
+    if (ch.detail.board) await (await import('./projectBoard.js')).undoIn(tx, ch.detail.board, { R, userId })
     return (await logChange(tx, { subject: ch.subject, kind: 'revert', byKind: 'person', byUser: userId, summary: L(`되돌렸어요: ${clean(ch.text, 100)}`, `Undid: ${clean(ch.text, 100)}`), revertsId: ch.id, detail })).id
   })
   await announce(r.ownerId, threadId, undone)
