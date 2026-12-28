@@ -47,6 +47,8 @@ import * as BA from './browserApprovals.js'
 import { strictestMode } from './policy/guardrails.js'
 import * as WE from './webEvidence.js'
 import * as SL from './scheduleLogins.js'
+import { routeFor } from './browserRemote.js'
+import { personWhere } from './browserWhere.js'
 
 // the agent's MCP call waits at most a few minutes for the answer (deepagents' streamable-HTTP read timeout is 5)
 export const WAIT_MS = () => Math.min(Number(process.env.PRO_BROWSER_TOOL_MS) || 240000, 240000)
@@ -303,7 +305,7 @@ export async function asPersonMode(sites = []) {
 // consentOf — lib/scheduleLogins.js consentFor (a scheduled run's sign-in permission); schedPlanOf — lib/scheduleLogins.js planOf (the schedule's
 // sites, for a 「지금 실행」 the person typed in chat)
 // callerOf — the caller found already (resolveCaller's shape): a chat run of the person's own CLI (lib/localAgents/pcBrowser.js)
-export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf, callerOf = null, waysOf = personWaysOf } = {}) {
+export async function startTask({ user, conv = null, jwt = '', goal, startUrl = '', skill = '', files = [] }, { run = runBrowserTask, live, sitesOf = namedSites, cancel = null, room, filesOf = BF.namedFiles, ruleOf = roomRuleOf, guardOf = asPersonMode, skillsOf = browserSkills, planOf = planSkillsOf, apiOf = apiToolsFor, gaveOf = personGave, consentOf = SL.consentFor, schedPlanOf = SL.planOf, callerOf = null, waysOf = personWaysOf, routeOf = routeFor, projectOf = inProject } = {}) {
   const sk = skill ? browserSkill(skill) : null
   if (skill && !sk) {
     throw Object.assign(new Error(`no browser skill named "${skill}" — use one of: ${browserSkills().map((s) => s.name).join(', ') || '(none)'}, or leave skill out`), { status: 400 })
@@ -408,17 +410,22 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
     ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])], 9) : []
   const confirm = askSites.length > 0
   // (the hosts the company's 「account」 guardrail is read at: their words' (and their rule's), or — confirm — the ones the card names)
+  // (a task on a link they sent: read again below with its host)
   const actSites = confirm ? askSites : sites
   // (what the task counts as the person's sites: their words' — or, confirm, the skill's own hosts only)
   const workSites = confirm ? cleanSites(sk?.hosts || [], 8) : sites
   // (the person's words name no site: the whole task only reads public pages, in a browser of its own — as when nobody watches)
-  const wouldAct = person && ((sites.length > 0 && forRule) || confirm)
+  // (…or it opens the very link they sent, on their PC — sentLinks)
+  const links = person && !classic && !byNow && !declinedHere && !who.turn?.habitId && linkHostsOf(said).length
+    ? await sentLinks({ userId: uid, said, startUrl, project: await Promise.resolve(projectOf(uid, who.threadId)).catch(() => false), routeOf }) : []
+  const linkTask = !confirm && !(sites.length > 0 && forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
+  const wouldAct = person && ((sites.length > 0 && forRule) || confirm || linkTask)
   // 내 계정(로그인한 브라우저)으로 하는 작업 (the company's 「account」 guardrail — lib/policy/guardrails.js, at the task's sites: the strictest
   // of them): allowed, as before; 「기록」, as before with a line in the decision ledger; 「묻기」, the task asks once on its card before it
   // opens or does anything (lib/browser.js askFirst); 「차단」, it only reads public pages, in a browser of its own
-  const accountMode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
+  const accountMode = wouldAct ? await Promise.resolve(guardOf(linkTask ? [...new Set([...actSites, ...links])] : actSites)).catch(() => 'auto') : 'auto'
   const acting = wouldAct && accountMode !== 'deny'
-  const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (confine || linkConfine)
+  const confined = !acting ? null : confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (confine || linkConfine || (linkTask ? [] : null))
   // a scheduled run nobody watches: the schedule's sign-in permission, for this task's sites (lib/scheduleLogins.js consentFor) — a fixed reason
   // when it cannot be used (no permission · expired · the work changed · the company now asks · another site · this server's switch · the guardrail)
   const consent = !person && sched ? await Promise.resolve(consentOf({ userId: uid, scheduleId: sched.id, sk, startUrl }))
@@ -431,7 +438,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       : person && unread && declinedHere ? 'the person did not approve working as them in this turn (asked on a card)'
       : person ? (unread ? `no reading of the person's words came${again ? ' (asked twice)' : ''}` : !forRule ? (planOnly ? "the project's plan names other sites than this task's, and the person's words name none" : "the room's rule names another site than this task's") : "the person's words name no site")
         : sched && consent?.why ? consent.why : who.turn ? notAttended(who.turn) : who.why || 'no live turn'
-  const askFirst = acting && confirm ? askFirstText(askSites) : acting && accountMode === 'ask' ? accountAskText(sites) : ''
+  const askFirst = acting && confirm ? askFirstText(askSites) : acting && accountMode === 'ask' ? accountAskText(linkTask ? [...new Set([...links, ...sites])] : sites) : ''
   // A task that would only read — in a browser of its own, with no sign-in — on a site whose files the person's own connected account reads
   // through tools (the site's browser skill: metadata.api · api_tools — apiToolsFor): it would meet the sign-in page and bring nothing back.
   // 2026-12-03 production (M-1203-07): a task for two Drive files stopped on Google's sign-in page after four minutes, though the person had
@@ -488,7 +495,8 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
       // shares — are where the person's words point, but files go up there only after a card each: independent review)
       ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
       ...(sharedHosts.length ? { sharedHosts } : {}),
-      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : planOnly && confined ? { confinedBy: plan.from === 'ways' ? 'ways' : 'plan' } : {}),
+      ...(confirm ? { confinedBy: 'approval', onAsked: (yes) => asked(yes) } : linkTask ? { confinedBy: 'link' } : planOnly && confined ? { confinedBy: plan.from === 'ways' ? 'ways' : 'plan' } : {}),
+      ...(confined && !confirm && links.length ? { linkSites: links } : {}),
       // (a 「지금 실행」 the person typed: the schedule's work is theirs to cover by — they asked to run it — and its remembered approvals are read and
       // kept there too; 2026-12-10 D-1210-01)
       ...(byNow && plan.work ? { scheduleWork: plan.work, scheduleRef: { scheduleId: plan.scheduleId || String(sched.id) } } : {}) }
@@ -569,7 +577,7 @@ export async function startTask({ user, conv = null, jwt = '', goal, startUrl = 
 // room's rule
 // → { act, said (the words the task goes by), saidOwn (the person's own, for its card), sites?, confined?, confinedBy?, askFirst?, onAsked?,
 //     uploadSites?, sharedHosts?, readOnlyWhy?, noVault?, unread, plan }
-export async function carrySites({ userId, threadId, said = [], words = [], skill = '', startUrl = '' }, { sitesOf = namedSites, planOf = planSkillsOf, guardOf = asPersonMode, skillsOf = browserSkills, ruleOf = roomRuleOf, waysOf = personWaysOf } = {}) {
+export async function carrySites({ userId, threadId, said = [], words = [], skill = '', startUrl = '' }, { sitesOf = namedSites, planOf = planSkillsOf, guardOf = asPersonMode, skillsOf = browserSkills, ruleOf = roomRuleOf, waysOf = personWaysOf, routeOf = routeFor, projectOf = inProject } = {}) {
   const own = [...new Set([...(Array.isArray(said) ? said : []), ...(Array.isArray(words) ? words : [])].map((x) => String(x || '').trim()).filter(Boolean))].slice(-6)
   const sk = skill ? browserSkill(skill) : null
   // (the person's ways from their other projects count as when the task started — startTask)
@@ -581,8 +589,11 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
   const linkStart = !sk && !!startUrl && linkHostsOf(text).includes(bareHostOf(hostnameOf(startUrl)))
   const askSites = d.uncovered && d.unread && !linkStart ? cleanSites([hostnameOf(startUrl), ...(sk?.hosts || [])], 9) : []
   const confirm = askSites.length > 0
-  const wouldAct = (d.sites.length > 0 && d.forRule) || confirm
-  const actSites = confirm ? askSites : d.sites
+  // (the link they sent — in the words that started it or these — on their PC: as when a task starts, sentLinks)
+  const links = linkHostsOf(text).length ? await sentLinks({ userId, said: text, startUrl, project: await Promise.resolve(projectOf(userId, threadId)).catch(() => false), routeOf }) : []
+  const linkTask = !confirm && !(d.sites.length > 0 && d.forRule) && !!startUrl && links.includes(bareHostOf(hostnameOf(startUrl)))
+  const wouldAct = (d.sites.length > 0 && d.forRule) || confirm || linkTask
+  const actSites = confirm ? askSites : linkTask ? [...new Set([...d.sites, ...links])] : d.sites
   const mode = wouldAct ? await Promise.resolve(guardOf(actSites)).catch(() => 'auto') : 'auto'
   const base = { said: text ? d.words : [], saidOwn: own, unread: d.unread, plan: plan.names }
   if (!wouldAct || mode === 'deny') {
@@ -593,14 +604,15 @@ export async function carrySites({ userId, threadId, said = [], words = [], skil
     return { ...base, act: false, readOnlyWhy: why, noVault: !unattendedLogins() || wouldAct }
   }
   const workSites = confirm ? cleanSites(sk?.hosts || [], 8) : d.sites
-  const confined = confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (d.confine || d.linkConfine)
+  const confined = confirm ? [...new Set([...askSites, ...signInOf(sk)])] : (d.confine || d.linkConfine || (linkTask ? [] : null))
   const sharedHosts = (skillsOf() || []).flatMap((k) => (k.sharedContent || []).map(bareHostOf))
   const audit = (host, what) => BA.recordAudit({ userId: String(userId), cls: 'account', host, what, taskId: null }).catch(() => {})
   if (mode === 'audit' && !confirm) audit(actSites.join(' · '), L('내 계정으로 일하는 작업(이어서)', 'a task working as the person (carried on)'))
   return { ...base, act: true, sites: workSites,
-    ...(confined ? { confined, confinedBy: confirm ? 'approval' : d.planOnly && d.confine ? (plan.from === 'ways' ? 'ways' : 'plan') : '' } : {}),
+    ...(confined ? { confined, confinedBy: confirm ? 'approval' : linkTask ? 'link' : d.planOnly && d.confine ? (plan.from === 'ways' ? 'ways' : 'plan') : '' } : {}),
     ...(confirm ? { askFirst: askFirstText(askSites), onAsked: (yes) => { if (yes && mode === 'audit') audit(askSites.join(' · '), L('내 계정으로 일하는 작업(카드로 승인)', 'a task working as the person (approved on its card)')) } }
-      : mode === 'ask' ? { askFirst: accountAskText(d.sites) } : {}),
+      : mode === 'ask' ? { askFirst: accountAskText(actSites) } : {}),
+    ...(confined && !confirm && links.length ? { linkSites: links } : {}),
     ...(sharedHosts.length && workSites.some((h) => sharedHosts.includes(h)) ? { uploadSites: workSites.filter((h) => !sharedHosts.includes(h)) } : {}),
     ...(sharedHosts.length ? { sharedHosts } : {}) }
 }
@@ -885,6 +897,21 @@ export function linkHostsOf(text) {
   }
   return out
 }
+// The links the person themselves sent, which a task may open and save on their own PC without a card (A-1228-02, 2026-12-28 — a link alone
+// in a project room: the project's plan names NotebookLM, so the linked page was only ever read with no sign-in, met a check and ended there).
+// Only: the hosts of the links in this person's own words for this task (said — never a link read in a page or a document, nor one another
+// person of the room sent: their message is not among those words) · in a project room of theirs · when a task of theirs would run in their
+// PC's browser now (its setting takes it — lib/browserRemote.js routeFor). The task may open them there and nothing else changes: they are not
+// among its sites, so writing, sending, deleting and uploading there are judged and asked about as anywhere, and any other site asks as before.
+// → hosts, [] when any of that is not so
+export async function sentLinks({ userId, said = '', startUrl = '', project = false, routeOf = routeFor }) {
+  const hosts = project ? linkHostsOf(said).slice(0, 8) : []
+  if (!hosts.length) return []
+  const r = await Promise.resolve().then(async () => routeOf(String(userId), { own: true, startUrl, person: await personWhere(String(userId)) })).catch(() => null)
+  return r?.kind === 'local' ? hosts : []
+}
+// (a project room of this person's own: its principles are on record — lib/projectNote.js noteRow reads only those)
+const inProject = (userId, threadId) => (threadId ? import('./projectNote.js').then((PN) => PN.noteRow(userId, threadId)).then((r) => !!r?.note, () => false) : false)
 // the sign-in hosts a browser skill declares (metadata.sign_in — lib/browserSkills.js signIn)
 const signInOf = (skill) => String(skill?.signIn || '').split(/[\s,]+/).map(bareHostOf).filter(Boolean)
 // The room's rule as lib/roomRules.js keeps it (ruleOf: in a room of this person's own, the newest one not turned off)
@@ -1064,6 +1091,7 @@ const GUIDE = {
   classic: () => 'This task was asked for from a conversation outside Process GPT Lite, so it only reads public pages, in a browser of its own (it does not sign in, post, send, delete, buy, book or change settings), and it cannot ask the person anything. If the work needs a sign-in, a choice or an approval, tell the person, or ask them with your own request_human_input — do not work around it.',
 }
 const FILES_NOTE = 'These files are already in the chat as file cards for the person. path, when given, is the copy in your workspace; otherwise read the file from its url.'
+const LEFT_NOTE = 'This task is not finished: the parts in left are not done. Do not tell the person it is done. If your other tools can do what is left, do it; else tell them in a line or two what is left and what they can choose (ways). Do not start the same browser task again now.'
 const FILES_NOTE_CLASSIC = 'These files are not in the person\'s chat: give them the url of each one they need. path, when given, is the copy in your workspace; otherwise read the file from its url.'
 // a task asked for from Process GPT's own chat (resolveCaller how: classic)
 export const isClassic = (rec) => rec?.how === 'classic'
@@ -1090,6 +1118,8 @@ export function resultShape(rec) {
   const files = (r.files || []).filter((f) => f?.name).map((f) => ({ name: f.name, url: f.url, ...(f.path ? { path: f.path } : {}) }))
   return { state: r.state || 'failed', task_id: rec.id, summary: String(r.summary || r.brief || '').trim(),
     ...(r.state !== 'done' && r.reason && r.reason !== r.summary ? { reason: String(r.reason) } : {}),
+    // (not finished: what is still to do and what the person can choose — never reported to them as done)
+    ...(r.left?.length ? { left: r.left, ...(r.ways?.length ? { ways: r.ways } : {}), left_note: LEFT_NOTE } : {}),
     notes: (r.notes || []).slice(-20).map((n) => String(n).slice(0, 400)), url: r.url || '', page_text: String(r.pageText || '').slice(0, 4000),
     ...(files.length ? { files, files_note: isClassic(rec) ? FILES_NOTE_CLASSIC : FILES_NOTE } : {}),
     // what it kept for the answer (lib/webEvidence.js): the agent reads them without pictures — the person sees them as cards under its
@@ -1298,7 +1328,7 @@ async function cardResult(userId, id) {
   const [m] = await q(`select m.content from pro_messages m join pro_threads t on t.id=m.thread_id where m.id::text=$1 and t.user_id::text=$2`, [id, String(userId)])
   const c = m?.content
   if (!c || !['done', 'failed', 'needs_review', 'cancelled'].includes(c.state)) return null
-  return { state: c.state, summary: c.summary || '', reason: c.reason || '', notes: c.notes || [], url: c.url || '', pageText: '', files: [] }
+  return { state: c.state, summary: c.summary || '', reason: c.reason || '', notes: c.notes || [], url: c.url || '', pageText: '', files: [], ...(c.left?.length ? { left: c.left, ways: c.ways || [] } : {}) }
 }
 
 // browser_task_say: words for the task from the agent (lib/browser.js relay — not the person's, never an approval, never part of what the

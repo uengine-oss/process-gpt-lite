@@ -20,6 +20,8 @@ app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').repl
 app.on('window-all-closed', () => {})
 const log = process.env.PGL_TEST_LOG === '1' ? (...a) => console.log(...a) : () => {}
 
+// (names of made-up sites that stand on this machine: a test's own, never the app's)
+if (process.env.PGL_TEST_HOSTS) app.commandLine.appendSwitch('host-resolver-rules', process.env.PGL_TEST_HOSTS)
 app.whenReady().then(async () => {
   try { app.dock?.hide() } catch { /* not a Mac */ }
   // (as the app's: never the server it is linked to, nor PGL_TEST_AUTH_ORIGINS — its sign-in; a refused window shown here is noted)

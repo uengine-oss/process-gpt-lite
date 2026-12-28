@@ -472,7 +472,7 @@ test('AB-I-05 에이전트가 시작한 작업: 사람이 말하지 않은 지�
   assert.equal(approvals.length, 1, '승인 카드는 지우기 하나뿐')
 })
 
-test('AB-I-36 끝내기 전 확인: 도구 없이 글로 끝내도, finish 로 끝내도 빠진 일이 있으면 한 번만 이어 한다(2026-12-27)', { skip: !up }, async () => {
+test('AB-I-36 끝내기 전 확인: 도구 없이 글로 끝내도, finish 로 끝내도 빠진 일이 있으면 돌려보내고, 그래도 남으면 「남은 일 있음」(2026-12-27 · 12-28)', { skip: !up }, async () => {
   const { startNotebooks } = await import('./fixtures/notebooks.mjs')
   const nb = await startNotebooks()
   try {
@@ -491,8 +491,10 @@ test('AB-I-36 끝내기 전 확인: 도구 없이 글로 끝내도, finish 로 �
       const h = await nth(n0 + 1)
       await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
       const r = await outcome(mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/notebooks?n=3` }))
-      assert.equal(r.out.state, 'done', r.text)
-      assert.match(r.out.summary, /^글로 끝냄 2/, how)
+      // (still not done after it was sent back: never 「done」 — change browser-finish-across-pc)
+      assert.equal(r.out.state, 'needs_review', r.text)
+      assert.ok(r.out.left?.length && r.out.left_note, r.text)
+      assert.match(r.out.summary, /아직 끝나지 않았어요[\s\S]*글로 끝냄 2|^글로 끝냄 2/, how)
       assert.deepEqual(heard, [0, 1], how)
       answer(h, '봤어요.')
       await p

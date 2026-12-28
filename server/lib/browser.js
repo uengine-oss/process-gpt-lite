@@ -32,6 +32,7 @@ import * as BP from './browserProfiles.js'
 import { every } from './every.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
 import * as SC from './browserSelfCheck.js'
+import * as W from './browserWays.js'
 import { judge, JUDGE_URL, failKind, judgeLlm, schemaFor, judgeModel, firmJudge, sideBySide } from './judge.js'
 import { dataText } from './browserHabits.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning, WORDS_FIELDS, settleLook } from './browserSteps.js'
@@ -635,11 +636,13 @@ export function claimPc(ln) {
 // 2026-12-02 사용자: 「Pc 에 연결된 브라우저 사용시 진행상태가 보이지 않음」, his Mac had 0.2.10): the card says which version brings it,
 // with the download — only once a release of it is out (never an update that cannot be had). → { have, latest, download } | null
 export const LIVE_SINCE = '0.2.13'
-export function liveUpdateOf(link) {
+// (since: the version that brings something else this app lacks — PDF_SINCE; whether it lacks it is told by its caps, never by this number)
+export const PDF_SINCE = '0.2.14'
+export function liveUpdateOf(link, since = LIVE_SINCE) {
   const have = String(link?.appVersion || '')
-  if (!have || !olderVersion(have, LIVE_SINCE) || desktopOffersOff()) return null
+  if (!have || !olderVersion(have, since) || desktopOffersOff()) return null
   const newest = latestDesktop()
-  if (!newest || olderVersion(newest, LIVE_SINCE)) return null
+  if (!newest || olderVersion(newest, since)) return null
   return { have, latest: newest, download: DESKTOP_DOWNLOAD }
 }
 
@@ -851,7 +854,7 @@ export const TOOLS = [
   ['approve', 'Ask the user to approve an irreversible step (submitting a payment, sending, deleting) right before doing it. Say exactly what will happen (amount, item, recipient)', { summary: 'string' }],
   ['need_user', 'Ask the user to intervene (captcha, manual step they must do themselves). Say in need what it is: login (they have to sign in themselves), captcha (a check that they are human), or other. When the user only has to pick one of a few choices (which account, which plan), list them in options', { reason: 'string', options: 'array', need: { type: 'string', enum: ['login', 'captcha', 'other'] } }],
   ['read_skill', 'Read the full instructions of a browser skill named in this task (what to press on that site, how long things take) and follow them', { name: 'string' }],
-  ['finish', 'Task complete', { summary: 'string' }],
+  ['finish', 'Task complete', { summary: 'string', left: { type: 'array', items: { type: 'string' }, description: 'Only when a part of what was asked is still not done: each such part in a few words, in the person\'s language. Leave it out when nothing is left' } }],
 ].map(([name, description, props]) => ({
   type: 'function',
   function: {
@@ -863,7 +866,7 @@ export const TOOLS = [
         // a step finished by this very action is marked with it: no turn spent on step_done alone
         ...(STEP_TOOLS.has(name) ? { done: { type: 'number', description: 'Number of the plan step this action completes, if it does' } } : {}),
       },
-      required: Object.keys(props).filter((k) => !['enter', 'note', 'options', 'until_text', 'gone_text', 'need', 'file_name', 'document'].includes(k) && !(k === 'name' && name !== 'read_skill') && !(k === 'i' && name === 'scroll')),
+      required: Object.keys(props).filter((k) => !['enter', 'note', 'options', 'until_text', 'gone_text', 'need', 'file_name', 'document', 'left'].includes(k) && !(k === 'name' && name !== 'read_skill') && !(k === 'i' && name === 'scroll')),
     },
   },
 }))
@@ -890,11 +893,20 @@ export function sameAgain(task, name, out) {
 // start, and the person's own words never — many pages later the work went on from the page alone): the goal, the person's words, what is
 // not marked done, the files in hand. About 200 tokens a turn; it is not kept in the transcript (the look itself is not)
 // (words: false — a task that judges itself has them in a message of their own: lib/browserSelfCheck.js agreedNote)
+// The goal in at most about n characters. A task that carries on keeps what was asked first and what was added since, each cut on its own:
+// cut as one text, a long first goal pushed the new instruction out, or only the instruction was seen (change browser-finish-across-pc)
+export function goalText(task, n) {
+  const cut = (t, m) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > m ? `${x.slice(0, m - 1)}…` : x }
+  const added = (task?.added || []).filter(Boolean)
+  if (!task?.first || !added.length) return cut(task?.goal, n)
+  const later = cut(added.join(' / '), Math.floor(n / 2))
+  return `${cut(task.first, n - later.length)} — and since then: ${later}`
+}
 export function goalNote(task, { words: withWords = true } = {}) {
   const cut = (t, n) => { const x = String(t || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x }
   const words = withWords ? personWords(task) : ''
   const left = (task?.steps || []).map((t, i) => [i + 1, t]).slice(task?.stepsDone || 0)
-  return `[What this is for — goal: "${cut(task?.goal, 500)}"${words && cut(words, 400) !== cut(task?.goal, 400) ? ` · the person's own words: "${cut(words, 400)}"` : ''}${left.length ? ` · steps not marked done: ${left.map(([n, t]) => `${n}. ${cut(t, 80)}`).join(' ')}` : ''}${task?.files?.length ? ` · files in hand (attach_file): ${task.files.slice(0, 10).map((f) => cut(f.name, 80)).join(', ')}` : ''}. Take the next step toward it. If a way is blocked, try another way to the same goal; if all of it is done, finish.]`
+  return `[What this is for — goal: "${goalText(task, 500)}"${words && cut(words, 400) !== cut(task?.goal, 400) ? ` · the person's own words: "${cut(words, 400)}"` : ''}${left.length ? ` · steps not marked done: ${left.map(([n, t]) => `${n}. ${cut(t, 80)}`).join(' ')}` : ''}${task?.files?.length ? ` · files in hand (attach_file): ${task.files.slice(0, 10).map((f) => cut(f.name, 80)).join(', ')}` : ''}. Take the next step toward it. If a way is blocked, try another way to the same goal; if all of it is done, finish.]`
 }
 
 // Only what was asked: a look-up task gets no ordering or paying step (a run once pressed 「다시 주문하기」
@@ -1853,6 +1865,8 @@ function earlierNote(e, { instruction = '' } = {}) {
   cutOff ? RESTART_NOTE() : '',
   notes ? `Facts recorded so far:\n${notes}` : '',
   cut ? `When it was cut off it was waiting for the person to answer: "${cut}". That answer never came: do not assume one — if the question still matters when you get there, ask it again.` : '',
+  (e.left || []).length ? `What was still not done when it ended — the earlier goal stands, so do these too unless the new instruction says otherwise:\n${e.left.map((x) => `- ${x}`).join('\n')}` : '',
+  (e.files || []).some((f) => f.origin === 'made') ? `Files it already saved, still this task's (attach_file): ${e.files.filter((f) => f.origin === 'made').map((f) => f.name).join(', ')}. Do not save them again.` : '',
   e.url ? `The page it was on last: ${shown(e.url)}` : ''].filter(Boolean).join('\n\n')
 }
 // what the queued card says it waits on: a task under way waits for the person (its question), the task it was asked to come after, or
@@ -1913,6 +1927,8 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // sites: the sites the person's words name (lib/agentBrowser.js namedSites) — where a task the agent started may make or change things
 // confined: the hosts a task the agent started stays on when its sites came only from the room's rule (the rule's sites and its skills'
 // sign-in hosts — lib/agentBrowser.js startTask): another host opens only after the person approves it on a card (leaveGate)
+// linkSites: the hosts of the links the person themselves sent for this task, which it may open and save without a card — only in the browser
+// on their PC, never this server's (A-1228-02; lib/agentBrowser.js sentLinks). They are not among sites: what is done there is judged as anywhere
 // noChat: the task has no chat in Lite (an agent of Process GPT's own chat asked for it): its card lives in this server's memory (looseCard)
 // readOnlyWhy: why a task the agent started only reads (lib/agentBrowser.js startTask) — kept on its card beside readOnly
 // context: the conversation of its own the card is filed in, in the main chat ({conversationId, action: 'aside', …} — lib/ownConversations.js)
@@ -1921,7 +1937,7 @@ export const keptFiles = (files) => (files || []).filter((f) => f?.name && (f.ur
 // not 「read only」: the person's profile on this server (never a fresh browser, never their PC) with the vault, the permitted sites and their
 // sign-in hosts only (another host is not opened, nobody is asked — leaveGate), and what cannot be undone waits on an approval card with a
 // deadline (effectGate · approve). A sign-in it cannot finish stops it, and the person is told once (consentStop)
-async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], currentOutputs = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, ownHabits = null, context = null, lookOnly = false, consent = null, scheduleWork = '', scheduleRef = null, readOnlyHow = '' }) {
+async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, unattended, own = !unattended, gates = config.browserGates, files = [], currentOutputs = [], skill, resume = null, from = null, instruction = '', after = null, queue = null, background = '', said = null, onCard = null, byAgent = false, noVault = false, sites = null, confined = null, noChat = false, readOnlyWhy = '', conv = null, askFirst = '', where: whereArg = '', joined = () => {}, confinedBy = '', onAsked = null, uploadSites = null, sharedHosts = null, carry = null, saidOwn = null, claim = null, projectPlan = '', projectHabits = null, ownHabits = null, context = null, lookOnly = false, consent = null, scheduleWork = '', scheduleRef = null, readOnlyHow = '', linkSites = null }) {
   const s = sessionRec(userId)
   const t0 = Date.now()
   // (a task with no chat in Lite has no thread, and no card to go on from)
@@ -1936,9 +1952,14 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     return { state: 'failed', need: 'other', reason, summary: reason, brief: reason, notes: [], stats: newStats() }
   }
   const e = earlier?.content || null
+  let first = '', added = []
   if (earlier) {
     threadId = earlier.thread_id
     goal = resume ? e.goal : `${e.goal}\n\n${L('이어서 할 일', 'Go on with')}: ${String(instruction || '').trim()}`
+    // (what was asked first and what was added since, apart: goalText)
+    first = e.first || (resume ? '' : withoutReadOnly(e.goal))
+    added = [...(Array.isArray(e.added) ? e.added : []), ...(resume ? [] : [String(instruction || '').trim()])].filter(Boolean).slice(-6)
+    if (!linkSites && Array.isArray(e.linkSites)) linkSites = e.linkSites
     skill = skill || e.skill || null
     // (the earlier card's files; one the earlier run took from the live turn is that turn's posted card now — BF.settledOutputs)
     if (!files.length) files = await BF.settledOutputs({ id: userId }, threadId, e.files || [], earlier.created_at).catch(() => e.files || [])
@@ -1949,7 +1970,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     if (!uploadSites && Array.isArray(e.uploadSites)) uploadSites = e.uploadSites
     if (!sharedHosts && Array.isArray(e.sharedHosts)) sharedHosts = e.sharedHosts
     // (…and stays on the room rule's sites when that is all it had — confined)
-    if (!confined && Array.isArray(e.confined)) { confined = e.confined; if (!confinedBy && e.confinedBy) confinedBy = e.confinedBy }
+    // (a link's site is let in again only once this run has the PC's browser — linkSites)
+    if (!confined && Array.isArray(e.confined)) { confined = e.confined.filter((h) => !(e.linkSites || []).includes(h) || (e.sites || []).includes(h)); if (!confinedBy && e.confinedBy) confinedBy = e.confinedBy }
     // (a card that asked first whether it may work as the person and was never approved — declined, stopped, unanswered — asks again when
     // it goes on: 「이어서」 · 「다시 시도」 do not skip it — independent review)
     if (!askFirst && e.askFirst && e.askedOk !== true) askFirst = String(e.askFirst)
@@ -1983,10 +2005,11 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
         confined = Array.isArray(c.confined) ? c.confined : null; confinedBy = confined ? c.confinedBy || '' : ''
         uploadSites = Array.isArray(c.uploadSites) ? c.uploadSites : null; sharedHosts = Array.isArray(c.sharedHosts) ? c.sharedHosts : null
         askFirst = c.askFirst || ''; onAsked = c.onAsked || null
+        linkSites = Array.isArray(c.linkSites) ? c.linkSites : null
         goal = withoutReadOnly(goal)
       } else {
         unattended = true; own = false; noVault = c ? !!c.noVault : true
-        sites = []; confined = null; confinedBy = ''; askFirst = ''; uploadSites = null
+        sites = []; confined = null; confinedBy = ''; askFirst = ''; uploadSites = null; linkSites = null
         readOnlyWhy = c?.readOnlyWhy || e.readOnlyWhy || "the person's words name no site"
         said = c?.said || words; saidOwn = c?.saidOwn || words
         if (withoutReadOnly(goal) === goal) goal += readOnlyNote()
@@ -2026,6 +2049,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     ...(context?.action === 'aside' && context.conversationId ? { context } : {}),
     // (lookOnly: a look this server started itself — it goes on only as the same look, and keeps no file: see the resume above)
     ...(lookOnly ? { lookOnly: true } : {}),
+    ...(first && added.length ? { first, added } : {}),
+    ...(byAgent && !unattended && linkSites?.length ? { linkSites } : {}),
     ...(askFirst && !unattended ? { askFirst, askedOk: false } : {}),
     ...(byAgent ? { byAgent: true, sites, ...((ownWords) => (Array.isArray(ownWords) ? { said: ownWords.map((x) => String(x || '').trim().slice(0, 600)).filter(Boolean).slice(-6) } : {}))(Array.isArray(saidOwn) ? saidOwn : said), ...(Array.isArray(uploadSites) ? { uploadSites } : {}), ...(Array.isArray(sharedHosts) && sharedHosts.length ? { sharedHosts } : {}), ...(Array.isArray(confined) && (!unattended || consent) ? { confined, ...(confinedBy ? { confinedBy } : {}) } : {}),
       // (a scheduled run by its permission: its card says so — 「예약 허락으로 내 계정 사용 · <sites>」 — never 「read only」)
@@ -2041,7 +2066,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // (its old last screen goes — the live view shows this run's — and what a restart cut it off at is told to the agent once: earlierNote)
   if (resume) {
     const back = await takeBack(userId, card.id, { state: 'running', need: null, reason: '', summary: '', stall: null, progress: null, blocked: null, offer: null, order: null, answered: null, steered: null,
-      shot: null, interrupted: null, wall: null, chose: null,
+      shot: null, interrupted: null, wall: null, chose: null, left: null, ways: null, pcCan: null,
       // (decided again — carried: what it may do now replaces what the card said)
       ...(carried ? { goal, sites: content.sites ?? null, said: content.said ?? null, readOnly: content.readOnly ?? null, readOnlyWhy: content.readOnlyWhy ?? null, confined: content.confined ?? null,
         confinedBy: content.confinedBy ?? null, askFirst: content.askFirst ?? null, askedOk: content.askFirst ? false : null, uploadSites: content.uploadSites ?? null, sharedHosts: content.sharedHosts ?? null } : {}) }, { claim })
@@ -2150,6 +2175,9 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const task = { id: card.id, userId, threadId, goal, files, currentOutputs, liveFiles, title: p.title, steps: p.steps, cancelled: false, waiting: null, notes: [...(resume ? e.notes || [] : [])],
     // what it keeps for the answer and the pages it opens (lib/webEvidence.js) — this run's own: the answer it goes under is this run's result
     evidence: [], pages: [], evidenceOff: !WE.evidenceOn(),
+    // (what was asked first and what was added since — goalText · where the person asked for it to run, and the address last gone to:
+    // goesToPc · a look keeps ending as it did: holdsEnd)
+    first, added, whereAsked, aim: startUrl || '',
     // a resumed task's log goes on from what it did (its summary lists both); one that carries on starts its own
     log: resume ? (e.did || []).map((d) => ({ kind: d.kind || 'earlier', text: d.text, ok: true })) : [], unattended, own, byAgent: !!byAgent, confined: byAgent && (!unattended || consent) && Array.isArray(confined) ? confined : null, consent: consent || null, confinedBy: confinedBy || null, uploadSites: Array.isArray(uploadSites) ? uploadSites : null, sharedHosts: Array.isArray(sharedHosts) ? sharedHosts : null, noVault: !!noVault || fresh, sites, fresh, lookOnly: !!lookOnly, context: context?.action === 'aside' && context.conversationId ? context : null, picked: {}, used: {}, secrets: new Set(), declined: new Set(),
     gates, guarded, gatedUrl: null, walls: {}, stale: 0, prev: null, stuckWaits: 0, judged: null, skill: sk?.name || null, signIn: sk?.signIn || '',
@@ -2235,6 +2263,13 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   task.drivingSince = Date.now()
   if (consent && where?.kind === 'server') where = { ...where, why: 'consent' }
   task.where = where
+  // (the site of a link the person sent, in a task that keeps to its sites: open in their PC's browser alone)
+  const sentHosts = byAgent && !unattended && Array.isArray(task.confined) && Array.isArray(linkSites) ? linkSites : []
+  const linkHere = sentHosts.length > 0 && where?.kind === 'local'
+  if (linkHere) {
+    task.confined = [...new Set([...task.confined, ...sentHosts])]
+    await updateMessage(userId, card.id, { confined: task.confined }).catch(() => {})
+  }
   jot(task, 'start', { where: where?.kind || null, ...(where?.device ? { device: where.device } : {}), ...(where?.why ? { why: where.why } : {}), title: p.title, steps: p.steps.length,
     plan_ms: task.stats.plan_ms, url: shown(startUrl || '') || null, ...(sk ? { skill: sk.name } : {}), ...(unattended ? { unattended: true } : {}), ...(byAgent ? { by_agent: true } : {}),
     ...(resume ? { resumed: true } : {}), ...(queued ? { waited_in_line: true } : {}), files: files.length, ...(Object.keys(filesHow).length ? { files_how: filesHow } : {}) })
@@ -2265,12 +2300,20 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   // the start page opened while the plan was made counts when it is in the tab still in use; else it opens now (a task that goes on
   // from an earlier card: the page it is on counts when its address shows the same as the card's — kept masked)
   if (early) await early
+  const startsOnLink = sentHosts.length > 0 && !!startUrl && onNamedSite(hostnameOf(startUrl), sentHosts) && !onNamedSite(hostnameOf(startUrl), sites || [])
+  let notHere = null
   if (task.cancelled) { /* asked first and not approved (or stopped meanwhile): nothing opens */ }
+  // (…and the PC's browser was not had after all: the link is not opened with the sign-ins of this server's browser)
+  else if (startsOnLink && !linkHere) {
+    notHere = L(`${hostOf(startUrl)} 링크는 내 PC 브라우저의 로그인으로만 열기로 했는데, 지금 그 브라우저를 열지 못했어요. PC 앱이 켜져 있는지 확인한 뒤 「이어서 하기」를 눌러 주세요.`,
+      `The ${hostOf(startUrl)} link opens only with the sign-ins of your PC's browser, and that browser didn't open just now. Check that the desktop app is on, then press "Continue".`)
+  }
   else if (startUrl && offLimits(guarded, ln.driver, startUrl)) task.notes.push(L(`${hostOf(startUrl)}: 사람이 없는 작업이라 PC 의 내부망 주소는 열지 않음`, `${hostOf(startUrl)}: not opened — a task nobody watches does not open addresses on the PC's own network`))
   else if (startUrl && !(early && ln.driver.tab === earlyTab) && !(earlier && shown(ln.driver.url()) === shown(startUrl))) {
     // (a start address on a host the person did not name opens without a host card — 2026-11-29 — but what it does is judged first: an
     // address that acts has its own card, as one the task opens later does)
-    const left = leaving ? await effectGate(ln, task, { kind: 'go', control: startUrl, host: hostOf(startUrl), url: startUrl }) : null
+    // (the very link the person sent — sentHosts: opening it is what they asked for)
+    const left = leaving && !(linkHere && startsOnLink && sameAddress(startUrl, [...(Array.isArray(saidOwn) ? saidOwn : []), ...(Array.isArray(said) ? said : [])])) ? await effectGate(ln, task, { kind: 'go', control: startUrl, host: hostOf(startUrl), url: startUrl }) : null
     if (!left) {
       say(task, L(`${hostOf(startUrl)} 여는 중`, `Opening ${hostOf(startUrl)}`))
       await ln.driver.navigate(startUrl, { signal: task.abort.signal }).catch(() => {})
@@ -2297,7 +2340,8 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
   const skills = skillNote(sk)
   if (skills) messages.push({ role: 'user', content: skills })
 
-  let { result, ended } = task.cancelled ? { result: { state: 'cancelled', summary: '' }, ended: true } : await drive(ln, task, { messages, onAction })
+  let { result, ended } = task.cancelled ? { result: { state: 'cancelled', summary: '' }, ended: true }
+    : notHere ? { result: { state: 'needs_review', need: 'left', reason: notHere, summary: notHere, left: leftNames(task) }, ended: true } : await drive(ln, task, { messages, onAction })
   // (its turns are over: a move to this server is not taken any more — moveToServer)
   task.ending = true
   // (a file the last action started to download is in the result's account: a few seconds for it — its name may be read by the judgment)
@@ -2338,6 +2382,13 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
       const head = String(result.reason || result.summary || '').trim(), brief = briefOf(head)
       Object.assign(result, { brief, detail: head !== brief ? head : '', did: task.log.filter((x) => x.ok).slice(-HARD).map((x) => ({ kind: x.kind, text: x.text })), refused: [] })
     }
+    // (not done: the chat's line says so first, and what is left — never the model's own 「…입니다」 alone)
+    if (result.need === 'left') {
+      result.left = (result.left?.length ? result.left : leftNames(task)).slice(0, 6)
+      result.ways = await waysOn(task, ln)
+      const head = L(`아직 끝나지 않았어요. 남은 일: ${result.left.join(' · ')}`, `Not finished yet. Still to do: ${result.left.join(' · ')}`)
+      if (!notHere) result.brief = `${head}${result.brief ? `\n${result.brief}` : ''}`
+    } else if (['login', 'captcha', 'blocked'].includes(result.need)) { result.left = leftNames(task); result.ways = await waysOn(task, ln) }
     // a page that cannot be photographed now keeps the last screen the live view showed
     const shot = (await pushFrame(userId, ln)) || ln.frame
     // keep the last screen on the card so it survives reloads; a card that stopped says why and what to do
@@ -2352,6 +2403,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // from it needs (its notes, its skill, where it started, its files)
     await updateMessage(userId, card.id, { state: result.state, summary: result.brief, detail: result.detail || '', did: result.did || [], refused: result.refused || [], url: shown(ln.driver.url()) || undefined, shot, stall: null, ...why,
       ...(task.where ? { where: task.where } : {}), ...(byHandOnPc(task) ? { pcKept: task.keep } : {}),
+      ...(result.left?.length ? { left: result.left } : {}), ...(result.ways?.length ? { ways: result.ways } : {}),
       notes: task.notes.slice(-20).map((x) => String(x).slice(0, 400)), files: keptFiles(task.files), ...(task.progressCount ? { progress: { count: task.progressCount } } : {}), answered: null, steered: null,
       // (a sign-in wall or a bot check it met with nobody there, on the page it ended on — pageGate)
       ...(task.wall && task.wall.host === host ? { wall: task.wall } : {}) })
@@ -2363,7 +2415,7 @@ async function runBrowserTaskNow({ userId, threadId, goal, startUrl, onAction, u
     // what it kept for the answer (pictures with it — they go under the answer only, never into the card or a file) and the pages it opened
     // (lib/webEvidence.js; the answer that reads this result carries them: lib/agent.js)
     // (only a task that got to its end: a cancelled, failed or stopped one's answer is not about what it found)
-    if (task.evidence?.length && !task.cancelled && result.state === 'done') { result.evidence = task.evidence; result.sources = WE.sourcesOf(task.pages, task.evidence) }
+    if (task.evidence?.length && !task.cancelled && (result.state === 'done' || result.need === 'left')) { result.evidence = task.evidence; result.sources = WE.sourcesOf(task.pages, task.evidence) }
     result.taskId = task.id
     result.files = task.kept || []
     result.stats = { ...task.stats, ms: Date.now() - t0, avg_ms: averages(task.stats.turn_ms) }
@@ -2465,15 +2517,18 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     // (before the budget: a move asked for during the last action of the budget is not dropped — the task ends on this server)
     // An action that never ends (cut by 다시 시도 or words in the chat, its card replaced) holds the move for at most MOVE_HOLD: then the
     // move is given up, saying so — never 「옮기는 중」 for good
-    if (task.moveTo === 'server' && task.actions?.size && !s.driver.lost) {
+    const toPc = task.moveTo === 'pc'
+    if (task.moveTo && task.actions?.size && !s.driver.lost) {
       task.moveHeldAt ||= Date.now()
       if (Date.now() - task.moveHeldAt > MOVE_HOLD.ms) {
         task.moveTo = null
         task.moveHeldAt = 0
-        jot(task, 'to_server_failed', { why: 'action' })
-        say(task, L('하던 동작이 끝나지 않아 서버로 옮기지 못했어요 — PC 에서 이어서 해요', "The action under way didn't end, so it wasn't moved — it goes on on the PC"))
-      } else if (!task.moveHeld) { task.moveHeld = true; say(task, L('하던 동작이 끝나면 서버 브라우저로 옮겨요', "Moving to the server's browser once the action under way ends")) }
-    } else if (task.moveTo === 'server' && !s.driver.lost) {
+        if (toPc) { s.pc = false; task.movedToPc = true }
+        jot(task, toPc ? 'to_pc_failed' : 'to_server_failed', { why: 'action' })
+        say(task, toPc ? L('하던 동작이 끝나지 않아 내 PC로 옮기지 못했어요 — 서버에서 이어서 해요', "The action under way didn't end, so it wasn't moved — it goes on on the server")
+          : L('하던 동작이 끝나지 않아 서버로 옮기지 못했어요 — PC 에서 이어서 해요', "The action under way didn't end, so it wasn't moved — it goes on on the PC"))
+      } else if (!task.moveHeld) { task.moveHeld = true; say(task, toPc ? L('하던 동작이 끝나면 내 PC 브라우저로 옮겨요', "Moving to your PC's browser once the action under way ends") : L('하던 동작이 끝나면 서버 브라우저로 옮겨요', "Moving to the server's browser once the action under way ends")) }
+    } else if (task.moveTo && !s.driver.lost) {
       task.moveTo = null
       task.moveHeld = false
       task.moveHeldAt = 0
@@ -2488,7 +2543,16 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
             jot(task, 'to_server_failed', { why: 'server' })
             say(task, L('서버 브라우저를 열지 못해 PC 에서 이어서 해요', "The server's browser didn't open, so it goes on on the PC"))
           }
+        } else if (toPc && s.driver.kind === 'server') {
+          // (it does not open: the page here is judged again, and the person is asked, as without a PC)
+          await toPcBrowser(s, task, messages, task.toPc || {}).catch((e) => {
+            console.warn(`[browser] task ${task.id}: to the PC`, e.message)
+            jot(task, 'to_pc_failed', { why: String(e?.message || e).slice(0, 120) })
+            task.judged = null
+            say(task, L('내 PC 브라우저를 열지 못해 서버에서 이어서 해요', "Your PC's browser didn't open, so it goes on on the server"))
+          })
         }
+        task.toPc = null
       } finally { task.moving = false }
       turn--
       continue
@@ -2671,6 +2735,9 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       turn--
     }
     const lastKey = task.prev?.key
+    // (the address a move to the other browser opens: the last one gone to, while nothing on it was acted on — goesToPc)
+    if (name === 'goto' && !/^(error|refused|not )/.test(String(out))) task.aim = realOf(task, args.url)
+    else if (ACTING.has(name)) task.aim = ''
     task.prev = { key, name, endedAt: Date.now(), acted: ACTING.has(name) || /^error/.test(String(out)), progress: name === 'keep_evidence' ? !!task.keptNew : ['note', 'step_done'].includes(name) }
     // the trail of actions and the pages they were taken on: repetitive work that keeps changing the page is progress (the budget
     // grows while it lasts) — the card counts the rounds (「진행 중 · N개 처리」)
@@ -2698,9 +2765,9 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
     for (const extra of msg.tool_calls.slice(1)) messages.push({ role: 'tool', tool_call_id: extra.id, content: 'skipped: one action per turn' })
     call = null
     if (out === '__finish__' && !task.log.length && !task.notes.length && !task.nudged) { task.nudged = true; messages.push({ role: 'user', content: NUDGE }); continue }
-    // (what the goal asks for and is not done yet, seen once before the task ends: finishCheck)
+    // (what the goal asks for and is not done yet, seen before the task ends however it ends: leftUndone)
     if (out === '__finish__') {
-      const left = await leftUndone(task, args.summary, snap, signal, args.parts)
+      const left = await leftUndone(task, args.summary, snap, signal, args.parts, { left: args.left })
       if (left) { messages.push({ role: 'user', content: hide(task, left) }); continue }
     }
     if (out === '__finish__') { result = unfinishedOf(task, args.summary) || { state: 'done', summary: args.summary }; ended = true; break }
@@ -2711,7 +2778,12 @@ async function drive(s, task, { messages, onAction, stop = () => false }) {
       const fin = await bounded(chat({ messages: [...messages, { role: 'user', content: `The recorded notes already answer the goal. Call finish now with a${isEn() ? 'n English' : ' Korean'} summary containing all collected facts.${closingNotes(task)}` }], tools: toolsOf(task), toolChoice: { type: 'function', function: { name: 'finish' } }, signal, timeoutMs: STEP.modelMs }), Infinity, { signal, label: 'model' })
       task.stats.llm++
       const fa = JSON.parse(fin.tool_calls?.[0]?.function?.arguments || '{}')
-      result = { state: 'done', summary: fa.summary || fin.content || task.notes.join('\n') }
+      const summary = fa.summary || fin.content || task.notes.join('\n')
+      // (the facts are all noted, but the work may not end with facts — a file to put somewhere, a thing to make: the same last look as any
+      // other end. It used to end here as done — 2026-12-28)
+      const left = await leftUndone(task, summary, snap, signal, fa.parts, { left: fa.left })
+      if (left) { task.stats.early_finish = false; messages.push({ role: 'user', content: hide(task, left) }); continue }
+      result = unfinishedOf(task, summary) || { state: 'done', summary }
       ended = true
       break
     }
@@ -2907,52 +2979,94 @@ async function pageGate(s, task, snap) {
   }
 }
 
-// Before a task ends as done (2026-12-27, change browser-agent-keeps-goal): does what it did cover what was asked? Read once a task by the judge,
-// from the actions it really took and what it is about to say. Something plainly missing goes back to the model once — do it, or say plainly
-// that it could not be done; no answer, or an unsure one, lets it end as before. One call, 2–3 s. PRO_BROWSER_FINISH_CHECK=off leaves it out.
-export const FINISH_QUESTION = 'Before the assistant ends: is something the person asked for still not done, although it could go on and do it?'
+// ---- the end of a task: one check, however it ends (finish · an answer with no tool · the notes that answer it) ----
+// Does what it did cover what was asked (2026-12-27, change browser-agent-keeps-goal)? Read from the actions it really took and what it is
+// about to say — by the judge (finishCheck), or in a task that judges itself from finish's own parts (selfFinish). Something not done goes back
+// to the model: do it, or take another way to it. It may be sent back twice, the second time only when it did something since
+// (lib/browserWays.js sendBack). Still not done, it is not done: the task ends as 「남은 일 있음」 with what is left and what the person can
+// choose (unfinishedOf · waysOn). (Until 2026-12-28 it was sent back once and then ended as done whatever was left, and a part the site or the
+// browser did not let through was no part at all: a page that could not become a file ended with a check mark.)
+// A step of a process that runs with nobody there ends as it always did: sent back once (holdsEnd) — change browser-finish-across-pc.
+// No answer, or an unsure one, lets the task end. PRO_BROWSER_FINISH_CHECK=off leaves the check out.
+export const holdsEnd = (task) => !task.lookOnly && !(task.unattended && !task.byAgent)
+export const FINISH_QUESTION = 'Before the assistant ends: is something the person asked for still not done?'
 export const FINISH_OPTIONS = [
-  { key: 'covered', label: 'No: everything asked for was done, or the answer the person wanted is in what it is about to say' },
-  { key: 'stopped', label: 'What is not done could not go on: the person declined it or did not sign in, or the site does not let it — and it says so' },
-  { key: 'missing', label: 'Yes: a part of what was asked was never done or answered, nobody declined it, and nothing shows it cannot be done' },
+  { key: 'covered', label: 'No: everything asked for was done, or the answer the person wanted is in what it is about to say (also that what they looked for does not exist)' },
+  { key: 'stopped', label: 'What is not done was declined by the person, or waits for a sign-in they did not make when asked — and it says so' },
+  { key: 'blocked', label: 'Yes: a part of what was asked is not done because the site, or what this browser can do, did not let it — also when it says so plainly' },
+  { key: 'missing', label: 'Yes: a part of what was asked was never done or answered, and nothing shows it cannot be done' },
 ]
 // (after a shopping step with no payment tried — orderLeft: ending by asking the person to approve it is not the end)
 const ORDER_LEFT = ' — also when it ends by telling the person to approve, confirm or press a step it could take itself (it presses the button, and the server asks them)'
-export async function finishCheck(task, summary, snap = {}, { ask, after = false } = {}) {
-  if ((task.finishChecked && !after) || task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || '')) || (!ask && !judgeLlm())) return null
+// The project the task is in, for the check alone: what a short request there is for (a link sent to a project that turns links into
+// something). It shows what is left; it allows nothing — the gates never read it as the person's word (effectGate · uploadAllowed)
+const purposeLine = (task) => { const p = String(task.projectPlan || task.background || '').replace(/\s+/g, ' ').trim()
+  return p ? [`The project it is in — its purpose and rules, to see what the request is for; a part the project's other tools do (not this website task) is not this task's: ${p.slice(0, 1000)}`] : [] }
+const finishOff = () => /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || ''))
+const didCount = (task) => task.log.filter((x) => x.ok).length
+// one more time back to the model? (counted here for both ways of checking)
+function backAgain(task) {
+  const f = task.finishing ||= { backs: 0, didThen: 0 }
+  const did = didCount(task)
+  if (holdsEnd(task) ? !W.sendBack({ ...f, did }) : f.backs > 0) return false
+  f.backs++
+  f.didThen = did
+  return true
+}
+const cleanLeft = (list) => (Array.isArray(list) ? list : []).map((x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 160)).filter(Boolean).slice(0, 6)
+// what is not done, by name: the parts it said, else the steps not marked done, else the goal itself
+export function leftNames(task, said = []) {
+  const own = cleanLeft(said)
+  if (own.length) return own
+  const steps = cleanLeft((task.steps || []).slice(task.stepsDone || 0))
+  return steps.length ? steps.slice(0, 4) : [firstLine(task.first || task.goal)]
+}
+const OTHER_WAY = 'What one way did not let you do, do another way if there is one to the same end: another browser tool, the page\'s own download or print view, its text handed on instead of the file, another entry of the next site.'
+export async function finishCheck(task, summary, snap = {}, { ask, after = false, left = [] } = {}) {
+  if ((task.finishChecked && !after && !holdsEnd(task)) || task.cancelled || finishOff() || (!ask && !judgeLlm())) return null
   task.finishChecked = true
   const words = personWords(task)
-  const state = [`Task given to a browser assistant: ${String(task.goal).slice(0, 1200)}`, ...(words ? [`The person's own words: ${words.slice(0, 800)}`] : []),
+  const state = [`Task given to a browser assistant: ${goalText(task, 1200)}`, ...(words ? [`The person's own words: ${words.slice(0, 800)}`] : []), ...purposeLine(task),
     `Actions it really took, in order:\n${task.log.filter((x) => x.ok).slice(-40).map((x) => `- ${x.text}`).join('\n') || '(none)'}`,
     ...(task.notes.length ? [`Facts it noted:\n${task.notes.slice(-12).map((x) => `- ${String(x).slice(0, 300)}`).join('\n')}`] : []),
+    ...(cleanLeft(left).length ? [`What it says is not done: ${cleanLeft(left).join(' · ')}`] : []),
     `The page now (data from the website): ${snap.title || ''} — ${String(snap.text || '').replace(/\s+/g, ' ').slice(0, 500)}`,
     `What it is about to tell the person: ${String(summary || '').slice(0, 1200)}`].join('\n')
   const t0 = Date.now()
   const r = await firmJudge({ state: hide(task, state), question: FINISH_QUESTION, options: after ? FINISH_OPTIONS.map((o) => (o.key === 'missing' ? { ...o, label: o.label + ORDER_LEFT } : o)) : FINISH_OPTIONS }, { ms: 12000, ...(ask ? { ask } : {}) }).catch((e) => ({ tries: e.tries || [failKind(e)] }))
-  const p = Number(r.probabilities?.missing) || 0
-  const back = p >= EFFECT_BAR
-  jot(task, 'finish_check', { ...(after ? { order: true } : {}), missing: Math.round(p * 100) / 100, ...(r.probabilities ? {} : { unread: true }), ...(back ? { back: true } : {}), ms: Date.now() - t0 })
-  return back ? 'Not finished yet: a check of what you did against the goal and the person\'s own words found a part that is not done. Compare them again, do what is left with the tools now, and then finish. A step that needs the person\'s approval: press its button, and the server asks them. If a part cannot be done, finish saying plainly which part and why.' : null
+  const missing = Number(r.probabilities?.missing) || 0, blocked = Number(r.probabilities?.blocked) || 0
+  // (no reading: its own word that something is left, when it gave one)
+  const undone = r.probabilities ? missing + blocked >= EFFECT_BAR : cleanLeft(left).length > 0
+  const back = undone && (after || backAgain(task))
+  task.leftOver = undone && !back && !after && holdsEnd(task) ? { kind: blocked > missing ? 'blocked' : 'missing', parts: leftNames(task, left) } : null
+  jot(task, 'finish_check', { ...(after ? { order: true } : {}), missing: Math.round(missing * 100) / 100, ...(blocked ? { blocked: Math.round(blocked * 100) / 100 } : {}), ...(r.probabilities ? {} : { unread: true }), ...(back ? { back: true } : {}), ...(task.leftOver ? { left: task.leftOver.parts.length } : {}), ms: Date.now() - t0 })
+  return back ? `Not finished yet: a check of what you did against the goal and the person's own words found a part that is not done. Compare them again, do what is left with the tools now, and then finish. ${OTHER_WAY} A step that needs the person's approval: press its button, and the server asks them. If a part cannot be done in any way, finish saying plainly which part and why, and name it in left.` : null
 }
 
-// The same, from the parts finish itself carries (lib/browserSelfCheck.js readParts): sent back once when a part is missing by its own word, or
+// The same, from the parts finish itself carries (lib/browserSelfCheck.js readParts): sent back when a part is not done by its own word, or
 // when it did not go through the parts at all → the message to the model, or null
 // (a part that waits for the person's approval is not done: its button is pressed, and the server asks them — 2026-12-27, a real model filled in
-// the order, wrote 「결제를 원하시면 승인해 주세요」 and ended as done. Still waiting when it ends again: the task ends as 확인 필요 — unfinishedOf)
+// the order, wrote 「결제를 원하시면 승인해 주세요」 and ended as done. Still waiting when it ends again: the task ends as 남은 일 있음 — unfinishedOf)
 export function selfFinish(task, parts) {
-  if (task.cancelled || /^(off|0|false)$/i.test(String(process.env.PRO_BROWSER_FINISH_CHECK || ''))) return null
-  const r = SC.readParts(parts)
-  // (ended without going through the parts again — by text, or not in shape: what it said was waiting still is)
-  if (task.finishChecked) { task.unfinished = r.ok ? r.approval : task.awaitsApproval || []; return null }
+  if (task.cancelled || finishOff()) return null
+  const r = SC.readParts(parts), again = !!task.finishChecked
+  // (ended without going through the parts again — by text, or not in shape: what it said was not done still is not)
+  const approval = r.ok ? r.approval : task.awaitsApproval || []
+  const undone = r.ok ? [...r.missing, ...r.blocked] : task.saidLeft || []
+  const back = (!r.ok && !again || (r.ok && [...undone, ...approval].length > 0)) && backAgain(task)
   task.finishChecked = true
-  task.awaitsApproval = r.approval // (not task.waiting: that is the card's — waitForUser)
-  const left = [...r.missing, ...r.approval]
-  const back = !r.ok || left.length > 0
-  jot(task, 'finish_check', { self: true, parts: r.n, missing: r.missing.length, ...(r.approval.length ? { approval: r.approval.length } : {}), ...(r.ok ? {} : { unread: true }), ...(back ? { back: true } : {}) })
-  if (!back) return null
+  task.awaitsApproval = approval // (not task.waiting: that is the card's — waitForUser)
+  task.saidLeft = undone
+  jot(task, 'finish_check', { self: true, parts: r.n, missing: r.missing.length, ...(r.blocked.length ? { blocked: r.blocked.length } : {}), ...(r.approval.length ? { approval: r.approval.length } : {}), ...(r.ok ? {} : { unread: true }), ...(back ? { back: true } : {}) })
+  if (!back) {
+    if (!again && !r.ok) return null
+    task.unfinished = approval
+    task.leftOver = undone.length && holdsEnd(task) ? { kind: r.blocked.length ? 'blocked' : 'missing', parts: undone.slice(0, 6) } : null
+    return null
+  }
   const names = (list) => list.map((x) => `"${x}"`).join(', ')
-  return left.length ? `Not finished yet: ${[r.missing.length ? `you listed as missing: ${names(r.missing)}. Do it with the tools now.` : '', r.approval.length ? `you listed as waiting for the person's approval: ${names(r.approval)}. Press its button now: the server shows them the card and tells you what they chose. If they already declined it on a card, it is stopped, not approval.` : ''].filter(Boolean).join(' ')} Then finish. If it cannot be done, finish saying plainly which part and why.`
-    : 'Before you end, call finish with parts: read what the person asked for again and list every part of it with how it stands (done, answered, stopped, approval, missing). Do what is missing first.'
+  return r.ok ? `Not finished yet: ${[r.missing.length ? `you listed as missing: ${names(r.missing)}. Do it with the tools now.` : '', r.blocked.length ? `you listed as blocked: ${names(r.blocked)}. ${OTHER_WAY}` : '', r.approval.length ? `you listed as waiting for the person's approval: ${names(r.approval)}. Press its button now: the server shows them the card and tells you what they chose. If they already declined it on a card, it is stopped, not approval.` : ''].filter(Boolean).join(' ')} Then finish. If it cannot be done, finish saying plainly which part and why.`
+    : 'Before you end, call finish with parts: read what the person asked for again and list every part of it with how it stands (done, answered, stopped, blocked, approval, missing). Do what is missing first.'
 }
 // What a press is to a purchase, for the last check: a shopping step taken, and whether a payment was tried (its card then asked the person)
 export function noteOrder(task, what, check) {
@@ -2961,13 +3075,41 @@ export function noteOrder(task, what, check) {
 }
 // a task that took a shopping step and never tried the payment: its own word that all is done is checked by a call of its own, once
 export const orderLeft = (task) => !!task.shopStep && !task.paySeen
-// It ends with something still waiting for the person's approval → how it ends (확인 필요), or null
+// It ends with something not done → how it ends (남은 일 있음: never done, never a check mark), or null
 export function unfinishedOf(task, summary) {
-  const left = task.unfinished || []
-  if (!left.length) return null
-  const reason = L(`승인이 필요한 일이 남아 있어요: ${left.join(', ')}. 「다시 시도」를 누르면 멈춘 자리부터 이어서 하고, 그 단추를 누르기 전에 카드로 물어요.`,
-    `Something still needs your approval: ${left.join(', ')}. Press "Try again" to go on from here; a card asks you before that button is pressed.`)
-  return { state: 'needs_review', need: 'other', reason, summary: String(summary || '').trim() || reason }
+  const waits = task.unfinished || [], rest = task.leftOver?.parts || []
+  if (!waits.length && !rest.length) return null
+  const reason = waits.length ? L(`승인이 필요한 일이 남아 있어요: ${waits.join(', ')}. 「이어서 하기」를 누르면 멈춘 자리부터 이어서 하고, 그 단추를 누르기 전에 카드로 물어요.`,
+    `Something still needs your approval: ${waits.join(', ')}. Press "Continue" to go on from here; a card asks you before that button is pressed.`)
+    : task.leftOver.kind === 'blocked' ? L('이 브라우저나 사이트에서 막혀 끝까지 하지 못했어요.', 'This browser or the site did not let me finish.')
+      : L('시킨 일이 아직 다 끝나지 않았어요.', 'What you asked for is not all done yet.')
+  return { state: 'needs_review', need: 'left', reason, summary: String(summary || '').trim() || reason, left: [...waits, ...rest].slice(0, 6) }
+}
+// What the person can choose when a task ends with something left, in their words, the likeliest first. Only what is true of this task now:
+// each comes from what stopped it (a PC app that cannot save a page, a print that failed, a wall in this server's browser and no PC there)
+export async function waysOn(task, s = null) {
+  const out = []
+  const links = await Promise.resolve().then(() => H.linksOf(config.tenantId, task.userId)).catch(() => [])
+  if (task.pdfFail === 'pdf-unsupported') {
+    const up = liveUpdateOf(links.find((l) => l.id === task.where?.deviceId), PDF_SINCE)
+    out.push(up ? L(`PC 앱을 ${up.latest} 버전으로 올리면 이 PC에서 페이지를 PDF로 저장할 수 있어요.`, `Update the desktop app to ${up.latest}: it can save a page as a PDF on this PC.`)
+      : L('PC 앱을 새 버전으로 올리면 이 PC에서 페이지를 PDF로 저장할 수 있어요.', 'A newer desktop app can save a page as a PDF on this PC.'))
+  }
+  if (task.pdfFail) out.push(L('그 페이지를 직접 PDF로 저장해 이 방에 올려 주면 그 파일로 이어서 해요.', 'Save the page as a PDF yourself and put it in this room: I go on with that file.'))
+  const walled = task.wall || task.stats?.walls > 0 || task.stats?.hints > 0 || task.leftOver?.kind === 'blocked'
+  if (walled && task.where?.kind === 'server' && !task.consent) {
+    const pc = links.some(browsesHere)
+    out.push(!pc ? L('PC 앱을 켜 두고 그 브라우저로 로그인해 두면 내 PC에서 이어서 할 수 있어요.', 'Keep the desktop app on and sign in in its browser: I can go on on your PC.')
+      : L('「내 PC 브라우저로 이어서 해 줘」라고 말하면 내 PC에서 이어서 해요.', 'Say "continue in my PC\'s browser" and I go on on your PC.'))
+  }
+  if (walled && task.where?.kind === 'local') out.push(L('카드의 「이 PC에서 보기」로 열어 둔 창에서 로그인이나 확인을 마친 뒤 이어서 하면 돼요.', 'Finish the sign-in or the check in the window left open on the PC ("Show on this PC"), then go on.'))
+  return out.slice(0, 3)
+}
+// (one of these addresses in the text the person wrote is this very one — the fragment and a last slash aside)
+export function sameAddress(url, texts = []) {
+  const key = (u) => { try { const x = new URL(u); return `${x.origin}${x.pathname.replace(/\/+$/, '')}${x.search}` } catch { return '' } }
+  const want = key(url)
+  return !!want && texts.some((t) => String(t || '').split(/[\s<>"'()[\]]+/).some((w) => key(w) === want))
 }
 
 // the same check however the model ends the task: finish, or an answer with no tool call (a CLI's own task — pilotOf — is judged by the CLI)
@@ -3257,13 +3399,61 @@ function blockedEnd(task, wall) {
   return { state: 'failed', need: 'blocked', reason, summary: reason, site: wall.site, siteName: name }
 }
 
+// …unless the person's PC can take it: their own browser may be let in. → atWall's answer
+async function blockedHere(s, task, wall) {
+  return await goesToPc(s, task, 'blocked', s.driver?.url?.()) ? { waited: true } : { end: blockedEnd(task, wall) }
+}
+// ---- from this server's browser to the one on the person's PC (change browser-finish-across-pc) ----
+// where this task stands, for the rule (lib/browserWays.js whyNotPc)
+const standing = (s, task) => ({ kind: s?.driver?.kind, moved: !!task.movedToPc, consent: !!task.consent, unattended: !!task.unattended, own: !!task.own, fresh: !!task.fresh || !!s?.fresh,
+  elsewhere: !s?.session || !!task.vaultFirst || !task.threadId || !!pilotOf(task),
+  asked: task.whereAsked === 'server' || task.where?.why === 'asked' || !!task.where?.asked || task.where?.from === 'local' })
+// A wall this server's browser does not get past (need: login · captcha · blocked): the task goes on on the person's PC when that PC takes
+// their tasks now and none works there. Claims the PC and tells the loop (task.moveTo), which moves between turns → true, or false: as before
+async function goesToPc(s, task, need, at = '') {
+  if (task.moveTo) return true
+  const st = standing(s, task)
+  const url = task.aim || at || ''
+  let why = W.whyNotPc(st, { kind: 'local' }), route = null
+  if (!why) {
+    const person = await personWhere(task.userId)
+    route = await routeFor(task.userId, { own: true, startUrl: url, where: task.whereAsked || '', person }).catch(() => ({ kind: 'server', why: 'error' }))
+    why = W.whyNotPc(st, route)
+  }
+  if (!why && task.guarded && privateAddress(url)) why = "an address on the PC's own network"
+  if (!why && !claimPc(s)) why = 'the PC is busy'
+  if (why) { if (task.stayedWhy !== why) { task.stayedWhy = why; jot(task, 'stays_here', { need, why }) } return false }
+  task.toPc = { link: route.link, url, need }
+  task.moveTo = 'pc'
+  return true
+}
+// …and by the person's own choice while the task waits here for a sign-in or a check: 「내 PC에서 이어서」 (POST /api/browser/route to 'pc') — also
+// for a task they had sent to this server, or one that moved before. The PC's own setting still decides whether it takes it. → true when it moves
+const canAskPc = (s, task) => s?.driver?.kind === 'server' && !W.whyNotPc({ ...standing(s, task), moved: false, asked: false }, { kind: 'local' })
+async function pcFor(s, task) {
+  if (!canAskPc(s, task) || lanesOf(s.session).some((l) => l !== s && onPc(l))) return null
+  const r = await routeFor(task.userId, { own: true, startUrl: task.aim || s.driver.url(), where: 'pc' }).catch(() => null)
+  return r?.kind === 'local' ? r.link : null
+}
+export async function moveToPc(userId, taskId) {
+  const ln = laneById(sessions.get(userId), taskId), t = ln?.task
+  const waits = () => !!t?.waiting && W.PASSABLE.has(t.asking?.need) && !t.moveTo && !t.moving && !t.cancelled
+  if (!waits()) return false
+  const link = await pcFor(ln, t)
+  if (!link || !waits() || !claimPc(ln)) return false
+  t.toPc = { link, url: t.aim || ln.driver.url(), need: t.asking.need, asked: true }
+  t.moveTo = 'pc'
+  t.waiting(TO_PC)
+  return true
+}
+
 // A wall on the page: the person is asked (a card that says what to do) and the task waits, without
 // spending a model turn. Signing in is noticed by itself: when the screen changes and settles, the page is
 // judged once more (never on a timer), and the wait ends when the wall is gone. Giving control back
 // ends it too, and the next turn judges the page again.
 // → { waited } after the wait, { end } to stop the task, { hint } for a task nobody watches, or null (the model goes on).
 async function atWall(s, task, wall, snap) {
-  if (wall.need === 'blocked') return { end: blockedEnd(task, wall) }
+  if (wall.need === 'blocked') return blockedHere(s, task, wall)
   // another task of this person's signs in to this very site now, in the same browser: this one waits for it, then looks again — the
   // sign-in made there counts here too (signInTurn)
   if (wall.need === 'login' && await signInTurn(s, wall.site)) { task.judged = null; return { waited: true } }
@@ -3271,7 +3461,7 @@ async function atWall(s, task, wall, snap) {
   const key = `${wall.need}:${site}`
   // a sign-in form the vault has a login for is signed in from here before anyone is asked (vaultFirstOnWall)
   const vf = wall.need === 'login' && !task.vaultFirst ? await vaultFirstOnWall(s, task, wall, snap) : null
-  if (vf?.done) return { waited: true }
+  if (vf?.done || vf?.waited) return { waited: true }
   if (vf?.end || vf?.hint) return vf
   // a scheduled run by the person's permission: nobody to ask. A sign-in page with no form here, on a site whose login the vault keeps (or
   // its skill's sign-in host's), is the model's to go to the form — once; anything else (no saved login, several, one turned down, a check)
@@ -3303,6 +3493,9 @@ async function atWall(s, task, wall, snap) {
   if (wall.via === 'structure' && (task.walls[key] || task.declined.has(site))) return null
   const n = task.walls[key] = (task.walls[key] || 0) + 1
   const name = wall.name || site
+  // (the person's own PC first, once: they may have signed in or passed the check there already, and else they are asked there. Not in the
+  // middle of the vault's sign-in — its code or check belongs to this browser)
+  if (!vf && await goesToPc(s, task, wall.need, snap.url)) return { waited: true }
   if (n > WALL_WAITS) {
     const reason = byHandOnPc(task)
       ? (wall.need === 'captcha'
@@ -3327,13 +3520,13 @@ async function atWall(s, task, wall, snap) {
   // the card closed without a login: not asked again in this task
   if (offer && /^The user closed the request/.test(String(answer))) task.declined.add(site)
   // the refusal came while signing in for this site: the card still names the site the task is for
-  if (answer === BLOCKED) return { end: blockedEnd(task, { ...seen.verdict, name }) }
+  if (answer === BLOCKED) return blockedHere(s, task, { ...seen.verdict, name })
   // given back by the person (not seen by the watch): the next turn judges the page again
   if (answer !== CLEARED) {
     task.judged = null
     // (2026-12-27: they signed in and pressed 「계속하기」 while the page was still on its way — the sign-in page, looked at once more at that
     // very moment, asked them a second time. The page has a few seconds to go on by itself first)
-    if (wall.need === 'login' && !task.cancelled) await goesOn(s, task, snap.url)
+    if (wall.need === 'login' && !task.cancelled && !task.moveTo) await goesOn(s, task, snap.url)
   }
   return { waited: true }
 }
@@ -3541,7 +3734,7 @@ async function vaultFirstOnWall(s, task, wall, snap) {
           watch: wallWatch(task, cur, ['login', 'captcha'], seen),
         })
         if (answer === CLEARED) return { done: true }
-        if (answer === BLOCKED) return { end: blockedEnd(task, { ...seen.verdict, name }) }
+        if (answer === BLOCKED) return blockedHere(s, task, { ...seen.verdict, name })
         const [now] = (await candidates(task.userId, 'login', site)).filter((r) => r.id === item.id)
         cur = await look(s)
         form = loginFields(cur)
@@ -3555,7 +3748,7 @@ async function vaultFirstOnWall(s, task, wall, snap) {
       const w = await judgeWall(cur, task)
       task.judged = { url: cur.url, wall: w }
       if (!w) return { done: true }
-      if (w.need === 'blocked') return { end: blockedEnd(task, { ...w, name }) }
+      if (w.need === 'blocked') return blockedHere(s, task, { ...w, name })
       tried[site] = 'failed'
       return { why: why(w.need === 'captcha' ? HUMAN() : L('아직 로그인 화면이 그대로예요', 'still shows the sign-in page')), snap: cur }
     }
@@ -3621,10 +3814,13 @@ const OFFLINE = '__offline__'
 // a wait that ended by itself at its deadline, unanswered (a consented scheduled run's approval card — consentApproval)
 const EXPIRED = '__expired__'
 const TO_SERVER = '__to_server__'
+// (the task goes on in the browser on the person's PC: goesToPc · moveToPc)
+const TO_PC = '__to_pc__'
+const MOVED = 'stopped: this task goes on in the other browser now; look at the page again'
 const PC_BACK = '__pc_back__'
 const GAVE_UP = '__offline_timeout__'
 // answers that are the server's own, not the person's words (the run journal names them as they are)
-const SPECIAL = new Set([OFFLINE, TO_SERVER, PC_BACK, GAVE_UP, EXPIRED, 'cancelled'])
+const SPECIAL = new Set([OFFLINE, TO_SERVER, TO_PC, PC_BACK, GAVE_UP, EXPIRED, 'cancelled'])
 // what a pick on a card (or of a card's option in the chat) tells the waiting task — the run journal knows it as that option (answerKept;
 // words typed with it are not kept there, as any typed answer)
 // also: what the person typed in the chat when it says more than the option's name (「B로 하되 소스는 지우지 마」 — answerWaiting): the task
@@ -3741,19 +3937,69 @@ async function toServer(s, task, messages, { url, device, asked = false, from = 
   s.pc = false
   s.toPc = false
   pump()
-  task.where = { kind: 'server', from: 'local', device: device.name || '', ...(asked ? { asked: true } : {}) }
-  jot(task, 'to_server', { device: device.name || null, ...(asked ? { asked: true } : {}) })
+  return goOnThere(s, task, messages, { url, how: 'to_server', device: device.name || null, asked,
+    where: { kind: 'server', from: 'local', device: device.name || '', ...(asked ? { asked: true } : {}) },
+    opening: L(`서버 브라우저에서 ${hostOf(url)} 여는 중`, `Opening ${hostOf(url)} in the server's browser`),
+    told: `${asked ? "The person moved this task from their PC's browser to the server's browser." : "The person's PC went offline."} The task goes on in the server's browser, which opened ${shown(url) || 'a blank page'} again. Sign-ins made on the PC are not in this browser: a page that needs one may ask to sign in now.` })
+}
+// The other way: the browser on the person's PC takes the task (goesToPc · moveToPc — the lane has claimed it). That browser first: when it
+// does not open nothing has changed here, and the claim is given back. Only the task goes over — its goal, files and what it did; no sign-in
+async function toPcBrowser(s, task, messages, { link, url, need = '', asked = false }) {
+  const was = s.driver, tab = s.tab
+  let d = null
+  task.movedToPc = true
+  try {
+    if (!link) throw new Error('no PC')
+    d = await localDriver(task.userId, s.session, link)
+    await d.healthy()
+    releaseKept(task.userId, s.session)
+    await d.begin({ noPrivate: !!task.guarded })
+  } catch (e) {
+    await d?.idle?.().catch(() => {})
+    s.pc = false
+    throw e
+  }
+  s.driver = s.session.driver = d
+  s.toPc = true
+  s.gen = null
+  s.tab = null
+  signedIn(s)
+  if (s.session.takeover?.taskId === task.id) s.session.takeover = null
+  if (tab) await tab.close().catch(() => {})
+  else {
+    await was.closeOtherTabs?.().catch(() => {})
+    if (!laneByDriver(s.session, was)) was.held = false
+  }
+  // (this server's place is free: a task in line may start)
+  pump()
+  const update = liveUpdateOf(link)
+  // (what was asked of the person at that wall counts from the start in the other browser)
+  task.walls = {}
+  return goOnThere(s, task, messages, { url, how: 'to_pc', device: d.device.name, asked, need,
+    where: { kind: 'local', device: d.device.name, deviceId: d.device.id, from: 'server', ...(asked ? { asked: true } : {}), ...(update ? { update } : {}) },
+    opening: L(`${d.device.name || '내 PC'}에서 ${hostOf(url)} 여는 중`, `Opening ${hostOf(url)} on ${d.device.name || 'your PC'}`),
+    told: `${asked ? "The person moved this task to the browser on their own PC." : `The server's browser could not get past ${need === 'login' ? 'a sign-in' : need === 'captcha' ? 'a check that asks for a human' : 'the site refusing it'}, so the task goes on in the browser on the person's own PC.`} It opened ${shown(url) || 'a blank page'}. Sign-ins made in the server's browser are not in this one.` })
+}
+// The task in its new browser: the card says where, the page it goes on from opens, and the agent hears what changed — and what did not: the
+// goal, what is done, the files in hand
+async function goOnThere(s, task, messages, { where, url, how, device, asked, need = '', opening, told }) {
+  task.where = where
+  jot(task, how, { device, ...(asked ? { asked: true } : {}), ...(need ? { need } : {}) })
   task.moves = (task.moves || 0) + 1
   // (the card's line is not the move: one that cannot be written now does not stop it — the agent is told below either way)
   await updateMessage(task.userId, task.id, { where: task.where }).catch((e) => console.warn(`[browser] task ${task.id}: card`, e.message))
   if (url && !/^about:/.test(url)) {
-    say(task, L(`서버 브라우저에서 ${hostOf(url)} 여는 중`, `Opening ${hostOf(url)} in the server's browser`))
+    say(task, opening)
     await s.driver.navigate(url, { signal: task.abort.signal }).catch(() => {})
   }
-  console.log(`[browser] task ${task.id}: goes on in this server's browser at ${shown(url) || '(no address)'} (the person chose it; ${device.name} ${asked ? 'is on' : 'is off'})`)
-  messages.push({ role: 'user', content: `[${asked ? "The person moved this task from their PC's browser to the server's browser." : "The person's PC went offline."} The task goes on in the server's browser, which opened ${shown(url) || 'a blank page'} again. Sign-ins made on the PC are not in this browser: a page that needs one may ask to sign in now.]` })
+  console.log(`[browser] task ${task.id}: ${how} (${device || '-'}) at ${shown(url) || '(no address)'}${asked ? ' — the person chose it' : ''}`)
+  const files = (task.files || []).map((f) => f.name)
+  messages.push({ role: 'user', content: hide(task, `[${told} The goal and what you already did stand: do not send, post, create, buy or upload any of it again — when you are not sure, look at the page first.${files.length ? ` The files in hand are still this task's (attach_file): ${files.join(', ')}.` : ''}]`) })
+  // (an approval given for the next step was for the page it was given on)
+  task.approved = null
   task.prev = null
   task.judged = null
+  task.gatedUrl = null
   await pushFrame(task.userId, s)
   return {}
 }
@@ -3766,6 +4012,7 @@ export async function routeTo(userId, taskId, to) {
   const s = sessions.get(userId)
   const t = taskId ? taskById(s, taskId) : tasksOf(s).find((x) => x.offline)
   if (to === 'server' && taskId && !t?.offline) return moveToServer(userId, String(taskId))
+  if (to === 'pc') return taskId ? moveToPc(userId, String(taskId)) : false
   if (!t?.offline || !t.waiting) return false
   if (to === 'server') { t.waiting(TO_SERVER); return true }
   if (to === 'wait') {
@@ -3779,7 +4026,7 @@ export async function routeTo(userId, taskId, to) {
 // 「서버에서 이어서」 on the card of a task working on the person's PC: the next turn goes on in this server's browser from the page it was on
 // (the loop: task.moveTo). A look, the model's picture or the model's answer under way stops at once (none of them changes the page); an
 // action is never cut — it ends on its own and the move comes right after it. A task in line for their PC's browser starts on this server instead. Not one that
-// waits for the person — they answer it where it is (a sign-in on the PC is that PC's), nor one already on this server. → true when moved
+// waits for the person's answer — but one that waits for a sign-in or a check may go: they may be signed in here and not there. Nor one already on this server. → true when moved
 export async function moveToServer(userId, taskId) {
   const s = sessions.get(userId)
   if (!s || !taskId) return false
@@ -3798,9 +4045,11 @@ export async function moveToServer(userId, taskId) {
   }
   const ln = laneById(s, taskId)
   const t = ln?.task
-  if (!t || t.cancelled || t.over || t.ending || t.waiting || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
+  if (!t || t.cancelled || t.over || t.ending || t.moveTo || t.moving || ln.driver?.kind !== 'local' || ln.driver.lost) return false
+  if (t.waiting && !W.PASSABLE.has(t.asking?.need)) return false
   t.moveTo = 'server'
   say(t, L('서버 브라우저로 옮기는 중', "Moving to the server's browser"))
+  if (t.waiting) { t.waiting(TO_SERVER); return true }
   // (a look, a picture or the model's answer under way stops at once — it does not count as one of the agent's turns, like a PC that went
   // off part way; an action under way is left to end)
   if (t.retry && !t.actions?.size) { t.lostTurn = true; t.retry.abort('retry') }
@@ -4693,8 +4942,9 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   // (…or the person's ways from their other projects — 'ways', change person-habits-across-projects)
   const bySchedule = task.confinedBy === 'schedule'
   const byWays = task.confinedBy === 'ways'
-  const byPlan = task.confinedBy === 'plan' || bySchedule || byWays
-  const src = bySchedule ? L('예약', 'the schedule') : byWays ? L('내가 다른 프로젝트에서 쓰는 방식', 'your ways from your other projects') : byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
+  const byLink = task.confinedBy === 'link'
+  const byPlan = task.confinedBy === 'plan' || bySchedule || byWays || byLink
+  const src = byLink ? L('보낸 링크와 프로젝트 원칙', 'the link you sent and the project principles') : bySchedule ? L('예약', 'the schedule') : byWays ? L('내가 다른 프로젝트에서 쓰는 방식', 'your ways from your other projects') : byPlan ? L('프로젝트 원칙', "the project principles") : L('방의 규칙', "the room's rule")
   if (lm === 'deny') {
     task.leftBy = 'guardrail'
     task.notes.push(L(`${host}: ${src}의 사이트가 아니고 회사 가드레일이 막아 두어 열지 않음`, `${host}: not opened — not one of the sites of ${src}, and the company's guardrail blocks it`))
@@ -4705,6 +4955,9 @@ export async function leaveGate(s, task, url, { approve, policy } = {}) {
   const summary = bySchedule
     ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 예약이 정해 둔 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
       `Open ${host}? (${shown(url)}) This task does the schedule's work on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
+    : byLink
+    ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 보내신 링크와 프로젝트 원칙의 도구대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
+      `Open ${host}? (${shown(url)}) This task works with the link you sent and the project principles' tools on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
     : byWays
     ? L(`${host} 을(를) 열까요? (${shown(url)}) 이 작업은 다른 프로젝트에서 쓰던 내 방식대로 ${named} 에서 하는 일이라, 그 밖의 사이트는 승인한 뒤에만 열어요. 승인해도 그곳에서 하는 동작은 따로 물어요.`,
       `Open ${host}? (${shown(url)}) This task does the work the way you do it in your other projects, on ${named}, so other sites open only after you approve. Actions there are still asked about one by one.`)
@@ -5018,6 +5271,8 @@ async function doAct(s, task, name, a) {
       // question — lib/fileLinks.js asksForContent — never words matched here)
       if (name === 'need_user') { const held = await lookFirst(task, a); if (held) return held }
       const choice = name === 'need_user' && Array.isArray(a.options) && a.options.length > 1
+      // (a sign-in or a check: the person's own PC first, once — as at a wall the server saw itself)
+      if (!choice && (name === 'need_login' || ASKS.has(needOf(a.need, task))) && await goesToPc(s, task, name === 'need_login' ? 'login' : needOf(a.need, task), d.url())) return MOVED
       // 맥락이 정한 고르기(skills/carry-on — 2026-12-12 change carry-on-not-stall): before the card, the judge reads whether the person's own words
       // for this task, its goal and the project's principles already decide the pick (or they left it to the task). Then no card: the task goes
       // on with it, and its card says what was chosen. Only the answer is decided here — what is then done with it (a deletion, a payment,
@@ -5044,6 +5299,7 @@ async function doAct(s, task, name, a) {
       // gate's intent question — intentOf; one list with their words, oldest first. Words typed instead are theirs already: hear)
       const picked = choice ? pickedOf(a.options.slice(0, 6), answer) : null
       if (picked) keepPick(task, a.reason || '', picked)
+      if (answer === TO_SERVER || answer === TO_PC) return MOVED
       return answer === OFFLINE ? 'stopped: the browser on the person\'s PC went offline before this was done; look at the page again' : answer
     }
     case 'note': task.notes.push(a.text); return 'noted'
@@ -5361,18 +5617,36 @@ export async function uploadAllowed(s, task, f, signal, { ask = judge, wait = wa
 
 // The page on screen as a PDF (save_pdf — 2026-11-25: a Medium article NotebookLM could not read as a website source goes in as a PDF
 // printed in this browser, signed in as the person): kept like a download (a file card, the person's storage copy) and added to the
-// task's files, so attach_file gives it to the next site. The browser on the person's PC does not print yet: said so, the agent
-// goes another way. keep · post: where it is stored and posted (tests).
+// task's files, so attach_file gives it to the next site. The browser on the person's PC
+// prints it there (lib/browserRemote.js pdf); an older app cannot: said so, the agent goes another way. keep · post: where it is stored and posted (tests).
 // It is kept private (2026-11-25 review): in the private bucket (lib/privateStore.js), its card has no address — opening it signs one
 // for a moment (lib/fileCards.js openFileCard) — and it goes to another site only as uploadAllowed says.
 export const pdfKey = (userId, id = crypto.randomUUID()) => `browser/${P.seg(config.tenantId)}/${String(userId).toLowerCase()}/${id}/page.pdf`
 // (the card is the person's own — a private copy: in a room someone else owns, a project shared with them, it goes to their own main chat —
 // lib/store.js privateRoomOf)
 const postPrivate = (userId, threadId, ...rest) => addOwn(userId, threadId, ...rest)
+// what the model is told when no file came: why, and what still leads to the same end — never that the work is over
+const ANOTHER = 'The goal stands: the page\'s own download or print view (its file becomes this task\'s), or its text handed to the next site where that site takes text. If none works, finish saying this part is not done.'
+const PDF_FAILED = {
+  'pdf-unsupported': `error: the app on the person's PC is an older one that cannot save a page as PDF (a newer one can). Do not call save_pdf again in this browser. ${ANOTHER}`,
+  'pdf-timeout': `error: the page was not printed in time. Wait until it has loaded and call save_pdf once more. ${ANOTHER}`,
+  'pdf-too-large': `error: the page as a PDF is too large to keep. Open a smaller part of it (one section, a print view). ${ANOTHER}`,
+  'pdf-failed': `error: the page could not be printed. Look at the page again and call save_pdf once more. ${ANOTHER}`,
+}
 export async function pagePdf(d, task, name, { keep = (key, buf) => P.put(key, buf, 'application/pdf'), post = postPrivate } = {}) {
-  if (typeof d?.pdf !== 'function') return "error: this browser (the one on the person's PC) cannot save a page as PDF; use another way, or ask the person"
-  const data = await d.pdf()
-  if (!data?.length) return 'error: the page could not be printed as PDF within the time; look at the page again'
+  let data = null
+  try {
+    if (typeof d?.pdf !== 'function') throw Object.assign(new Error('no pdf here'), { code: 'pdf-unsupported' })
+    data = await d.pdf({ signal: task.signal || undefined })
+  } catch (e) {
+    if (e.lost || e.stopped || !String(e.code || '').startsWith('pdf-')) throw e
+    // (kept for what the person can choose when it ends so — waysOn)
+    task.pdfFail = e.code
+    jot(task, 'pdf_failed', { why: e.code, where: d.kind || null })
+    return PDF_FAILED[e.code] || PDF_FAILED['pdf-failed']
+  }
+  if (!data?.length) return PDF_FAILED['pdf-timeout']
+  task.pdfFail = null
   const title = String(name || (await d.title?.().catch(() => '')) || 'page').normalize('NFC').replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'page'
   // (a file of this task with that name that it did not print — the person's, the agent's, one pick_file found — is never replaced: the
   // print gets a name of its own. One it printed before is replaced, and what was allowed for that one is not allowed for this one)
@@ -5583,7 +5857,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // (its window already shown on the person's PC: 「계속하기」 from the start — hooksFor shown)
   task.pcShown = s?.driver?.kind === 'local' && !!s.driver.shown
   await updateMessage(task.userId, task.id, { state: 'needs_input', need, reason: reason || '', site, siteName: siteName || nameOn(task, normSite(site)), answered: null, ...workSoFar(task),
-    ...(/^https?:/i.test(at) ? { url: shown(at) } : {}), pcShown: task.pcShown || null, ...(extra || {}) })
+    ...(/^https?:/i.test(at) ? { url: shown(at) } : {}), pcShown: task.pcShown || null, pcCan: W.PASSABLE.has(need) ? (await pcFor(s, task).catch(() => null))?.name || null : null, ...(extra || {}) })
   const s0 = sessions.get(task.userId)
   // (a task waiting on its person holds no server place: a task in line — anyone's — may start now)
   pump()
@@ -5630,7 +5904,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   // cancelled while it waited: the task's end writes its card (「취소함」) — this wait must not put 「진행 중」 back after it (the replay harness,
   // 2026-11-25: four runs left the card running)
   if (task.cancelled || task.over) return answer
-  await updateMessage(task.userId, task.id, { state: 'running', need: null, reason: '', pcShown: null, ...Object.fromEntries(Object.keys(extra || {}).map((k) => [k, null])) })
+  await updateMessage(task.userId, task.id, { state: 'running', need: null, reason: '', pcShown: null, pcCan: null, ...Object.fromEntries(Object.keys(extra || {}).map((k) => [k, null])) })
   await setThreadStatus(task.userId, task.threadId, 'working')
   task.dog?.go('read', L('페이지 읽기', 'reading the page'))
   return answer

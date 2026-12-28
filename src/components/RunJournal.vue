@@ -108,6 +108,7 @@ const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
   choice: () => L('선택 필요', 'a choice needed'), approve: () => L('승인 필요', 'approval needed'), stuck: () => L('같은 화면에서 멈춤', 'stuck on the same screen'),
   limit: () => L('동작 한도', 'action limit'), offline: () => L('PC 연결 끊김', 'PC disconnected'), other: () => L('확인 필요', 'a check needed'),
+  left: () => L('남은 일 있음', 'something left to do'),
 }
 const need = (n) => (Object.hasOwn(NEED, n) ? NEED[n]() : n || '')
 const STATE = {
@@ -117,7 +118,7 @@ const STATE = {
 const state = (s) => (Object.hasOwn(STATE, s) ? STATE[s]() : s || '')
 // the answers that are not the person's words (server lib/browser.js SPECIAL)
 const SPECIAL = {
-  __offline__: () => L('PC 꺼짐', 'PC off'), __to_server__: () => L('서버에서 이어서', 'go on on the server'), __pc_back__: () => L('PC 다시 켜짐', 'PC back'),
+  __offline__: () => L('PC 꺼짐', 'PC off'), __to_server__: () => L('서버에서 이어서', 'go on on the server'), __to_pc__: () => L('내 PC에서 이어서', 'go on on my PC'), __pc_back__: () => L('PC 다시 켜짐', 'PC back'),
   __offline_timeout__: () => L('PC를 기다리다 그만둠', 'gave up waiting for the PC'), cancelled: () => L('취소', 'cancelled'), '(hidden)': () => L('(가림)', '(hidden)'),
 }
 const answerOf = (v) => (Object.hasOwn(SPECIAL, v) ? SPECIAL[v]() : quote(v))
@@ -139,6 +140,22 @@ const raw = (r) => join(r.source && r.source !== 'browser' ? r.source : '', r.ki
 const DOES = { look: ['보기만', 'only looks'], own: ['내 공간의 일', 'in your own workspace'], sign_in: ['로그인', 'signing in'], shop: ['장바구니 · 옵션', 'a shopping step'], payment: ['결제', 'paying'], send: ['보내기 · 공유', 'sending or sharing'],
   publish: ['게시 · 공개 범위', 'publishing'], remove_own: ['내 항목 지우기', 'removing your own item'], irreversible: ['되돌릴 수 없는 일', 'cannot be undone'], unsure: ['모름', 'not sure'] }
 const bySelf = (g) => join(L(`스스로 판정: ${DOES[g.does]?.[0] || '답 없음'}`, `judged itself: ${DOES[g.does]?.[1] || 'no answer'}`), g.why)
+// why a task could not be moved to the other browser (server lib/browser.js: 'action' · 'server', else the browser's own error)
+const MOVE_WHY = { action: () => L('브라우저에서 하던 동작이 끝나지 않음', 'the action under way did not end'), server: () => L('서버 브라우저를 열지 못함', "the server's browser did not open") }
+const moveWhy = (w) => (Object.hasOwn(MOVE_WHY, w) ? MOVE_WHY[w]() : w)
+// why a task stopped in the server's browser stayed there (server lib/browserWays.js whyNotPc, lib/browser.js goesToPc)
+const STAYS = {
+  'moved once': () => L('이미 한 번 내 PC로 옮김', 'moved to my PC once already'), "by a schedule's permission": () => L('예약 허락으로 내 계정 사용', "uses my account by a schedule's permission"),
+  'nobody watching': () => L('사람 없이 하는 작업', 'a task nobody watches'), 'reads only': () => L('로그인 없이 공개 페이지를 읽기만 하는 작업', 'only reads public pages, not signed in'),
+  'not a task of its own': () => L('다른 일에 딸려 있어 따로 옮길 수 없음', 'part of other work, cannot move on its own'), 'the person chose the server': () => L('사람이 서버 브라우저를 고름', 'you chose the server browser'),
+  "an address on the PC's own network": () => L('내 PC가 연결된 내부 네트워크의 주소라 열지 않음', "an address on my PC's own network, not opened there"), 'the PC is busy': () => L('내 PC 브라우저가 다른 작업 중', "my PC's browser is on another task"),
+}
+const staysWhy = (w) => (Object.hasOwn(STAYS, w) ? STAYS[w]() : /^no PC\b/.test(w || '') ? L('지금 작업을 받을 내 PC가 없음', 'no PC of mine takes tasks now') : w)
+// why a page was not kept as a PDF (server lib/browser.js pagePdf)
+const PDF_WHY = {
+  'pdf-unsupported': () => L('PC 앱이 이전 버전이라 PDF 저장 기능 없음', 'the desktop app is an older version that cannot save PDFs'), 'pdf-timeout': () => L('정해진 시간 안에 PDF를 만들지 못함', 'the PDF was not made in time'),
+  'pdf-too-large': () => L('PDF 파일이 받을 수 있는 크기보다 큼', 'the PDF is larger than can be kept'), 'pdf-failed': () => L('페이지를 PDF로 만들지 못함', 'the page could not be made into a PDF'),
+}
 const LINES = {
   start: (d) => join(d.resumed ? L('이어서 시작', 'Resumed') : L('시작', 'Started'),
     d.where === 'local' ? join(L('내 PC', 'my PC'), d.device) : d.where === 'server' ? L('서버 브라우저', 'server browser') : d.where,
@@ -160,7 +177,8 @@ const LINES = {
   // who judges the actions of this task (server lib/browser.js selfMode)
   judged_by: (d) => d.how === 'self' ? L('물어야 할지 에이전트가 스스로 판정', 'The agent judges by itself what to ask') : L('물어야 할지 따로 판정', 'What to ask is judged separately'),
   finish_check: (d) => join(L('마치기 전 확인', 'Check before finishing'), d.self ? L('에이전트가 스스로', 'by the agent itself') : '', d.unread ? L('답을 받지 못함', 'no answer came')
-    : d.self ? L(`시킨 일 ${num(d.parts) ?? 0}가지 · 빠진 것 ${num(d.missing) ?? 0}`, `${num(d.parts) ?? 0} parts asked for · ${num(d.missing) ?? 0} missing`) + (num(d.approval) ? L(` · 승인을 기다리는 것 ${d.approval}`, ` · ${d.approval} waiting for approval`) : '') : d.order ? L('주문이 남았는지 한 번 더', 'whether the order was left') : '', d.back ? L('돌려보냄', 'sent back') : ''),
+    : d.self ? L(`시킨 일 ${num(d.parts) ?? 0}가지 · 빠진 것 ${num(d.missing) ?? 0}`, `${num(d.parts) ?? 0} parts asked for · ${num(d.missing) ?? 0} missing`) + (num(d.blocked) ? L(` · 막힌 것 ${d.blocked}`, ` · ${d.blocked} blocked`) : '') + (num(d.approval) ? L(` · 승인을 기다리는 것 ${d.approval}`, ` · ${d.approval} waiting for approval`) : '') : d.order ? L('주문이 남았는지 한 번 더', 'whether the order was left') : num(d.blocked) ? L(`막혀서 못 한 일이 있을 확률 ${d.blocked}`, `chance something was blocked ${d.blocked}`) : '',
+    num(d.left) ? L(`남은 일 ${d.left}가지 알리고 끝냄`, `ended saying ${d.left} left`) : '', d.back ? L('돌려보냄', 'sent back') : ''),
   finish: (d) => join(L('답을 내고 마침', 'Finished with an answer'), num(d.n) != null ? L(`${d.n}번째 동작`, `action ${d.n}`) : ''),
   stall: (d) => join(L('움직임 없음', 'Nothing moving'), d.what, num(d.for_ms) != null ? L(`${dur(d.for_ms)} 동안`, `for ${dur(d.for_ms)}`) : ''),
   stall_over: () => L('다시 움직임', 'Moving again'),
@@ -178,6 +196,11 @@ const LINES = {
   pc_back_failed: (d) => join(L('PC 다시 잇기 실패', "Couldn't get back to the PC"), d.device, d.error),
   pc_reopen: (d) => join(L('PC 브라우저를 다시 엶', 'Reopened the PC browser'), d.device, num(d.n) ? L(`${d.n}번째`, `#${d.n}`) : ''),
   to_server: (d) => L('서버 브라우저로 옮김', 'Moved to the server browser') + (d.device ? L(` (${d.device}에서)`, ` (from ${d.device})`) : ''),
+  to_server_failed: (d) => join(L('서버 브라우저로 옮기지 못해 내 PC에서 이어서 함', "Couldn't move to the server browser — goes on on my PC"), moveWhy(d.why)),
+  to_pc: (d) => join(L('내 PC 브라우저로 옮김', "Moved to my PC's browser"), d.device, need(d.need)),
+  to_pc_failed: (d) => join(L('내 PC 브라우저로 옮기지 못해 서버에서 이어서 함', "Couldn't move to my PC's browser — goes on on the server"), moveWhy(d.why)),
+  stays_here: (d) => join(L('서버 브라우저에 그대로 남음', 'Stayed in the server browser'), need(d.need), staysWhy(d.why)),
+  pdf_failed: (d) => join(L('PDF로 저장하지 못함', "Couldn't save as a PDF"), d.where === 'local' ? L('내 PC', 'my PC') : d.where === 'server' ? L('서버 브라우저', 'server browser') : '', Object.hasOwn(PDF_WHY, d.why) ? PDF_WHY[d.why]() : d.why),
   budget: (d) => join(L('동작 한도 늘림', 'Action limit raised'), num(d.actions) != null ? L(`동작 ${d.actions}번 뒤`, `after ${d.actions} actions`) : '',
     num(d.progress) ? L(`처리 ${d.progress}개`, `${d.progress} done`) : '', num(d.budget) != null ? L(`새 한도 ${d.budget}`, `new limit ${d.budget}`) : ''),
   error: (d) => join(L('오류', 'Error'), d.error),
@@ -238,7 +261,7 @@ const LINES = {
   'mcp:handed_token': (d) => join(L('건네받은 로그인 토큰 사용', 'Used a handed sign-in token'), expiry(d.left_s), d.path),
 }
 // how a row stands out: something went wrong (bad), something happened to the task (ev), or one more routine action (quiet)
-const BAD = new Set(['error', 'stuck', 'no_browser', 'pc_off', 'pc_back_failed', 'refused_token'])
+const BAD = new Set(['error', 'stuck', 'no_browser', 'pc_off', 'pc_back_failed', 'to_server_failed', 'to_pc_failed', 'pdf_failed', 'refused_token'])
 const QUIET = new Set(['act', 'call', 'handed_token'])
 function toneOf(r) {
   const d = r.data || {}
