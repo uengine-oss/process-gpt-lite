@@ -418,6 +418,14 @@ for (const kind of ['server', 'local']) {
     assert.match((await d().look()).text, /맨 아래 줄/)
   })
 
+  test(`${kind}: 보고 있는 페이지를 PDF 로 저장한다`, { skip }, async () => {
+    await d().navigate(`${site.url}/long`)
+    const pdf = Buffer.from(await d().pdf())
+    assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-')
+    assert.ok(pdf.length > 3000, `${pdf.length} bytes`)
+    assert.match((await d().look()).url, /\/long$/, '페이지는 그대로')
+  })
+
   test(`${kind}: 파일 칸에 넣기 · 파일 고르개로 넣기`, { skip }, async () => {
     await d().navigate(`${site.url}/file`)
     let snap = await d().look()
