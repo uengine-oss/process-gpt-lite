@@ -48,7 +48,7 @@ t('회사 지도의 프로세스도 같은 테이블에 쌓인다: 건 하나가
   const PROC = 'p:sor-quote', T = [['요청 검토', '영업', '거래 건'], ['견적서 작성', '영업', '견적 금액']]
   G.seed(F.TENANT, { tasks: T.map(([key, role, out]) => ({ key, role, n: 9, definition_md: `---\nname: ${key}\nkind: task\noutputs:\n  - name: ${out}\n---\n` })), processes: [{ key: PROC, name: '지도 견적(가상)', tasks: T.map((x) => x[0]), entries: ['요청 검토'], status: 'adopted', cases: 9 }], next: [{ from: '요청 검토', to: '견적서 작성', p: 1, n: 9 }, { from: '견적서 작성', to: '__end__', p: 1, n: 9 }] })
   assert.ok((await S.candidates(W.admin)).some((c) => c.kind === 'map' && c.key === PROC))
-  const p = await S.propose(W.admin, { kind: 'map', key: PROC }); assert.equal(p.source, 'plain'); assert.deepEqual(p.steps.map((s) => s.fields.length), [1, 1])
+  const p = await S.propose(W.admin, { kind: 'map', key: PROC }); assert.equal(p.source, 'plain'); assert.deepEqual(p.steps.map((s) => s.fields.filter((f) => !f.optional).length), [1, 1])
   const r = await S.confirm(W.admin, { kind: 'map', key: PROC, ...p }), table = p.ops[0].id
   const inst = [0, 1].map(() => `onto-map.${crypto.randomUUID()}`); W.made.insts.push(...inst)
   await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, instances, engine, request, run_mode, status) values ($1,$2,'요청 검토',$3,'{}',$4,'map','{}','hotl','running')`, [F.TENANT, PROC, W.admin.id, inst])

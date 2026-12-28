@@ -6282,3 +6282,21 @@ cd server && node test/shared-job.eval.mjs                                 # 판
 | 휴대폰 390(밝은 · 밤 · 영어) | F-TJ-06 | 화면 | ✅ |
 | 오래 멈춘 프로세스 단계와 내부 식별자 | TJ-E-19 | API | ✅ |
 | 같은 일 · 개인 일 판정 18문항 | `shared-job.eval.mjs` | 모델 | 개발 도구의 모델로 18/18, 회사 모델로는 아직 재지 않음 |
+
+### 222. 옮긴 이음의 제목은 건 이름 · 기다리는 건은 테이블에 보임 (변경 `openspec/changes/keep-title-on-moved-binding`(ADR `design.md`), 스펙 델타 `company-data`)
+
+자기 스택(회사 `sor-test-ktd`) · 그래프는 대역, 모델은 부르지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람은 모두 지어낸 것. 사진은 `e2e/reports/keep-title`(`KTD_SHOTS` 로 바꿈).
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-title-data.integration.test.js   # KT-01~09 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run ktd -- npx playwright test --project=feature tests/feature/keep-title-data.spec.js --workers=1   # F-KTD-01~03
+```
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 제목의 짝을 잃은 이음을 한 번 바로잡고 지난 건이 건마다 한 줄 · 옛 판에서 바로 · 합쳐진 이음 | KT-01~03 · F-KTD-01 | DB · feature | ✅ |
+| 사람이 채운 제목 · 사람이 확인한 이음은 그대로 | KT-04 · F-KTD-02 | DB · feature | ✅ |
+| 새로 시작한 건도 저절로 한 줄 | KT-06 · F-KTD-01 | DB · feature | ✅ |
+| 나중에 지어진 건 이름이 제목에 따라가고 사람이 고친 제목은 그대로 | KT-08 | DB | ✅ |
+| 자료 쪽이 느리거나 실패해도 단계는 끝난다 | KT-07 | DB | ✅ |
+| 테이블에서 기다리는 건을 보고 채우기 · 720 · 390 · 어둡게 · 영어 | F-KTD-02 · 03 | feature | ✅ |
