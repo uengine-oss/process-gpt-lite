@@ -2,6 +2,7 @@
 
 - 상태: 제안 · 2026-12-29
 - 스펙: `openspec/specs/project-goals`(델타 `specs/project-goals/spec.md`)
+- PR: uengine-oss/process-gpt-lite#357
 - 근거가 된 답: A-1229-01(2026-12-29, PO · 검토자가 고름) — 기본 이름을 쓰는 모든 프로젝트에 새 줄 이름
 
 ## 기존 설계와의 관계
