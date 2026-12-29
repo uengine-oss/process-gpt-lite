@@ -71,7 +71,8 @@ async function wiresOf(methodId) {
 export async function methodFor({ company = null, bundled }) {
   const base = tableOf(bundled), own = company && tableOf(company)
   if (company && !own) console.warn('[goals] the company skill has no usable table of levels — the bundled one is used')
-  const mine = own && seedOf(own) !== seedOf(base)
+  // (a company whose copy of the skill holds the table of an earlier version Lite came with has changed nothing of it: it goes on with Lite's)
+  const mine = own && seedOf(own) !== seedOf(base) && !(await versions(q, '*')).some((r) => r.seed === seedOf(own))
   const tenant = mine ? config.tenantId : '*', table = mine ? own : base
   let have = await versions(q, tenant)
   if (needsSeed(have, seedOf(table), tenant)) {

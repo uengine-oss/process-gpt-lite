@@ -1,7 +1,7 @@
 <script setup>
 // 프로젝트의 정보(원칙 · 마일스톤 · 목표)가 바뀌었다는 칩 (change project-goals-alignment). 칩의 행은 바뀐 기록을 가리키기만 한다(content.projectChange =
 // { changeId } — server lib/projectStore.js): 글과 「되돌리기」는 그 기록에서 읽고(GET /threads/:id/project-changes — 되돌릴 수 있는 사람인지도 서버가 답한다),
-// 그 모듈이 바뀌었다는 소식이 오면 다시 읽는다. 「되돌리기」는 모듈마다의 길로, 「… 보기」는 그 모듈의 화면으로.
+// 그 모듈이 바뀌었다는 소식이 오면 다시 읽는다. 「되돌리기」는 모듈마다의 길로(목표 보드에 저장한 계획은 보드의 길로 — 맡은 사람도 되돌린다), 「… 보기」는 그 모듈의 화면으로.
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
@@ -13,7 +13,7 @@ const app = useApp()
 const tid = computed(() => props.msg.thread_id)
 const id = computed(() => props.msg.content?.projectChange?.changeId)
 const change = computed(() => app.changes[id.value])
-const goals = { test: 'goals', icon: 'goal', see: '목표 보기', open: () => app.showGoals(tid.value), undo: (body) => app.revertGoals(tid.value, body) }
+const goals = { test: 'goals', icon: 'goal', see: '목표 보기', open: () => app.showGoals(tid.value), undo: (body) => (change.value.kind === 'plan' ? app.revertBoard(tid.value, body) : app.revertGoals(tid.value, body)) }
 const KINDS = {
   principles: { test: 'plan', icon: 'plan', see: '원칙 보기', open: () => { app.planOpen = tid.value }, undo: (body) => api(`/threads/${tid.value}/note/undo`, { method: 'POST', body }) },
   milestones: { test: 'milestone', icon: 'calendar', see: '마일스톤 보기', open: () => app.showMilestones(tid.value), undo: (body) => app.revertMilestone(tid.value, body) },
@@ -21,7 +21,7 @@ const KINDS = {
 }
 const kind = computed(() => KINDS[change.value?.subject] || null)
 const read = () => { if (id.value) app.readChange(tid.value, id.value) }
-watch(() => [id.value, app.planTick[tid.value], app.milestonesTick[tid.value], app.goalsTick[tid.value]], read, { immediate: true })
+watch(() => [id.value, app.planTick[tid.value], app.milestonesTick[tid.value], app.goalsTick[tid.value], app.membersTick[tid.value]], read, { immediate: true })
 // (not there to read — the room was taken away meanwhile, or no answer)
 const gone = isEnglish ? "What changed in this project couldn't be read." : '바뀐 내용을 불러오지 못했어요.'
 

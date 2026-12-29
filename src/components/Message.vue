@@ -35,6 +35,7 @@ import SkillOfferCard from './SkillOfferCard.vue'
 import AskTeamCard from './AskTeamCard.vue'
 // 「가드레일 바꾸기: …」 — an administrator's words in the chat, confirmed on the card (server lib/guardrailChat.js)
 import GuardrailCard from './GuardrailCard.vue'
+import BoardSayCard from './goals/BoardSayCard.vue'
 // 프로젝트를 여럿이(server lib/projectMembers.js): someone else's message in a project shared with others — their face and name over it
 import PersonAvatar from './PersonAvatar.vue'
 // 폴더에 정리 (server lib/folders/filing.js): a file card's — offered in its menu, a dot on the card while a suggestion waits
@@ -530,6 +531,7 @@ onMounted(async () => {
         <RunJournal v-if="didOpen && c.taskId" :task="String(c.taskId)" />
       </div>
       <GuardrailCard v-if="c.guardrail" :msg="msg" />
+      <BoardSayCard v-if="c.boardSay" :msg="msg" />
       <div v-if="c.ruleConfirm" class="ruleask" data-testid="rule-confirm">
         <template v-if="c.ruleConfirm.state === 'pending'">
           <button class="press go" :disabled="ruleBusy" data-testid="rule-confirm-replace" @click="ruleChoose('replace')">바꾸기</button>

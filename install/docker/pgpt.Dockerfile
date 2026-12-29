@@ -20,6 +20,8 @@ RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY index.html vite.config.js ./
 COPY public ./public
 COPY src ./src
+# what the server and the screens share (no imports of its own): the board's changes and counts
+COPY server/shared ./server/shared
 # '/lite/' for the image behind the ProcessGPT gateway (<tenant>.process-gpt.io/lite); see src/base.js
 ARG VITE_BASE_PATH=/
 ARG LITE_PUBLIC_ORIGIN
