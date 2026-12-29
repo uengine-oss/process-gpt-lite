@@ -97,6 +97,8 @@ const label = computed(() => {
     // the budget of actions ran out — never 「같은 화면에서 멈춤」 for work that kept going (server lib/browserProgress.js)
     case 'limit': return c.value.progress?.count ? `${c.value.progress.count}개 처리 · 동작 한도` : '동작 한도에서 멈춤'
     case 'offline': return `PC 연결 끊김 · ${n}`
+    // it ended with a part of what was asked not done (server lib/browser.js unfinishedOf): never a check mark
+    case 'left': return `남은 일 있음 · ${c.value.title || n}`
     // cut off by a restart of the server while it ran or waited (server lib/browserLease.js): 「다시 하기」 goes on from where it stopped
     case 'restart': return `끊김 · ${c.value.title || n}`
     case 'other': return `확인 필요 · ${n}`
@@ -105,6 +107,11 @@ const label = computed(() => {
 })
 // the whole reason, never cut: what stopped it and what lets it go on
 const why = computed(() => String(c.value.reason || (ended.value ? c.value.summary : '') || '').trim())
+// Ended with something not done: what is left and what the person can choose (server content.left · content.ways) — also when it ended at a
+// sign-in, a check or a site that refused it. (an older card has neither)
+const texts = (v) => (ended.value && Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : [])
+const leftParts = computed(() => texts(c.value.left))
+const ways = computed(() => texts(c.value.ways))
 // Where it runs (server lib/browser.js content.where): the person's own PC — 「내 PC · <기기>」 and 「이 PC에서 보기」, which shows that
 // browser's window on the PC for them to use directly — or this server's browser (said only when it moved there from the PC)
 const where = computed(() => c.value.where || null)
@@ -112,8 +119,11 @@ const onPc = computed(() => where.value?.kind === 'local')
 // a task that ended needing the person: its page is kept on their PC for 「이 PC에서 보기」 (until another task takes that browser)
 const pcKept = computed(() => onPc.value && ended.value && c.value.pcKept === true)
 // (this server's, by the person's choice — their words for it, their default (설정 › 브라우저 작업 위치), 「서버에서 바로 시작」 in line: why)
-const whereText = computed(() => (onPc.value ? `내 PC · ${where.value.device || 'PC'}` : where.value?.from === 'local' ? '서버 브라우저에서 이어서'
+// (and the other way, there from this server's browser: 「내 PC에서 이어서 · <기기>」)
+const whereText = computed(() => (onPc.value ? `${where.value.from === 'server' ? '내 PC에서 이어서' : '내 PC'} · ${where.value.device || 'PC'}` : where.value?.from === 'local' ? '서버 브라우저에서 이어서'
   : ['asked', 'person'].includes(where.value?.why) ? '서버 브라우저' : where.value?.why === 'consent' ? '서버 브라우저 · 예약 허락' : ''))
+// it went there by itself, stopped in this server's browser — not when the person chose it (where.asked)
+const wentToPc = computed(() => onPc.value && where.value.from === 'server' && !where.value.asked)
 const pcErr = ref('')
 // a PC app older than the one whose live view keeps coming while its window there is minimized or covered (server lib/browser.js
 // liveUpdateOf — said only once that version is out): the screen that does not come says which version brings it
@@ -121,18 +131,32 @@ const liveUpdate = computed(() => (onPc.value ? where.value?.update || null : nu
 // 「서버에서 이어서」 while it works on the person's PC, 「서버에서 바로 시작」 while it waits in line for that PC's browser (server lib/browser.js
 // moveToServer — 2026-12-02 사용자: 「pc 에 연결된 브라우저에서 동작하길 원치 않고 서버 파드에서 돌리고 싶은 경우도 지원」). The server's
 // browser goes on from the page it was on; what was signed in on the PC is not there (it asks, as any task does)
-const canMove = computed(() => onPc.value && running.value)
+// …and while it waits there for a sign-in or a check: they may be signed in on the server and not on the PC. The other way round,
+// 「내 PC에서 이어서」 while it waits in this server's browser, when a PC of theirs takes it (content.pcCan — that PC's name)
+const atWall = computed(() => needs.value && ['login', 'captcha'].includes(need.value))
+const canMove = computed(() => onPc.value && (running.value || atWall.value))
+const canPc = computed(() => !onPc.value && atWall.value && !!c.value.pcCan)
 const moving = ref(false)
+async function movePc() {
+  pcErr.value = ''
+  moving.value = true
+  try {
+    const r = await api('/browser/route', { method: 'POST', body: { taskId: props.msg.id, to: 'pc' } })
+    if (!r?.ok) pcErr.value = '내 PC로 옮기지 못했어요. PC 앱이 켜져 있는지, 그 PC에서 다른 브라우저 작업 중인지 확인해 주세요.'
+  } catch (e) { pcErr.value = e.message } finally { moving.value = false }
+}
 async function moveServer() {
-  const inLine = queued.value
+  const inLine = queued.value, waited = atWall.value
   pcErr.value = ''
   qErr.value = ''
   moving.value = true
   try {
     const r = await api('/browser/route', { method: 'POST', body: { taskId: props.msg.id, to: 'server' } })
-    if (!r?.ok) (inLine ? qErr : pcErr).value = inLine ? '지금은 옮길 수 없어요 — 곧 시작하거나 이미 시작했어요.' : '지금은 옮길 수 없어요 — 답을 기다리는 중이거나 이미 끝났어요.'
+    if (!r?.ok) (inLine ? qErr : pcErr).value = inLine ? '지금은 옮길 수 없어요 — 곧 시작하거나 이미 시작했어요.' : waited ? '지금은 옮길 수 없어요 — 이미 이어서 하고 있거나 끝났어요.' : '지금은 옮길 수 없어요 — 답을 기다리는 중이거나 이미 끝났어요.'
   } catch (e) { (inLine ? qErr : pcErr).value = e.message } finally { moving.value = false }
 }
+// (what could not be done is about the state it was tried in)
+watch(() => `${c.value.state} ${c.value.where?.kind || ''}`, () => { pcErr.value = '' })
 async function showOnPc() {
   pcErr.value = ''
   try {
@@ -312,6 +336,8 @@ async function retryStep() {
 const takeOver = () => { app.takeover = props.msg.id; app.handoff = props.msg.id }
 const toAnswer = () => document.querySelector(`.row[data-id="${answerCard.value?.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 const retry = () => app.send(isEnglish ? `Try again: ${c.value.title}` : `다시 시도해 줘: ${c.value.title}`, props.msg.thread_id)
+// 「이어서 하기」 on a card that ended with something not done: the same way, said as going on — the first goal and what is left go with it (server)
+const goOn = () => app.send(isEnglish ? `Continue: ${c.value.title}` : `이어서 해 줘: ${c.value.title}`, props.msg.thread_id)
 // cut off by a restart (server lib/browserLease.js — content.interrupted, need 'restart'): what it was waiting for then, and 「다시 하기」 —
 // this task again on its own card from where it stopped (POST /api/browser/again, once: a second press says it already started)
 const cut = computed(() => (failed.value && need.value === 'restart' ? c.value.interrupted || {} : null))
@@ -334,6 +360,8 @@ watch(() => c.value.state, (s) => {
 // the first button is the one that gets it going again, made big; the second is the way out
 const acts = computed(() => {
   const stop = { key: 'stop', label: '멈추기', run: cancel }
+  // (waiting at a sign-in or a check: the other browser may be past it)
+  const other = canPc.value ? [{ key: 'go-pc', label: '내 PC에서 이어서', run: movePc }] : canMove.value && needs.value ? [{ key: 'server', label: '서버에서 이어서', run: moveServer }] : []
   if (google.value && ended.value) return need.value === 'blocked' ? [phone, again] : [again, phone]
   if (needs.value) {
     if (offline.value) {
@@ -344,24 +372,24 @@ const acts = computed(() => {
     if (onPc.value && ['login', 'captcha', 'stuck', 'other', 'blocked'].includes(need.value)) {
       const pc = { key: 'pc', label: '이 PC에서 보기', run: showOnPc }
       // (its window shown there while it waits: 「계속하기」 first — the task goes on from that window's page)
-      if (c.value.pcShown && need.value !== 'blocked') return [{ key: 'continue', label: '계속하기', icon: 'check', run: continueOnPc }, pc, stop]
+      if (c.value.pcShown && need.value !== 'blocked') return [{ key: 'continue', label: '계속하기', icon: 'check', run: continueOnPc }, pc, ...other, stop]
       // (no login saved for the sign-in form: the vault's card beside it asks for one — as off the PC)
-      if (need.value === 'login' && saveCard.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, { key: 'save', label: '로그인 정보 저장', run: toAnswer }, pc, stop]
-      if (need.value === 'login') return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, pc, stop]
-      if (need.value !== 'blocked') return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, pc, stop]
+      if (need.value === 'login' && saveCard.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, { key: 'save', label: '로그인 정보 저장', run: toAnswer }, pc, ...other, stop]
+      if (need.value === 'login') return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, pc, ...other, stop]
+      if (need.value !== 'blocked') return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, pc, ...other, stop]
     }
-    if (need.value === 'login' && google.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, phone, stop]
-    if (need.value === 'login' && saveCard.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, { key: 'save', label: '로그인 정보 저장', run: toAnswer }, stop]
-    if (need.value === 'login') return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, stop]
+    if (need.value === 'login' && google.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, phone, ...other, stop]
+    if (need.value === 'login' && saveCard.value) return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, { key: 'save', label: '로그인 정보 저장', run: toAnswer }, ...other, stop]
+    if (need.value === 'login') return [{ key: 'login', label: '직접 로그인', icon: 'hand', run: takeOver }, ...other, stop]
     if (need.value === 'blocked') return [{ ...stop, icon: 'close' }, { key: 'look', label: '직접 확인', run: takeOver }]
     // (answered right here: its buttons are the inline answer below — no 「승인하러 가기」)
     if (inline.value) return []
     if (answerCard.value && ['choice', 'approve'].includes(need.value)) return [{ key: 'answer', label: need.value === 'approve' ? '승인하러 가기' : '고르러 가기', icon: 'chevron', run: toAnswer }, stop]
-    return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, stop]
+    return [{ key: 'look', label: '직접 확인', icon: 'hand', run: takeOver }, ...other, stop]
   }
   if (cut.value) return [{ key: 'resume', label: '다시 하기', icon: 'refresh', run: goOnAgain }]
   // (ended needing the person on their PC: the page is kept there — server lib/browser.js keepsPage → content.pcKept)
-  if (ended.value) return [{ key: 'retry', label: '다시 시도', icon: 'refresh', run: retry }, ...(pcKept.value ? [{ key: 'pc', label: '이 PC에서 보기', run: showOnPc }] : [])]
+  if (ended.value) return [need.value === 'left' ? { key: 'go-on', label: '이어서 하기', icon: 'refresh', run: goOn } : { key: 'retry', label: '다시 시도', icon: 'refresh', run: retry }, ...(pcKept.value ? [{ key: 'pc', label: '이 PC에서 보기', run: showOnPc }] : [])]
   return []
 })
 
@@ -393,7 +421,7 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <img v-if="frame?.data" :src="`data:image/jpeg;base64,${frame.data}`" alt="" />
       <div v-else class="blank"><div v-if="noDraw" class="nodraw" data-testid="task-nodraw"><span class="still">{{ onPc ? 'PC 화면을 받지 못하고 있어요 — 작업은 이어서 해요' : '화면을 받지 못하고 있어요 — 작업은 이어서 해요' }}</span>
         <span v-if="liveUpdate" class="upd" data-testid="task-pc-update"><span>PC 앱을 {{ liveUpdate.latest }} 버전으로 올리면 진행 화면이 보여요</span> <a :href="liveUpdate.download" target="_blank" rel="noopener" @click.stop>내려받기</a></span>
-        <button v-if="canMove && !full" class="mv press" data-testid="task-nodraw-move" :disabled="moving" @click.stop="moveServer">서버에서 이어서</button></div><span v-else-if="!bare" :class="running || queued ? 'shimmer-text' : 'still'">{{ running ? '브라우저 여는 중' : queued ? (c.order ? '② 대기 중' : '대기 중') : c.title }}</span></div>
+        <button v-if="canMove && running && !full" class="mv press" data-testid="task-nodraw-move" :disabled="moving" @click.stop="moveServer">서버에서 이어서</button></div><span v-else-if="!bare" :class="running || queued ? 'shimmer-text' : 'still'">{{ running ? '브라우저 여는 중' : queued ? (c.order ? '② 대기 중' : '대기 중') : c.title }}</span></div>
       <span v-if="progressN" class="prog" data-testid="task-progress">진행 중 · {{ progressN }}개 처리</span>
       <div class="rings" aria-hidden="true"><i v-for="r in ripples" :key="r.id" class="ring" :class="r.kind" :style="{ left: r.left, top: r.top }" data-testid="click-ring" /></div>
       <span v-if="whereText && !bare" class="where" :class="{ pc: onPc }" data-testid="task-where">{{ whereText }}</span>
@@ -436,6 +464,8 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       </div>
       <p v-if="qErr" class="aerr" data-testid="task-queue-error">{{ qErr }}</p>
     </div>
+    <!-- stopped in this server's browser, it went on on the person's PC by itself (server lib/browser.js goesToPc) -->
+    <p v-if="wentToPc && !full" class="heard" data-testid="task-went-pc">서버 브라우저에서 막혀 내 PC로 옮겼어요</p>
     <!-- what the person said to it in the chat, as received -->
     <!-- a task the agent started (server lib/agentBrowser.js): where it may make or change things — the sites the person's words name -->
     <!-- (a scheduled run by the sign-in permission the person gave that schedule — server lib/scheduleLogins.js: where it works as them) -->
@@ -490,8 +520,10 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
     <div v-else-if="!full && (needs || ended) && (why || acts.length)" class="ask" :class="{ urgent: needs }" data-testid="task-ask">
       <p v-if="why" class="why" data-testid="task-reason">{{ why }}</p>
       <p v-if="cut?.question" class="asked" data-testid="task-cut-question"><small>끊기기 전에 묻던 것</small><span data-no-i18n>{{ cut.question }}</span></p>
+      <div v-if="leftParts.length" class="asked" data-testid="task-left"><small>남은 일</small><ul data-no-i18n><li v-for="(t, i) in leftParts" :key="i">{{ t }}</li></ul></div>
+      <div v-if="ways.length" class="asked" data-testid="task-ways"><small>이어서 할 수 있는 방법</small><ul><li v-for="(t, i) in ways" :key="i">{{ t }}</li></ul></div>
       <div v-if="acts.length" class="acts">
-        <button v-for="(a, i) in acts" :key="a.key" class="press" :class="i ? 'sub' : 'go'" :data-testid="`task-${a.key}`" :disabled="(a.key === 'resume' && againBusy) || (a.key === 'continue' && continuing)" @click="a.run"><Icon v-if="a.icon && !i" :name="a.icon" :size="18" />{{ a.label }}</button>
+        <button v-for="(a, i) in acts" :key="a.key" class="press" :class="i ? 'sub' : 'go'" :data-testid="`task-${a.key}`" :disabled="(a.key === 'resume' && againBusy) || (['go-pc', 'server'].includes(a.key) && moving) || (a.key === 'continue' && continuing)" @click="a.run"><Icon v-if="a.icon && !i" :name="a.icon" :size="18" />{{ a.label }}</button>
       </div>
       <p v-if="err" class="aerr" data-testid="task-error">{{ err }}</p>
       <p v-if="pcErr" class="aerr" data-testid="task-pc-error">{{ pcErr }}</p>
@@ -505,11 +537,12 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
       <button v-else-if="!takeover" class="pill press" data-testid="task-take-control" @click="takeover = true"><Icon name="hand" :size="16" /> 직접 제어</button>
       <button v-else class="pill press on" data-testid="task-give-back" @click="finishTakeover"><Icon name="check" :size="16" /> 제어 돌려주기</button>
       <button v-if="onPc && (running || needs || pcKept)" class="pill press" data-testid="task-show-pc" @click="showOnPc"><Icon name="expand" :size="16" /> 이 PC에서 보기</button>
+      <button v-if="canPc" class="pill press" data-testid="task-move-pc" :disabled="moving" @click="movePc"><Icon name="refresh" :size="16" /> 내 PC에서 이어서</button>
       <button v-if="canMove" class="pill press" data-testid="task-move-server" :disabled="moving" @click="moveServer"><Icon name="refresh" :size="16" /> 서버에서 이어서</button>
       <button v-if="running || needs || queued" class="pill press" @click="cancel">작업 취소</button>
     </div>
     <p v-if="full && takeErr" class="aerr take" data-testid="task-takeover-error">{{ takeErr }}</p>
-    <p v-if="pcErr && running" class="aerr take" data-testid="task-move-error">{{ pcErr }}</p>
+    <p v-if="pcErr && (running || (full && !inline))" class="aerr take" data-testid="task-move-error">{{ pcErr }}</p>
     <input v-if="full && takeover && touch" ref="kbd" class="kbd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
       placeholder="화면의 칸을 누르고 여기에 입력해요" data-testid="takeover-kbd" @input="onKbInput" @keydown.enter="onKbEnter" />
 
@@ -588,6 +621,10 @@ watch(() => app.clicks[props.msg.id]?.n, () => {
 .opts .acts { margin-top: 4px; }
 .ask .asked { margin: -4px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(127 127 127 / .1); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
 .ask .asked small { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 2px; }
+.ask .asked ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ask .asked li { position: relative; padding-left: 14px; }
+.ask .asked li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-secondary); }
+.ask .asked + .asked { margin-top: -4px; }
 .ask.queue .asked { margin: -4px 0 12px; padding: 10px 12px; border-radius: 14px; background: rgba(127 127 127 / .1); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
 .ask.queue .asked small { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 2px; }
 .ask.queue .acts .go { flex: 1 1 100%; }

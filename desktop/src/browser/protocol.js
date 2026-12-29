@@ -17,11 +17,14 @@ const MAX_PARTS = Math.ceil(MAX_MESSAGE / PART)
 const OPEN = 2
 // begin · idle: a task takes this browser and gives it back (host.js: frames and downloads only in between, the page cleared after)
 // pressedAt: what a 「직접 제어」 press is about to press, read just before it (0.2.14 — the person's browser habits)
+// pdf: the page the task is on, printed to a PDF for the server to keep as the task's file (0.2.14 — host.js pdf: {data, size})
 const OPS = new Set(['open', 'begin', 'idle', 'healthy', 'closeTabs', 'navigate', 'look', 'describe', 'isSecret', 'box', 'click', 'fill', 'fillSecret', 'press', 'scroll',
-  'shot', 'frameShot', 'words', 'text', 'stop', 'attach', 'input', 'pressedAt', 'show', 'close'])
+  'shot', 'pdf', 'frameShot', 'words', 'text', 'stop', 'attach', 'input', 'pressedAt', 'show', 'close'])
 // operations logged only when they fail or take longer than QUIET_SLOW_MS (took)
 const QUIET = new Set(['input', 'pressedAt', 'frameShot'])
 const QUIET_SLOW_MS = 2000
+// (over the host's own ends inside it — hiding the secret fields, the print, showing them again: host.js pdf)
+const PDF_LIMIT_MS = 60_000
 
 // a message out, in pieces when it is long → false when the link would not take it
 function sendBig(send, msg) {
@@ -116,9 +119,9 @@ class BrowserService {
     // time; the host makes one tab however many operations ask at once)
     const tab = op !== 'open' && !['close', 'show', 'idle'].includes(op)
     // (each has an end: an operation stuck in a page that never answers must not hold the ones after it)
-    const ms = op === 'attach' ? 90_000 : op === 'fillSecret' ? 15_000 + String(args.value || '').length * 150 : 45_000
+    const ms = op === 'attach' ? 90_000 : op === 'fillSecret' ? 15_000 + String(args.value || '').length * 150 : op === 'pdf' ? PDF_LIMIT_MS : 45_000
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(Object.assign(new Error(`${op} did not finish within ${Math.round(ms / 1000)} s on this PC`), { timeout: true, limit: ms })), ms)
+      const t = setTimeout(() => reject(Object.assign(new Error(`${op} did not finish within ${Math.round(ms / 1000)} s on this PC`), { timeout: true, limit: ms, ...(op === 'pdf' ? { code: 'pdf-timeout' } : {}) })), ms)
       Promise.resolve().then(() => (tab ? this.driver.ensureTab?.() : null)).then(() => this.driver[op](args))
         .then((v) => { clearTimeout(t); resolve(v) }, (e) => { clearTimeout(t); reject(e) })
     })
@@ -156,4 +159,4 @@ class BrowserService {
   stop() { this.parts.clear(); try { this.driver.close?.({}) } catch { /* gone */ } }
 }
 
-module.exports = { BrowserService, Parts, sendBig, PART, WHOLE, MAX_PARTS, OPEN, OPS }
+module.exports = { BrowserService, Parts, sendBig, PART, WHOLE, MAX_PARTS, OPEN, OPS, PDF_LIMIT_MS }

@@ -55,8 +55,8 @@ test('BQ-T-01 save_pdf: 지금 화면을 인쇄한 PDF 가 비공개 저장소(�
 
 test('BQ-T-02 인쇄하지 못하는 브라우저 · 시간 안에 못 찍은 페이지는 그렇다고 돌려주고, 아무것도 남기지 않는다', async () => {
   const none = async () => { throw new Error('should not keep') }
-  assert.match(await pagePdf({ title: async () => '' }, { files: [] }, 'x', { keep: none, post: none }), /^error: this browser \(the one on the person's PC\) cannot save a page as PDF/)
-  assert.match(await pagePdf({ pdf: async () => null }, { files: [] }, 'x', { keep: none, post: none }), /^error: the page could not be printed as PDF within the time/)
+  assert.match(await pagePdf({ title: async () => '' }, { files: [] }, 'x', { keep: none, post: none }), /^error: the app on the person's PC is an older one that cannot save a page as PDF/)
+  assert.match(await pagePdf({ pdf: async () => null }, { files: [] }, 'x', { keep: none, post: none }), /^error: the page was not printed in time/)
 })
 
 // ---- the upload: a fake Playwright page (its element by number, its file chooser) under the server's driver ----

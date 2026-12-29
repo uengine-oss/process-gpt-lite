@@ -38,6 +38,7 @@ const PS = await import('../lib/projectStore.js')
 const { partOf } = await import('./fixtures/goalsModel.mjs')
 const PG = await import('../lib/projectGoals.js')
 const J = await import('../lib/projectGoalJobs.js')
+const { fakeAgent } = await import('../eval/goalsStart/fakeAgent.mjs')
 const PGS = await import('../lib/projectGoalStore.js')
 const PM = await import('../lib/projectMethods.js')
 const PMS = await import('../lib/projectMilestones.js')
@@ -84,7 +85,7 @@ const CUSTOM = { title: '공장장의 만족', view: 'customer', about: '결정�
 const model = (answer) => { const f = async (...a) => { const s = a[2]?.schema; if (!s?.name.startsWith('goals_wire_')) f.calls.push(a); return typeof answer === 'function' ? answer(...a) : answer.wires ? partOf(answer, s.name, s.schema) : answer }; f.calls = []; return f }
 // 「목표 정하기」, whose work goes on behind: put in, waited for → its result
 async function worked(userId, tid, body, call) {
-  J._test.set({ call })
+  J._test.set({ call, agent: fakeAgent(call) })
   await J.enqueue(userId, tid, body)
   for (;;) { const { job } = await J.read(userId, tid); if (['done', 'failed'].includes(job.status)) { await J._test.idle(); return job.result } await new Promise((r) => setTimeout(r, 20)) }
 }
@@ -547,6 +548,8 @@ test('PGS-U-01 판정은 더하기만, 목표는 메시지 행에 없다', async
   assert.deepEqual(hit(/(update|delete\s+from|truncate)\s+(table\s+)?(only\s+)?(public\.)?pro_project_(check_events|kpi_measures)/i), [])
   assert.deepEqual(hit(/insert\s+into\s+pro_project_kpi_measures/i), ['projectGoalStore.js'])
   assert.deepEqual(hit(/delete\s+from\s+(only\s+)?(public\.)?pro_project_(goals|kpis|checkpoints|alphas|stakeholders)/i), [])
-  assert.deepEqual(hit(/insert\s+into\s+pro_project_check_events/i), ['projectGoalStore.js'])
+  // (the board's store puts in one kind of row only: what the draft found true already, proposed — never a confirmation)
+  assert.deepEqual(hit(/insert\s+into\s+pro_project_check_events/i).sort(), ['projectBoardStore.js', 'projectGoalStore.js'])
+  assert.match(files.find(([f]) => f === 'projectBoardStore.js')[1], /insert into pro_project_check_events\([^)]*\) select \$1, id, 'proposed', 'assistant'/)
   assert.deepEqual(hit(/content\s*(\?|->)\s*'projectGoals'/), [])
 })

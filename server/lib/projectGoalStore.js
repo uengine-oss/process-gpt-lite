@@ -17,7 +17,7 @@ export const SUBJECTS = ['goals', 'alphas', 'stakeholders']
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 const iso = (x) => (x ? new Date(x).toISOString() : null)
 const group = (rows, key) => { const m = new Map(); for (const r of rows) { if (!m.has(r[key])) m.set(r[key], []); m.get(r[key]).push(r) } return m }
-const sourceOf = (e) => e?.messageId || e?.mail || null
+const sourceOf = (e) => e?.messageId || e?.mail || e?.file || null
 const evKey = (e) => `${sourceOf(e)}|${e?.text || ''}`
 
 // ---------- rows → the document ----------
@@ -27,16 +27,18 @@ const mine = (t) => `${t}.tenant_id = p.tenant_id`
 const ALPHA = `join pro_project_alphas a on a.id = s.project_alpha_id and a.project_id = p.id`
 const READ = `select p.goals_ready_at as ready, p.goals_read_up_to as up_to, coalesce(p.goals_fill_until > now(), false) as filling, t.user_id::text as owner,
   (select jsonb_build_object('id', c.id, 'at', c.at) from pro_project_changes c where c.project_id = p.id and ${mine('c')} and c.subject = any($3) order by c.at desc, c.id desc limit 1) as last,
-  ${list(`jsonb_agg(to_jsonb(a) || jsonb_build_object('def', case when d.id is null then null else jsonb_build_object('key', d.key, 'ko', d.title_ko, 'en', d.title_en) end) order by a.ord, a.created_at, a.id`)}
-    from pro_project_alphas a left join pro_alpha_defs d on d.id = a.alpha_def_id where a.project_id = p.id and ${mine('a')}) as alphas,
+  ${list(`jsonb_agg(to_jsonb(a) || jsonb_build_object('def', case when d.id is null then null else jsonb_build_object('key', d.key, 'ko', coalesce(nd.title_ko, d.title_ko), 'en', coalesce(nd.title_en, d.title_en)) end) order by a.ord, a.created_at, a.id`)}
+    from pro_project_alphas a left join pro_alpha_defs d on d.id = a.alpha_def_id
+    left join lateral (select x.title_ko, x.title_en from pro_alpha_defs x join pro_methods n on n.id = x.method_id join pro_methods o on o.id = d.method_id
+      where o.tenant_id = '*' and n.tenant_id = '*' and n.key = o.key and x.key = d.key order by n.version desc limit 1) nd on true where a.project_id = p.id and ${mine('a')}) as alphas,
   ${list(`jsonb_agg(to_jsonb(s) || jsonb_build_object('ko', d.name_ko, 'en', d.name_en) order by s.ord`)}
     from pro_project_alpha_states s ${ALPHA} left join pro_alpha_state_defs d on d.id = s.state_def_id where ${mine('s')}) as states,
   ${list(`jsonb_agg(to_jsonb(c) order by c.ord, c.created_at, c.id`)}
     from pro_project_checkpoints c join pro_project_alpha_states s on s.id = c.project_alpha_state_id ${ALPHA} where ${mine('c')}) as checks,
   ${list(`jsonb_agg(to_jsonb(e) order by e.at, e.id`)}
     from pro_project_check_events e join pro_project_checkpoints c on c.id = e.checkpoint_id join pro_project_alpha_states s on s.id = c.project_alpha_state_id ${ALPHA} where ${mine('e')}) as events,
-  ${list(`jsonb_agg(jsonb_build_object('id', e.id, 'message_id', e.message_id, 'mail_id', e.mail_id, 'quote', e.quote)`)}
-    from pro_project_evidence e where e.project_id = p.id and ${mine('e')} and (e.mail_id is not null or exists (select 1 from pro_messages m where m.id = e.message_id and m.thread_id = p.id))) as evidence,
+  ${list(`jsonb_agg(jsonb_build_object('id', e.id, 'message_id', e.message_id, 'mail_id', e.mail_id, 'file_ref', e.file_ref, 'name', e.name, 'place', e.place, 'quote', e.quote)`)}
+    from pro_project_evidence e where e.project_id = p.id and ${mine('e')} and (e.mail_id is not null or e.file_ref is not null or exists (select 1 from pro_messages m where m.id = e.message_id and m.thread_id = p.id))) as evidence,
   ${list(`jsonb_agg(to_jsonb(g) order by g.ord, g.created_at, g.id`)} from pro_project_goals g where g.project_id = p.id and ${mine('g')}) as goals,
   ${list(`jsonb_agg(to_jsonb(k) order by k.removed_at desc nulls first, k.id`)} from pro_project_kpis k join pro_project_goals g on g.id = k.goal_id where g.project_id = p.id and ${mine('k')}) as kpis,
   ${list(`jsonb_agg(to_jsonb(x) order by x.at, x.id`)}
@@ -89,7 +91,7 @@ export function kpiOf(row, measures, ev, draft = false) {
 }
 
 function build(r) {
-  const ev = new Map(r.evidence.map((e) => [e.id, { ...(e.message_id ? { messageId: e.message_id } : { mail: e.mail_id }), text: e.quote || '' }]))
+  const ev = new Map(r.evidence.map((e) => [e.id, { ...(e.message_id ? { messageId: e.message_id } : e.mail_id ? { mail: e.mail_id } : { file: e.file_ref }), ...(e.name ? { name: e.name } : {}), ...(e.place ? { place: e.place } : {}), text: e.quote || '' }]))
   const states = group(r.states, 'project_alpha_id'), rows = group(r.checks, 'project_alpha_state_id'), events = group(r.events, 'checkpoint_id')
   const checks = new Map(r.checks.map((c) => [c.id, { row: c, doc: checkOf(c, events.get(c.id) || [], ev) }]))
   const names = new Map(), wires = []
@@ -98,8 +100,9 @@ function build(r) {
     const levels = own.map((s) => ({ id: s.id, name: s.name, checks: (rows.get(s.id) || []).filter((c) => !c.retired_at).map((c) => checks.get(c.id).doc) }))
     if (!levels.some((l) => l.checks.length)) continue
     wires.push({ id: a.id, key: a.def?.key || 'custom', view: viewOf(a.area), title: a.title, ...(a.about ? { about: a.about } : {}), ...(a.parent_id ? { parent: a.parent_id } : {}), levels })
-    // (its own version's names, in both languages: a newer version of the method does not rename the levels of a project under way)
-    if (a.def) names.set(a.id, { ko: a.def.ko, en: a.def.en, levels: { ko: own.map((s) => s.ko || s.name), en: own.map((s) => s.en || s.name) } })
+    // (its own version's names, in both languages: a newer version of the method does not rename the levels of a project under way. The row's own name is
+    // the newest one Lite comes with — a.def, READ — unless a person named the row, or the company keeps a table of its own: change goals-board)
+    if (a.def) names.set(a.id, { ko: a.title_by_person ? a.title : a.def.ko, en: a.title_by_person ? a.title : a.def.en, levels: { ko: own.map((s) => s.ko || s.name), en: own.map((s) => s.en || s.name) } })
   }
   const live = new Set(wires.map((w) => w.id)), msKey = new Map(r.milestones.map((m) => [m.id, m.key]))
   const measures = group(r.measures, 'kpi_id'), kpis = new Map(), gone = new Map()
@@ -150,7 +153,7 @@ export async function write(tx, st, next, { byKind = 'person', byUser = null, wi
     if (!sourceOf(e)) return null
     if (evs.has(evKey(e))) return evs.get(evKey(e))
     const [m] = e.messageId ? await tx.q('select created_at from pro_messages where id = $1 and thread_id = $2', [e.messageId, tx.threadId]) : [{ created_at: null }]
-    const id = m ? (await addEvidence(tx, { ...(e.messageId ? { messageId: e.messageId } : { mail: { owner: st.owner, id: e.mail } }), quote: e.text || null, at: m.created_at })).id : null
+    const id = m ? (await addEvidence(tx, { ...(e.messageId ? { messageId: e.messageId } : e.mail ? { mail: { owner: st.owner, id: e.mail } } : { file: e.file }), name: e.name, place: e.place, quote: e.text || null, at: m.created_at })).id : null
     evs.set(evKey(e), id)
     return id
   }
@@ -242,8 +245,9 @@ export async function write(tx, st, next, { byKind = 'person', byUser = null, wi
       if (msId.has(m) && state) want.push({ milestone: msId.get(m), alpha: wireId.get(w), state })
     }
   }
-  await tx.q(`delete from pro_project_milestone_targets x using pro_project_alphas a where a.id = x.project_alpha_id and a.project_id = $1
-    and not exists (select 1 from jsonb_to_recordset($2::jsonb) as w(milestone uuid, alpha uuid) where w.milestone = x.milestone_id and w.alpha = x.project_alpha_id)`, [tx.threadId, JSON.stringify(want)])
+  // (of the wires this document held or holds: a row of the board with nothing to check yet is not in it, and keeps its line)
+  await tx.q(`delete from pro_project_milestone_targets x using pro_project_alphas a where a.id = x.project_alpha_id and a.project_id = $1 and a.id = any($3::uuid[])
+    and not exists (select 1 from jsonb_to_recordset($2::jsonb) as w(milestone uuid, alpha uuid) where w.milestone = x.milestone_id and w.alpha = x.project_alpha_id)`, [tx.threadId, JSON.stringify(want), [...new Set([...(st.doc.draft || st.doc).wires.map((w) => w.id), ...wireId.values()])]])
   if (want.length) {
     await tx.q(`insert into pro_project_milestone_targets(tenant_id, milestone_id, project_alpha_id, project_alpha_state_id) select $1, milestone, alpha, state from jsonb_to_recordset($2::jsonb) as w(milestone uuid, alpha uuid, state uuid)
       on conflict (milestone_id, project_alpha_id) do update set project_alpha_state_id = excluded.project_alpha_state_id`, [tx.tenantId, JSON.stringify(want)])

@@ -1,5 +1,7 @@
 // 「목표 정하기」의 첫 결과까지 — a made-up project with much said in it (room.mjs), the real path (request → job → the first screen), a real model.
 //   . <env of a throwaway database>; node eval/goalsStart/measure.mjs [--model claude-sonnet-5-5] [--effort high] [--runs 3] [--draft] [--show] [--plain (no principles, no milestones)] [--room training|chores (messages only)]
+// The reading and the drafting are the deep agent's in the product; here its tools are used the same way without the service (fakeAgent.mjs), each step one
+// call of the model. The agent itself is measured by read.mjs --deepagents.
 // The model is the `claude` command line of whoever runs it (claudeModel.mjs) — no key is read. --model fake: none is asked (fakeModel.mjs) — only how many
 // calls there are and how much is sent, in characters; nothing is spent. What it makes in the database it takes away.
 //   --usd 1       the most all calls together may cost                       --save <file>   the draft and every call, with what was sent and answered
@@ -29,6 +31,8 @@ const other = ROOMS[arg('room')], plain = other || arg('plain')
 const room = await seed({ q, admin, userId: id, ...(other ? { n: other.length, first: other, withFiles: false, title: '새 프로젝트' } : {}) })
 if (!plain) await PN.editNote(id, room.threadId, { note: { ...PN.emptyNote(), ...NOTE } })
 if (!plain) for (const [d, title] of MILESTONES) await PMS.addItem(id, room.threadId, { title, date: PMS.addDays(PMS.today(), d) })
+const { fakeAgent } = await import('./fakeAgent.mjs'), { chatJson } = await import('../../lib/llm.js')
+J._test.set({ agent: fakeAgent(chatJson) })
 const steps = []
 let drawn = null
 const go = async (body) => {

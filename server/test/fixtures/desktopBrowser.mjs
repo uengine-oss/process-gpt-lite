@@ -5,12 +5,19 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 export const ELECTRON = path.join(root, 'desktop', 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron')
 const MAIN = path.join(root, 'desktop', 'test', 'helpers', 'browser-host.js')
 export const haveElectron = () => fs.existsSync(ELECTRON)
+// a test that shows a window on this machine's screen (「이 PC에서 보기」) runs only with PGL_TEST_VISIBLE_WINDOWS=1 (desktop/test/helpers/windows.js)
+const W = createRequire(import.meta.url)('../../../desktop/test/helpers/windows.js')
+export const VISIBLE = W.VISIBLE
+export const needsWindow = () => (!haveElectron() ? 'desktop/ 에 Electron 이 없다(npm ci)' : VISIBLE ? false : W.WHY)
+// (a plain run: no window may have come on the screen)
+export const showedWindow = (pc) => !VISIBLE && /window on screen/.test(pc?.output() || '')
 
 // env: more for the app (PGL_TEST_BROWSER_PREF — this PC's browser setting, PGL_BROWSER_MAX_DOWNLOAD …)
 export function startDesktopBrowser({ server, token, userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-pc-')), device = '시험 PC', log = process.env.PGL_TEST_LOG === '1', env: more = {} } = {}) {
