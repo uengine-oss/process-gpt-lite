@@ -34,5 +34,7 @@ export function findPii(text, { except = [] } = {}) {
   const count = Object.values(byKind).reduce((s, n) => s + n, 0)
   return { count, kinds: Object.keys(byKind), byKind }
 }
+// each one as it is written there → [{kind, text}] (a draft is not kept with one — lib/learned/draft.js)
+export const piiIn = (text) => PII.flatMap(([kind, re]) => [...String(text || '').matchAll(re)].filter((m) => !KEEP[kind] || KEEP[kind](m[0])).map((m) => ({ kind, text: m[0] })))
 // what the ledger line and a notification title show of the mail's own subject: personal data masked
 export const maskPii = (s) => PII.reduce((t, [kind, re]) => t.replace(re, (m) => (KEEP[kind] && !KEEP[kind](m) ? m : '•••')), String(s || ''))

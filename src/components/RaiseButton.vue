@@ -125,6 +125,8 @@ watch(() => [state.value, shown.value], ([s, on]) => { if (props.turn && sheet.v
 const again = computed(() => !!st.value?.top) // the highest rung already: once more only with what was missing said
 const canGo = computed(() => !!pickKey.value && !busy.value && !spent.value && (!again.value || !!note.value.trim()))
 const named = (t) => toolName(t.tool, isEnglish)
+// (「다시 배우기」 of the card under it: the same press — components/LearnCard.vue)
+defineExpose({ press: () => { if (st.value?.top) open('pick'); else if (!spent.value && next.value && !next.value.locked) go(); else open('pick') } })
 const plans = () => { close(); router.push('/settings/usage') }
 </script>
 

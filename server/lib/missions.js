@@ -258,9 +258,10 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   const { delegate } = await import('./agent.js')
   // (in its own conversation; the agent's history of it starts afresh every few runs — ownConversations.scheduleAgentConversation)
   const agentConv = own ? scheduleAgentConversation(own.conversationId, await runNumber(s)) : null
+  const { calledWay, words } = await import('./learned/ways.js').then((LW) => LW.calledIn(user, s.prompt)).catch(() => ({ calledWay: null, words: '' }))
   // every tool the run used, kept with the run whether or not it had something to say (lib/teamJobs/deliver.js: what a teammate may be sent)
   const toolsUsed = new Set()
-  const msg = await delegate({ user, session, threadId, text, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual, toolsUsed,
+  const msg = await delegate({ user, session, threadId, text: text + words, calledWay, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual, toolsUsed,
     schedule: { id: s.id, trigger, ...(by ? { by } : {}) },
     ...(own ? { pin: { ...pinOf(own), agent: agentConv }, background: true } : {}) })
   // listed in the chat's 대화 once it has something to show (a run that found nothing new posts nothing and does not move it up)
@@ -366,6 +367,23 @@ export function inScheduleTenant(s, fn) {
   const run = () => asUser(s.user_id, fn, jobOf('schedule_run'))
   return s.tenant_id ? withTenant(s.tenant_id, run) : run()
 }
+// what a skill's scheduled run is given → {own: the private copy to read, offWay: a learned way not to be used and why, gitSkills}
+// deepagents pins a skill from a leading '/skill-name'; cli-agent installs the tenant skills
+// into the run's project (.claude/skills, .agents/skills), so it is named instead.
+// a private skill (lib/folders/skills.js) is not installed: the owner's run reads its copy
+export async function skillGiven(user, skill, cli) {
+  // (a learned way that is put away, or off for the company: whichever agent runs it does without it and says so)
+  const offWay = await import('./learned/ways.js').then((LW) => LW.offCalled(user, `/${skill}`)).catch(() => null)
+  if (offWay?.skill === skill) return { own: null, offWay, gitSkills: null }
+  // (by its whole name: one whose name only starts the same is another skill)
+  const mine = cli ? null : await privateSkillFor(user, `/${skill}`).catch(() => null)
+  const own = mine?.name === skill ? mine : null
+  // cli-agent installs only the skills of its own skill folders (SKILLS_DIRS: one tenant's, set when it
+  // starts), and a private skill's copy is in deepagents' workspace: the run takes this tenant's skill —
+  // private or shared — from its skill folder's repository instead (cli-agent's git_skills), and only it
+  const folder = cli ? await ensureSkillFolder(skill).catch((e) => { console.warn('[mission] skill folder', skill, e.message); return null }) : null
+  return { own, offWay: null, gitSkills: folder?.repo_path ? { [skill]: folder.repo_path } : null }
+}
 async function runMissionAs(s, trigger, opts = {}) {
   const [run] = await q(`insert into pro_mission_runs(schedule_id, trigger) values ($1,$2) returning *`, [s.id, trigger])
   emit(s.user_id, 'mission', { scheduleId: s.id, run })
@@ -379,19 +397,12 @@ async function runMissionAs(s, trigger, opts = {}) {
     const input = { ...s.params, seen: s.state?.seen || [], now: now() }
     const ask = L(`사용자에게 되묻지 말고 이 스킬의 절차대로 끝까지 실행해 주세요.\n입력:\n${JSON.stringify(input, null, 1)}\n${RESULT_LINE}`,
       `Run this skill's procedure to the end without asking the user anything.\nInput:\n${JSON.stringify(input, null, 1)}\n${RESULT_LINE_EN}`)
-    // deepagents pins a skill from a leading '/skill-name'; cli-agent installs the tenant skills
-    // into the run's project (.claude/skills, .agents/skills), so it is named instead.
-    // a private skill (lib/folders/skills.js) is not installed: the owner's run reads its copy
     const cli = s.agent?.orch === 'cliagents'
-    const own = cli ? null : await privateSkillFor(user, `/${s.skill}`).catch(() => null)
-    // cli-agent installs only the skills of its own skill folders (SKILLS_DIRS: one tenant's, set when it
-    // starts), and a private skill's copy is in deepagents' workspace: the run takes this tenant's skill —
-    // private or shared — from its skill folder's repository instead (cli-agent's git_skills), and only it
-    const folder = cli ? await ensureSkillFolder(s.skill).catch((e) => { console.warn('[mission] skill folder', s.skill, e.message); return null }) : null
-    const gitSkills = folder?.repo_path ? { [s.skill]: folder.repo_path } : null
+    const { own, offWay, gitSkills } = await skillGiven(user, s.skill, cli)
     // a skill that reads an outside service gets the same fallback order as a chat turn (API → public → browser → what is missing)
     const { connectorHint } = await import('./agent.js')
-    const message = (own ? L(`다음 스킬 문서의 절차대로 실행하세요: ${own.path} (같은 폴더의 파일도 참고). ${ask}`, `Follow the procedure in this skill document: ${own.path} (see the files in the same folder too). ${ask}`)
+    const message = (offWay ? L(`배운 방식 '${s.skill}' 은(는) 지금 쓰지 않아요 — ${offWay.why}. 이 방식 없이 할 수 있는 데까지 하고, 결과 첫 줄에 이 까닭을 적으세요. ${ask}`, `The learned way '${s.skill}' is not in use — ${offWay.why}. Do what can be done without it, and say so in the first line of the result. ${ask}`)
+      : own ? L(`다음 스킬 문서의 절차대로 실행하세요: ${own.path} (같은 폴더의 파일도 참고). ${ask}`, `Follow the procedure in this skill document: ${own.path} (see the files in the same folder too). ${ask}`)
       : cli
       ? L(`프로젝트에 설치된 \`${s.skill}\` 스킬을 읽고 사용하세요. ${ask}`, `Read and use the \`${s.skill}\` skill installed in the project. ${ask}`)
       : `/${s.skill} ${ask}`) + connectorHint(`${s.skill} ${JSON.stringify(s.params || {})}`) + marketHint(`${s.skill} ${JSON.stringify(s.params || {})}`) + langInstruction()
