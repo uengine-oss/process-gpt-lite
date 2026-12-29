@@ -58,16 +58,16 @@ export async function settle(job) {
   if (rows.length) emit(String(job.user_id), 'notifications', {})
   return rows.length
 }
-/** Home's list (notify.js listFor): does that run still wait? A run that ended, or whose terminal this server no longer has, does not — its
- *  notice goes (a wait that ended while the server was off is told by nobody). Just after a start, or while a desktop's terminal came back a
- *  moment ago and its screen is not read yet, it is kept. */
+/** Home's list (notify.js listFor): does that run still wait? A run that ended does not, nor one whose terminal is here and waits for nothing — its
+ *  notice goes (a wait that ended while the server was off is told by nobody). A terminal that came back a moment ago (its screen not read
+ *  yet) keeps it, and so does one this server does not have: another server may have it, or its PC is off — it goes when the run ends. */
 const SETTLING_MS = 120_000
-export async function stillWaiting(url, { up = process.uptime() * 1000, now = Date.now() } = {}) {
+export async function stillWaiting(url, { now = Date.now() } = {}) {
   const id = RUN.exec(String(url || ''))?.[1]
   const job = id ? await J.byId(id) : null
   if (!job || job.state !== 'running') return false
   const S = R.find(T(), job.kind === 'chat' ? 'chat' : 'step', job.id)
-  return S ? !!S.need || now - S.openedAt < SETTLING_MS : up < SETTLING_MS
+  return S ? !!S.need || now - S.openedAt < SETTLING_MS : true
 }
 /** a kind's hooks for relay.js: byId(ref) → the job · note(job, what) → its card said again · urlOf(job) → where its card is */
 export const hooks = ({ byId, note, urlOf }) => ({

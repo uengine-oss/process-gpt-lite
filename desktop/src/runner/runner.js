@@ -237,7 +237,8 @@ class Runner extends EventEmitter {
     if (msg.type === 'pty-input') {
       const x = this.sessions.get(String(msg.sid || ''))
       if (!x || !this.owns(msg.byId)) return
-      if (msg.auto === true) x.S.press(String(msg.data ?? '').slice(0, 64)); else this.typeInto(x, msg.data)
+      // (its person typed there in the last minute — in this app's own window the server does not see it: the screen is theirs)
+      if (msg.auto === true) { if (Date.now() - (x.typedAt || 0) > 60_000) x.S.press(String(msg.data ?? '').slice(0, 64)) } else this.typeInto(x, msg.data)
       return
     }
     if (msg.type === 'pty-resize') { const x = this.sessions.get(String(msg.sid || '')); if (x) x.S.resize(msg.cols, msg.rows); return }

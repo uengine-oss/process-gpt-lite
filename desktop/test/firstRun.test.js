@@ -150,6 +150,12 @@ test('화면에서 고른 것(pty-input auto): 첫 메시지 전 화면에만 �
   try {
     await until(() => log().some((l) => l.shown))
     await say('\r', { byId: 'someone' })
+    // (its person typed in this app's own window just now: the screen is theirs)
+    r.sessions.get(s.id).typedAt = Date.now()
+    await say('\r')
+    await new Promise((d) => setTimeout(d, 200))
+    assert.equal(log().some((l) => l.picked), false)
+    r.sessions.get(s.id).typedAt = 0
     await say('\x1b[B'); await say('\r')
     await until(() => log().some((l) => l.picked))
     assert.equal(log().find((l) => l.picked).picked, 'Continue')

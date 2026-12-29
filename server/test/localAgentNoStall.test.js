@@ -327,6 +327,7 @@ test('카드는 「실행 중」 대신 무엇을 기다리는지, 알림은 그
     // a permission: the notice does not carry the command (a lock screen shows it)
     await N.notify({ ...job, proc_inst_id: 'p2' }, { kind: 'ask', ask: { kind: 'permission', tool: 'Bash', brief: 'curl https://example.test/secret' } }, '/routines/p2')
     assert.doesNotMatch(JSON.stringify(await rows()), /curl/)
+    // (a run this server has no terminal of — another server's, or a PC that is off — keeps its notice)
     // Home's list: a run that is gone does not wait any more
     assert.equal(await N.stillWaiting(`${url}?run=${crypto.randomUUID()}`), false)
     assert.equal(await N.stillWaiting(url), false)
