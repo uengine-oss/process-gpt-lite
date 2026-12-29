@@ -1,0 +1,104 @@
+{
+  "about": "이 change 가 만든 기능이 모델을 어떻게 부르는지 적은 기록. 전문은 적지 않는다(보드가 path 에서 읽는다). after 는 바로 앞 단계의 id 들 — 앞이 같으면 나란히 부른다. when 은 그때만 부르는 조건, retry 는 다시 부르는 때, kind 가 person 이면 사람이 끼는 자리. in 의 limit 은 넣는 자료의 한도.",
+  "features": [
+    {
+      "name": "",
+      "note": "",
+      "steps": [
+        {
+          "id": "local-start-pick",
+          "name": "",
+          "after": [],
+          "when": "",
+          "retry": "",
+          "model": "",
+          "maxTokens": null,
+          "temperature": null,
+          "called": {
+            "path": "",
+            "name": ""
+          },
+          "prompts": [
+            {
+              "path": "skills/process-discovery/prompts/local-start-pick.md",
+              "seen": "7acc298a96"
+            }
+          ],
+          "in": [
+            {
+              "what": "",
+              "limit": ""
+            }
+          ],
+          "out": {
+            "what": "",
+            "schema": ""
+          },
+          "change": ""
+        },
+        {
+          "id": "local-start-wait",
+          "name": "",
+          "after": [],
+          "when": "",
+          "retry": "",
+          "model": "",
+          "maxTokens": null,
+          "temperature": null,
+          "called": {
+            "path": "",
+            "name": ""
+          },
+          "prompts": [
+            {
+              "path": "skills/process-discovery/prompts/local-start-wait.md",
+              "seen": "030601d8da"
+            }
+          ],
+          "in": [
+            {
+              "what": "",
+              "limit": ""
+            }
+          ],
+          "out": {
+            "what": "",
+            "schema": ""
+          },
+          "change": ""
+        },
+        {
+          "id": "local-turn-wait",
+          "name": "",
+          "after": [],
+          "when": "",
+          "retry": "",
+          "model": "",
+          "maxTokens": null,
+          "temperature": null,
+          "called": {
+            "path": "",
+            "name": ""
+          },
+          "prompts": [
+            {
+              "path": "skills/process-discovery/prompts/local-turn-wait.md",
+              "seen": "5a843c031d"
+            }
+          ],
+          "in": [
+            {
+              "what": "",
+              "limit": ""
+            }
+          ],
+          "out": {
+            "what": "",
+            "schema": ""
+          },
+          "change": ""
+        }
+      ]
+    }
+  ]
+}

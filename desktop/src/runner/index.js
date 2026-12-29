@@ -110,6 +110,8 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       clis: Object.fromEntries(Object.entries(caps).map(([k, c]) => [k, { label: C.CLIS[k].label, installed: c.installed, version: c.version, loggedIn: c.loggedIn, runnable: c.runnable,
         autoMode: k === 'claude-code' ? (Array.isArray(c.permissionModes) ? c.permissionModes.includes('auto') : null) : k === 'codex' ? (typeof c.approveForMe === 'boolean' ? c.approveForMe : null) : null }])),
       running: runner.status(), terminal: runner.interactive(),
+      // (0.2.15 — process steps follow the 「권한 확인」 setting too: the settings page says so)
+      stepPermission: true,
     }
   }
   async function detect() {
