@@ -26,9 +26,9 @@ test('되풀이되는 문장: 파일의 share 이상(그리고 minFiles 개 이�
 })
 
 test('같은 자리의 글: 파일마다 다른 부분은 「…」, 같은 부분은 고정 글', () => {
-  const p = commonPattern(['경남대학교 피지컬 AI PBL | 고모텍 물류 최적화 과제 정의서', '경남대학교 피지컬 AI PBL | 디케이 RPA 과제 정의서'])
-  assert.equal(p.pattern, '경남대학교 피지컬 AI PBL | … 과제 정의서')
-  assert.deepEqual(p.fixed, ['경남대학교 피지컬 AI PBL |', '과제 정의서'])
+  const p = commonPattern(['가람대학교 피지컬 AI PBL | 가온텍 물류 최적화 과제 정의서', '가람대학교 피지컬 AI PBL | 나루테크 RPA 과제 정의서'])
+  assert.equal(p.pattern, '가람대학교 피지컬 AI PBL | … 과제 정의서')
+  assert.deepEqual(p.fixed, ['가람대학교 피지컬 AI PBL |', '과제 정의서'])
   // 파일 이름은 _ 로 나눈다: 연차계산_박도윤_20260112 · 연차계산_김서연_20260101
   const n = commonPattern(['연차계산_박도윤_20260112', '연차계산_김서연_20260101'], '_')
   assert.equal(n.pattern, '연차계산_…')
@@ -40,16 +40,16 @@ test('같은 자리의 글: 파일마다 다른 부분은 「…」, 같은 부�
 const facts = (o) => ({ kind: 'docx', name: 'x.docx', header: [], footer: [], body: [], slides: [], master: [], images: [], ...o })
 
 test('후보(규칙만): 파일 둘 — 같은 머리글 그림 · 머리글의 같은 부분 · 되풀이 문장 · 제목 · 파일 이름', () => {
-  const A = facts({ name: '고모텍 PBL 과제 정의서.docx', header: ['경남대학교 PBL | 고모텍 과제 정의서'], footer: ['작성일: ____ | 더웨이'], images: [{ where: 'header', hash: 'logo1', size: 4096, media: 'image1.png' }, { where: 'body', hash: 'chart', size: 900, media: 'image2.png' }],
-    body: ['고모텍 물류 최적화 PBL', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.', '고모텍의 창고 동선을 다룹니다.'] })
-  const B = facts({ name: '디케이 PBL 과제 정의서.docx', header: ['경남대학교 PBL | 디케이 과제 정의서'], footer: ['작성일: ____ | 더웨이'], images: [{ where: 'header', hash: 'logo1', size: 4096, media: 'image1.png' }],
-    body: ['디케이 RPA PBL', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.', '디케이의 엑셀 수작업을 다룹니다.'] })
-  const c = candidatesOf([A, B], { fileNames: ['고모텍 PBL 과제 정의서.docx', '디케이 PBL 과제 정의서.docx'], form: 'PBL 과제 정의서.docx' }, R)
+  const A = facts({ name: '가온텍 PBL 과제 정의서.docx', header: ['가람대학교 PBL | 가온텍 과제 정의서'], footer: ['작성일: ____ | 새길'], images: [{ where: 'header', hash: 'logo1', size: 4096, media: 'image1.png' }, { where: 'body', hash: 'chart', size: 900, media: 'image2.png' }],
+    body: ['가온텍 물류 최적화 PBL', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.', '가온텍의 창고 동선을 다룹니다.'] })
+  const B = facts({ name: '나루테크 PBL 과제 정의서.docx', header: ['가람대학교 PBL | 나루테크 과제 정의서'], footer: ['작성일: ____ | 새길'], images: [{ where: 'header', hash: 'logo1', size: 4096, media: 'image1.png' }],
+    body: ['나루테크 RPA PBL', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.', '나루테크의 엑셀 수작업을 다룹니다.'] })
+  const c = candidatesOf([A, B], { fileNames: ['가온텍 PBL 과제 정의서.docx', '나루테크 PBL 과제 정의서.docx'], form: 'PBL 과제 정의서.docx' }, R)
   const by = (k) => c.filter((x) => x.kind === k)
   assert.equal(by('image').length, 1, '두 파일에 같은 머리글 그림 하나(본문의 그림은 한 파일에만)')
   assert.equal(by('image')[0].hash, 'logo1')
-  assert.equal(by('header')[0].text, '경남대학교 PBL | … 과제 정의서')
-  assert.equal(by('footer')[0].text, '작성일: ____ | 더웨이')
+  assert.equal(by('header')[0].text, '가람대학교 PBL | … 과제 정의서')
+  assert.equal(by('footer')[0].text, '작성일: ____ | 새길')
   assert.deepEqual(by('phrase').map((x) => x.text), ['이 문서는 학생들이 직접 작성하는 제출 양식입니다.'])
   assert.equal(by('title')[0].text, '… PBL')
   // (파일 이름은 _ · 빈칸으로 나눠 견준다 — 점검은 띄어쓰기 · _ 를 보지 않는다)
@@ -60,24 +60,24 @@ test('후보(규칙만): 파일 둘 — 같은 머리글 그림 · 머리글의 
 
 test('후보(규칙만): 엑셀은 되풀이되는 짧은 칸(칸 이름 · 고르기 목록)이 아니라 문장 · 회사 정보만', () => {
   const sheet = (who) => facts({ kind: 'xlsx', name: `${who}_견적서.xlsx`, body: ['견적총금액 [원/VAT별도]', '2. 서비스 지원시간', who, '본 견적은 발행일로부터 30일간 유효하며 부가세는 별도입니다.', '문의: help@uengine.org'] })
-  const c = candidatesOf([sheet('LGD'), sheet('SKT')], { fileNames: ['LGD_견적서.xlsx', 'SKT_견적서.xlsx'], form: '견적서.xlsx' }, R)
+  const c = candidatesOf([sheet('HBD'), sheet('NRT')], { fileNames: ['HBD_견적서.xlsx', 'NRT_견적서.xlsx'], form: '견적서.xlsx' }, R)
   assert.deepEqual(c.filter((x) => x.kind === 'phrase').map((x) => x.text), ['본 견적은 발행일로부터 30일간 유효하며 부가세는 별도입니다.', '문의: help@uengine.org'])
 })
 
 test('후보(규칙만): 파일 하나 — 머리글 · 바닥글 줄, 첫 · 끝 문단의 회사 정보 같은 줄만(본문 문장은 아니다)', () => {
-  const A = facts({ name: '제안서_클라우드아이크_20261019.docx', images: [{ where: 'first-page', hash: 'logo', size: 2048, media: 'image1.png' }, { where: 'body', hash: 'pic', size: 999, media: 'image2.png' }],
-    body: ['클라우드아이크 귀중 — Process GPT 도입 제안', '1. 고객 현황과 니즈', '고객사의 요청을 정리했어요.', '6. 문의', '유엔진솔루션즈 전화: 02-567-8301', '이메일: help@uengine.org 본사: 서울 서초구'] })
-  const c = candidatesOf([A], { fileNames: ['제안서_클라우드아이크_20261019.docx'], form: '제안서.docx' }, R)
+  const A = facts({ name: '제안서_구름아이티_20261019.docx', images: [{ where: 'first-page', hash: 'logo', size: 2048, media: 'image1.png' }, { where: 'body', hash: 'pic', size: 999, media: 'image2.png' }],
+    body: ['구름아이티 귀중 — Process GPT 도입 제안', '1. 고객 현황과 니즈', '고객사의 요청을 정리했어요.', '6. 문의', '유엔진솔루션즈 전화: 02-567-8301', '이메일: help@uengine.org 본사: 서울 서초구'] })
+  const c = candidatesOf([A], { fileNames: ['제안서_구름아이티_20261019.docx'], form: '제안서.docx' }, R)
   assert.deepEqual(c.filter((x) => x.kind === 'image').map((x) => x.hash), ['logo'], '한 파일이면 첫 쪽 · 머리글의 그림만')
   const phrases = c.filter((x) => x.kind === 'phrase').map((x) => x.text)
   assert.ok(phrases.includes('유엔진솔루션즈 전화: 02-567-8301'))
-  assert.ok(phrases.includes('클라우드아이크 귀중 — Process GPT 도입 제안'), '「귀중」은 회사 문서의 고정 꼴')
+  assert.ok(phrases.includes('구름아이티 귀중 — Process GPT 도입 제안'), '「귀중」은 회사 문서의 고정 꼴')
   assert.ok(!phrases.includes('고객사의 요청을 정리했어요.'))
   assert.equal(c.find((x) => x.kind === 'filename').fixed[0], '제안서')
 })
 
 test('모델 답은 받은 후보에만: 지어낸 id 는 버리고, keep:false 는 빼고, 파일 하나면 본문 문장은 꼭 지킬 것이 아니다', () => {
-  const cands = [{ id: 'c1', kind: 'image', where: 'header', text: '그림', files: 1, of: 1 }, { id: 'c2', kind: 'phrase', where: 'last-page', text: '문의: 02-000', files: 1, of: 1 }, { id: 'c3', kind: 'header', where: 'header', text: '고모텍 과제', files: 1, of: 1 }]
+  const cands = [{ id: 'c1', kind: 'image', where: 'header', text: '그림', files: 1, of: 1 }, { id: 'c2', kind: 'phrase', where: 'last-page', text: '문의: 02-000', files: 1, of: 1 }, { id: 'c3', kind: 'header', where: 'header', text: '가온텍 과제', files: 1, of: 1 }]
   const ans = { items: [{ id: 'c1', keep: true, name: '회사 로고', mandatory: true, why: '머리글 그림' }, { id: 'c2', keep: true, name: '문의처', mandatory: true }, { id: 'c3', keep: false }, { id: 'c9', keep: true, name: '지어낸 것', mandatory: true }] }
   const items = judgedItems(cands, ans, { lowConfidence: true })
   assert.deepEqual(items.map((x) => x.id), ['c1', 'c2'])
@@ -89,7 +89,7 @@ test('모델 답은 받은 후보에만: 지어낸 id 는 버리고, keep:false 
 })
 
 test('모델에 가는 글: 사람 이름 · 고객 이름 · 연락처는 가린다', () => {
-  const customers = customersOf(['LGD_26년MA견적서_유엔진솔루션즈.xlsx', 'LGD_27년MA견적서_업체명변경.xlsx'], '유지보수 견적서.xlsx')
+  const customers = customersOf(['HBD_26년MA견적서_유엔진솔루션즈.xlsx', 'HBD_27년MA견적서_업체명변경.xlsx'], '유지보수 견적서.xlsx')
   assert.ok(customers.includes('유엔진솔루션즈') || customers.includes('업체명변경'))
   const t = maskText('유지보수 영업대표 정하윤 전무 · 010-1234-5678 · kim@example.com · 고객 달빛커피', { customers: ['달빛커피'], people: R.people })
   assert.ok(!/정하윤/.test(t) && !/010-1234/.test(t) && !/kim@example/.test(t) && !/달빛커피/.test(t), t)
@@ -113,21 +113,21 @@ test('이 일이 쓰는 양식: 관리자가 고른 것 → 일 정의의 양식
 test('형식 규칙 점검(글): 꼭 지킬 것만 — 자리의 글 · 고정 부분 · 양식의 그림 · 파일 이름', () => {
   const items = [
     { id: 'c1', kind: 'image', where: 'header', name: '회사 로고', hash: 'logo1', mandatory: true },
-    { id: 'c2', kind: 'header', where: 'header', name: '머리글', text: '경남대 PBL | … 과제 정의서', fixed: ['경남대 PBL |', '과제 정의서'], mandatory: true },
+    { id: 'c2', kind: 'header', where: 'header', name: '머리글', text: '가람대 PBL | … 과제 정의서', fixed: ['가람대 PBL |', '과제 정의서'], mandatory: true },
     { id: 'c3', kind: 'phrase', where: 'last-page', name: '문의처', text: '문의: 02-000-0000', mandatory: true },
     { id: 'c4', kind: 'phrase', where: 'body', name: '안내', text: '있으면 좋은 글', mandatory: false },
     { id: 'c5', kind: 'filename', where: 'name', name: '파일 이름', text: '… 과제 정의서.docx', fixed: ['과제 정의서'], mandatory: true },
   ]
-  const ok = checkFormat(items, facts({ header: ['경남대 PBL | 한빛 과제 정의서'], body: ['본문', '문의 : 02-000-0000'], images: [{ where: 'header', hash: 'logo1' }] }), '한빛 과제 정의서.docx')
+  const ok = checkFormat(items, facts({ header: ['가람대 PBL | 한빛 과제 정의서'], body: ['본문', '문의 : 02-000-0000'], images: [{ where: 'header', hash: 'logo1' }] }), '한빛 과제 정의서.docx')
   assert.deepEqual(ok.map((x) => [x.id, x.ok]), [['c1', true], ['c2', true], ['c3', true], ['c5', true]])
   const bad = checkFormat(items, facts({ header: ['한빛 과제'], body: ['본문'], images: [{ where: 'header', hash: 'other' }] }), '한빛.docx')
   assert.deepEqual(bad.map((x) => [x.id, x.ok]), [['c1', false], ['c2', false], ['c3', false], ['c5', false]])
   assert.match(bad[0].note, /달라요/)
-  assert.match(bad[1].note, /경남대 PBL/)
+  assert.match(bad[1].note, /가람대 PBL/)
 })
 
 test('형식 규칙 스킬 글: 꼭 지킬 것 · 있으면 좋은 것, 파일 하나면 낮은 확신이라고', () => {
-  const md = skillText({ task: '진행현황 공유', form: 'PBL 과제 정의서.docx', type: 'docx', items: [{ name: '회사 로고', kind: 'image', where: 'header', text: '그림 image1.png · 4KB', mandatory: true, files: 1, of: 1 }, { name: '안내문', kind: 'phrase', where: 'body', text: '이 문서는 제출 양식입니다.', mandatory: false }], source: { n: 1, files: [{ name: '고모텍.docx' }], lowConfidence: true } })
+  const md = skillText({ task: '진행현황 공유', form: 'PBL 과제 정의서.docx', type: 'docx', items: [{ name: '회사 로고', kind: 'image', where: 'header', text: '그림 image1.png · 4KB', mandatory: true, files: 1, of: 1 }, { name: '안내문', kind: 'phrase', where: 'body', text: '이 문서는 제출 양식입니다.', mandatory: false }], source: { n: 1, files: [{ name: '가온텍.docx' }], lowConfidence: true } })
   assert.match(md, /^---\nname: format-진행현황-공유-pbl-과제-정의서\n/)
   assert.match(md, /kind: format/)
   assert.match(md, /## 꼭 지킬 것\n1\. 회사 로고 — 머리글에 양식의 그림/)
@@ -140,7 +140,7 @@ test('엑셀 머리글 · 바닥글 코드는 글로', () => {
 })
 
 test('도구 없이 문단 채우기: 첫 글 조각이 글을 받고 나머지는 비운다, 더한 문단은 그림 없이 같은 모양, 형식 규칙의 글이 든 문단은 그대로', () => {
-  const p = '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>고모텍</w:t></w:r><w:r><w:drawing>PIC</w:drawing></w:r><w:r><w:t xml:space="preserve"> 물류</w:t></w:r></w:p>'
+  const p = '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>가온텍</w:t></w:r><w:r><w:drawing>PIC</w:drawing></w:r><w:r><w:t xml:space="preserve"> 물류</w:t></w:r></w:p>'
   const s = setParagraphText(p, 'w', '한빛 & 강의')
   assert.match(s, /<w:b\/><\/w:rPr><w:t xml:space="preserve">한빛 &amp; 강의<\/w:t>/)
   assert.match(s, /<w:drawing>PIC<\/w:drawing>/)
@@ -201,15 +201,15 @@ test('단계가 내놓는 문서 형식: 일 정의의 outputs 에서', () => {
 // ---------- 앞 건의 값: 양식 파일에 남아 온 지난 건의 이름 · 날짜 ----------
 const W = (t) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`
 const row = (cells) => `<w:tr>${cells.map((c) => `<w:tc>${c ? W(c) : '<w:p/>'}</w:tc>`).join('')}</w:tr>`
-// a form file as the last case sent it: 고모텍's 과제 정의서, its header naming 고모텍, a long body that pushes the header past the cap
+// a form file as the last case sent it: 가온텍's 과제 정의서, its header naming 가온텍, a long body that pushes the header past the cap
 async function lastCaseDocx({ filler = 0 } = {}) {
   const zip = new JSZip()
-  const body = [W('고모텍 물류 최적화 PBL'), W('팀별 과제 정의서 작성 양식 | 2026년 11월 10일 수업용'), W('이 문서는 학생들이 직접 작성하는 제출 양식입니다.'),
-    `<w:tbl>${row(['팀명 / 분반', '1팀'])}${row(['팀원·학번·담당 역할', '김현석 / 강수용'])}${row(['과제명(잠정)', '물류 최적화'])}${row(['구분', '내용'])}${row(['대상 기업', '비교 시사점'])}${row(['제출일 / 버전', '26.11.10'])}</w:tbl>`,
+  const body = [W('가온텍 물류 최적화 PBL'), W('팀별 과제 정의서 작성 양식 | 2026년 11월 10일 수업용'), W('이 문서는 학생들이 직접 작성하는 제출 양식입니다.'),
+    `<w:tbl>${row(['팀명 / 분반', '1팀'])}${row(['팀원·학번·담당 역할', '김서연 / 박도윤'])}${row(['과제명(잠정)', '물류 최적화'])}${row(['구분', '내용'])}${row(['대상 기업', '비교 시사점'])}${row(['제출일 / 버전', '26.11.10'])}</w:tbl>`,
     ...Array.from({ length: filler }, (_, k) => W(`설명 문단 ${k + 1}번입니다.`))].join('')
   zip.file('word/document.xml', `<w:document><w:body>${body}</w:body></w:document>`)
-  zip.file('word/header1.xml', `<w:hdr>${W('경남대학교 피지컬 AI PBL  |  고모텍 물류 최적화 과제 정의서')}</w:hdr>`)
-  zip.file('word/footer1.xml', `<w:ftr>${W('더웨이(The Way) | 문의 02-000-0000')}</w:ftr>`)
+  zip.file('word/header1.xml', `<w:hdr>${W('가람대학교 피지컬 AI PBL  |  가온텍 물류 최적화 과제 정의서')}</w:hdr>`)
+  zip.file('word/footer1.xml', `<w:ftr>${W('새길(New Road) | 문의 02-000-0000')}</w:ftr>`)
   return zip.generateAsync({ type: 'nodebuffer' })
 }
 const linesOf = (parts) => parts.flatMap((p) => p.paras.map((x) => ({ text: x.text, part: x.part, cell: x.cell, row: x.row, col: x.col })))
@@ -226,72 +226,72 @@ test('채울 문단: 머리글 · 바닥글과 앞 건의 값이 든 문단은 �
 
 test('앞 건의 값(규칙): 파일 이름의 고객 부분 · 다른 파일과 같은 자리에서 다른 글 · 칸 이름 옆의 값 · 첫 문단의 날짜 — 열 이름 · 틀 · 이 건의 말은 빠진다', async () => {
   const { parts } = await docParagraphs(await lastCaseDocx(), 'docx')
-  const other = facts({ header: ['경남대학교 피지컬 AI PBL | 디케이 RPA 과제 정의서'], body: ['디케이 RPA PBL', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.'] })
-  const got = sourceCaseStrings({ form: '과제 정의서.docx', templateName: '고모텍.docx', lines: linesOf(parts), others: [other], fileNames: ['고모텍 PBL 과제 정의서.docx', '디케이 PBL 과제 정의서.docx'], R })
+  const other = facts({ header: ['가람대학교 피지컬 AI PBL | 나루테크 RPA 과제 정의서'], body: ['나루테크 RPA PBL', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.'] })
+  const got = sourceCaseStrings({ form: '과제 정의서.docx', templateName: '가온텍.docx', lines: linesOf(parts), others: [other], fileNames: ['가온텍 PBL 과제 정의서.docx', '나루테크 PBL 과제 정의서.docx'], R })
   const by = Object.fromEntries(got.map((x) => [x.text, x.why]))
-  assert.equal(by['고모텍'], 'name')
-  assert.equal(by['고모텍 물류 최적화'], 'differs', '머리글에서 디케이 파일과 다른 부분')
-  assert.equal(by['1팀'], 'label'); assert.equal(by['김현석'], 'label'); assert.equal(by['강수용'], 'label')
+  assert.equal(by['가온텍'], 'name')
+  assert.equal(by['가온텍 물류 최적화'], 'differs', '머리글에서 나루테크 파일과 다른 부분')
+  assert.equal(by['1팀'], 'label'); assert.equal(by['김서연'], 'label'); assert.equal(by['박도윤'], 'label')
   assert.equal(by['물류 최적화'], 'label', '과제명 칸의 값은 낱말이어도')
   assert.equal(by['26.11.10'], 'label')
   assert.equal(by['2026년 11월 10일'], 'date')
-  for (const no of ['디케이', 'PBL', '비교 시사점', '내용', '더웨이(The Way)', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.']) assert.ok(!(no in by), no)
+  for (const no of ['나루테크', 'PBL', '비교 시사점', '내용', '새길(New Road)', '이 문서는 학생들이 직접 작성하는 제출 양식입니다.']) assert.ok(!(no in by), no)
   // 이 건의 요청에 있는 글은 앞 건의 값이 아니다 · 같은 양식의 모든 파일에 있는 글도
-  const same = sourceCaseStrings({ form: '과제 정의서.docx', templateName: '고모텍.docx', lines: linesOf(parts), fileNames: ['고모텍 PBL 과제 정의서.docx', '디케이 PBL 과제 정의서.docx'], caseText: '고모텍 1팀 후속 과제', R })
-  assert.ok(!same.some((x) => x.text === '고모텍' || x.text === '1팀'))
-  const everywhere = sourceCaseStrings({ form: '과제 정의서.docx', lines: linesOf(parts), others: [facts({ body: ['1팀 · 김현석 · 강수용 · 26.11.10'] })], R })
-  assert.ok(!everywhere.some((x) => ['1팀', '김현석', '26.11.10'].includes(x.text)))
+  const same = sourceCaseStrings({ form: '과제 정의서.docx', templateName: '가온텍.docx', lines: linesOf(parts), fileNames: ['가온텍 PBL 과제 정의서.docx', '나루테크 PBL 과제 정의서.docx'], caseText: '가온텍 1팀 후속 과제', R })
+  assert.ok(!same.some((x) => x.text === '가온텍' || x.text === '1팀'))
+  const everywhere = sourceCaseStrings({ form: '과제 정의서.docx', lines: linesOf(parts), others: [facts({ body: ['1팀 · 김서연 · 박도윤 · 26.11.10'] })], R })
+  assert.ok(!everywhere.some((x) => ['1팀', '김서연', '26.11.10'].includes(x.text)))
   // 「작성일: 26.11.05」 같은 한 줄 안의 칸
   const inline = sourceCaseStrings({ form: '기업분석표.docx', lines: [{ text: '기업명: 한빛정밀     팀: 2팀     작성일: 26.11.05     작성자: ____', part: 'body' }], R })
   assert.deepEqual(inline.map((x) => x.text), ['한빛정밀', '2팀', '26.11.05'])
 })
 
 test('남은 앞 건의 값: 그 글이 든 문단, 형식 규칙이 지키는 문단은 표시, 단계 결과의 못 지킨 점검 한 줄', () => {
-  const parts = [{ paras: [{ i: 0, part: 'body', text: '한빛정밀 공정 개선 PBL' }, { i: 1, part: 'header', text: '경남대 PBL | 고모텍 과제 정의서' }, { i: 2, part: 'footer', text: '더웨이 · 고모텍 협력' }] }]
-  const left = leftoversOf(parts, ['고모텍', '26.11.10'], ['더웨이 · 고모텍 협력'])
-  assert.deepEqual(left.map((x) => [x.i, x.found, x.fixed]), [[1, ['고모텍'], false], [2, ['고모텍'], true]])
+  const parts = [{ paras: [{ i: 0, part: 'body', text: '한빛정밀 공정 개선 PBL' }, { i: 1, part: 'header', text: '가람대 PBL | 가온텍 과제 정의서' }, { i: 2, part: 'footer', text: '새길 · 가온텍 협력' }] }]
+  const left = leftoversOf(parts, ['가온텍', '26.11.10'], ['새길 · 가온텍 협력'])
+  assert.deepEqual(left.map((x) => [x.i, x.found, x.fixed]), [[1, ['가온텍'], false], [2, ['가온텍'], true]])
   assert.equal(leftoverCheck({ left: [] }), null)
-  const c = leftoverCheck({ left: ['고모텍'], leftWhere: ['머리글'], leftFixed: false })
+  const c = leftoverCheck({ left: ['가온텍'], leftWhere: ['머리글'], leftFixed: false })
   assert.deepEqual([c.item, c.ok, c.kind], ['앞 건의 값', false, 'leftover'])
-  assert.equal(c.note, '앞 건의 이름이 남았어요: 고모텍 — 머리글')
-  assert.match(leftoverCheck({ left: ['고모텍'], leftWhere: ['바닥글'], leftFixed: true }).note, /형식 규칙의 꼭 지킬 글 안/)
+  assert.equal(c.note, '앞 건의 이름이 남았어요: 가온텍 — 머리글')
+  assert.match(leftoverCheck({ left: ['가온텍'], leftWhere: ['바닥글'], leftFixed: true }).note, /형식 규칙의 꼭 지킬 글 안/)
   // 규칙이 못 찾으면 모델이 적은 것: 양식에 있고 · 이 건의 말이 아니고 · 형식 규칙의 글이 아닌 것만
-  assert.deepEqual(modelCaseStrings(['고모텍', '없는 이름', '더웨이', '한빛정밀'], { lines: [{ text: '고모텍 과제 · 더웨이 · 한빛정밀' }], keep: ['더웨이(The Way)'], caseText: '한빛정밀 요청' }), ['고모텍'])
+  assert.deepEqual(modelCaseStrings(['가온텍', '없는 이름', '새길', '한빛정밀'], { lines: [{ text: '가온텍 과제 · 새길 · 한빛정밀' }], keep: ['새길(New Road)'], caseText: '한빛정밀 요청' }), ['가온텍'])
 })
 
 test('양식 채우기: 모델이 머리글을 두고 가면 그 문단만 한 번 더 묻고, 그래도 남으면 남았다고 — 형식 규칙의 글은 그대로', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docfill-'))
-  const p = path.join(dir, '고모텍.docx')
+  const p = path.join(dir, '가온텍.docx')
   fs.writeFileSync(p, await lastCaseDocx({ filler: 30 }))
   const input = { form: '과제 정의서.docx', case: { subject: '한빛정밀 공정 개선 과제', body: '한빛정밀 2팀', customer: '한빛정밀' } }
-  const source = { fileNames: ['고모텍 PBL 과제 정의서.docx', '디케이 PBL 과제 정의서.docx'] }
+  const source = { fileNames: ['가온텍 PBL 과제 정의서.docx', '나루테크 PBL 과제 정의서.docx'] }
   const asked = []
   // first answer: only the body title (the header stays); asked again: it fixes what it is shown
   const fixer = async (inp) => {
     asked.push(inp)
-    if (!inp.left) return { paragraphs: [{ i: inp.paragraphs.find((x) => x.text === '고모텍 물류 최적화 PBL').i, text: '한빛정밀 공정 개선 PBL' }], summary: '제목을 바꿨어요' }
-    return { paragraphs: inp.paragraphs.map((x) => ({ i: x.i, text: x.text.replace(/고모텍 물류 최적화|고모텍/g, '한빛정밀 공정 개선').replace('1팀', '2팀').replace(/김현석|강수용/g, '____').replace('물류 최적화', '공정 개선').replace(/26\.11\.10|2026년 11월 10일/g, '____') })) }
+    if (!inp.left) return { paragraphs: [{ i: inp.paragraphs.find((x) => x.text === '가온텍 물류 최적화 PBL').i, text: '한빛정밀 공정 개선 PBL' }], summary: '제목을 바꿨어요' }
+    return { paragraphs: inp.paragraphs.map((x) => ({ i: x.i, text: x.text.replace(/가온텍 물류 최적화|가온텍/g, '한빛정밀 공정 개선').replace('1팀', '2팀').replace(/김서연|박도윤/g, '____').replace('물류 최적화', '공정 개선').replace(/26\.11\.10|2026년 11월 10일/g, '____') })) }
   }
   const ok = await fillDocument({ template: { name: '과제 정의서.docx', path: p }, kind: 'docx', input, ask: fixer, max: 8, source, rules: R })
-  assert.ok(asked[0].source_case.includes('고모텍'), '모델에 앞 건의 값을 알린다')
+  assert.ok(asked[0].source_case.includes('가온텍'), '모델에 앞 건의 값을 알린다')
   assert.ok(asked[0].paragraphs.some((x) => x.part === 'header'), '머리글도 보낸다')
-  assert.ok(asked[1].left.includes('고모텍') && asked[1].paragraphs.some((x) => x.part === 'header'))
+  assert.ok(asked[1].left.includes('가온텍') && asked[1].paragraphs.some((x) => x.part === 'header'))
   assert.deepEqual(ok.left, [])
   assert.equal(ok.retried > 0, true)
   const f = await docFacts('x.docx', ok.buf)
-  assert.ok(!/고모텍/.test([...f.header, ...f.body].join('\n')), f.header.join())
-  assert.equal(f.footer[0], '더웨이(The Way) | 문의 02-000-0000')
+  assert.ok(!/가온텍/.test([...f.header, ...f.body].join('\n')), f.header.join())
+  assert.equal(f.footer[0], '새길(New Road) | 문의 02-000-0000')
   // a model that never changes the header: what stays is reported, never passed silently
-  const lazy = async (inp) => (inp.left ? { paragraphs: [] } : { paragraphs: [{ i: inp.paragraphs.find((x) => x.text === '고모텍 물류 최적화 PBL').i, text: '한빛정밀 공정 개선 PBL' }] })
+  const lazy = async (inp) => (inp.left ? { paragraphs: [] } : { paragraphs: [{ i: inp.paragraphs.find((x) => x.text === '가온텍 물류 최적화 PBL').i, text: '한빛정밀 공정 개선 PBL' }] })
   const bad = await fillDocument({ template: { name: '과제 정의서.docx', path: p }, kind: 'docx', input, ask: lazy, max: 8, source, rules: R })
-  assert.ok(bad.left.includes('고모텍') && bad.leftWhere.includes('머리글'))
-  assert.match(leftoverCheck(bad).note, /^앞 건의 이름이 남았어요: .*고모텍/)
+  assert.ok(bad.left.includes('가온텍') && bad.leftWhere.includes('머리글'))
+  assert.match(leftoverCheck(bad).note, /^앞 건의 이름이 남았어요: .*가온텍/)
   // a format rule's fixed text that holds the old name: kept as it is (not asked again) and reported
-  const keepHeader = ['경남대학교 피지컬 AI PBL | 고모텍 물류 최적화 과제 정의서']
+  const keepHeader = ['가람대학교 피지컬 AI PBL | 가온텍 물류 최적화 과제 정의서']
   const asked2 = []
   const kept = await fillDocument({ template: { name: '과제 정의서.docx', path: p }, kind: 'docx', input, keep: keepHeader, ask: async (inp) => { asked2.push(inp); return fixer(inp) }, max: 8, source, rules: R })
   const f2 = await docFacts('x.docx', kept.buf)
-  assert.equal(f2.header[0], '경남대학교 피지컬 AI PBL | 고모텍 물류 최적화 과제 정의서', '형식 규칙의 꼭 지킬 글은 그대로')
+  assert.equal(f2.header[0], '가람대학교 피지컬 AI PBL | 가온텍 물류 최적화 과제 정의서', '형식 규칙의 꼭 지킬 글은 그대로')
   assert.ok(!(asked2[1]?.paragraphs || []).some((x) => x.part === 'header'), '지키는 문단은 다시 묻지 않는다')
   assert.equal(kept.leftFixed, true)
   assert.match(leftoverCheck(kept).note, /형식 규칙의 꼭 지킬 글 안/)

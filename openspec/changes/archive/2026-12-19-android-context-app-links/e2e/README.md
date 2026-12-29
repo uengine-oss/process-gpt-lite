@@ -17,7 +17,7 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/conte
 |---|---|---|
 | 강남역 스타벅스 약속에서 길 안내 | F-PL-02 · AN-E(네이버 지도 대역이 받은 링크) | `f-pl-02-phone.png` · `an-e-02-naver-standin.png` · `an-e.txt` |
 | 온라인 회의에는 단추가 없다 | F-PL-01 · PL-U-01 · AN-E | `f-pl-01-desk.png` |
-| 1시간 뒤 알림 카드에서 길 안내 | F-PL-04 · PL-W-05 · AN-E | `f-pl-04-phone-notices.png` · `an-e-03-notice.png` |
+| 1시간 뒤 알림 카드에서 길 안내 | F-PL-04 · PL-W-05 · AN-E | `f-pl-04-phone-notices.png` · AN-E 사진은 이름이 보여 뺐음 |
 | 출장 준비 카드에서 길 안내 | F-PL-04 · AN-E(휴대폰에 맡기기 → Google 지도) | `f-pl-04-phone-trip.png` · `an-e-04-geo-maps.png` |
 | 다른 사람의 약속 | PL-I-04 | `integration-after-088.txt` |
 | 판단 사례 | PL-U-01(`server/test/agenda-place-cases.json` 10건) · PL-M(남음) | — |
@@ -26,8 +26,8 @@ cd e2e && RT_WORKERS=1 npx playwright test --project=feature tests/feature/conte
 | 회사가 길 안내를 껐다 | PL-U-05 · PL-U-08 · PL-U-09 | — |
 | 본사 7층 대회의실 | F-PL-01 · PL-I-04 | `f-pl-01-desk-ask.png` |
 | 안내할 곳 없어요 · 장소가 바뀌면 답을 다시 받는다 · 받지 않는 답 | PL-U-05 · PL-I-04 | `integration-after-088.txt` |
-| 처음 누르면 고르고 기억한다 | F-PL-02 · AN-E | `f-pl-02-phone-pick.png` · `an-e-01-pick.png` |
-| 고른 앱이 이 휴대폰에 없다 | F-PL-03 · AN-E | `f-pl-03-phone-dark-missing.png` · `an-e-05-missing.png` |
+| 처음 누르면 고르고 기억한다 | F-PL-02 · AN-E | `f-pl-02-phone-pick.png` · AN-E 사진은 이름이 보여 뺐음 |
+| 고른 앱이 이 휴대폰에 없다 | F-PL-03 · AN-E | `f-pl-03-phone-dark-missing.png` · AN-E 사진은 이름이 보여 뺐음 |
 | 정해진 값만 받는다 · 두 설정은 서로 지우지 않는다 | PL-U-08 · PL-I-05 · F-PL-03 | `f-pl-03-phone-dark-settings.png` |
 | PC 에서 지도에서 보기 · 길 안내를 모르는 옛 앱 | F-PL-01 · PL-W-01 | `f-pl-01-desk.png` |
 | 메일 약속의 장소에 주소가 섞여 있다 | PL-U-02 · PL-U-04 | — |

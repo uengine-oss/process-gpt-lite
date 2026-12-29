@@ -9,7 +9,7 @@ test('줄기 안의 건은 한 덩어리, gapDays 넘게 끊기면 다음 덩어
   const c = chunksOf([
     { id: 'a', from: d(0), to: d(2), stream: '한빛 견적' }, { id: 'b', from: d(10), to: d(12), stream: '한빛 견적' },
     { id: 'c', from: d(80), to: d(81), stream: '한빛 견적' }, { id: 'r', from: d(1), to: d(1), stream: null },
-    { id: 'x', from: d(3), to: d(4), stream: '경남대 강의' },
+    { id: 'x', from: d(3), to: d(4), stream: '가람대 강의' },
   ], 45)
   assert.equal(c.get('a'), c.get('b'))
   assert.notEqual(c.get('c'), c.get('a'))

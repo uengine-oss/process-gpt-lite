@@ -189,7 +189,7 @@ export async function getTask(key) {
 
 // the attachments the company's mail shows for this work (most frequent first) and whether a template file is at hand.
 // One form is the attachments that hold the same thing: the same template file, the same name before the customer part
-// (「견적서_달빛커피.xlsx」 → 견적서), or — a real mailbox names files by customer first (「바이켐_AI 도입_제안서.docx」) —
+// (「견적서_달빛커피.xlsx」 → 견적서), or — a real mailbox names files by customer first (「다온켐_AI 도입_제안서.docx」) —
 // mostly the same labels (rules.forms.sameLabels). A form whose name is not a kind of document is named by the model
 // from its file names and labels (the skill's prompts/name-form.md).
 // model: true — every such form not named before is named by the model (and the name kept); false — none is (a list: the
@@ -252,7 +252,7 @@ const formNames = new Map()
 // a form's group of attachments by its file names (at most 6, sorted) — pro_form_names.names_key
 const fileNamesOf = (its) => [...new Set(its.map((it) => it.f.name))].slice(0, 6)
 const namesKey = (its) => fileNamesOf(its).slice().sort().join('|')
-// the rule's name for a form whose file names do not start with a kind of document (「바이켐_AI 도입_제안서.docx」): the part of its
+// the rule's name for a form whose file names do not start with a kind of document (「다온켐_AI 도입_제안서.docx」): the part of its
 // file names that says one (제안서 — the most frequent), else the file's first part
 export function ruleFormName(names, stem = '') {
   const n = new Map()
