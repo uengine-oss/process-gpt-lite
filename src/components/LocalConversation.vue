@@ -335,9 +335,10 @@ watch(done, (d) => { if (answering.value && d.has(answering.value)) answering.va
       </template>
       <!-- the CLI waits in its terminal before it takes the first message (the server read its screen) -->
       <div v-if="wait" class="ask startwait" data-test="local-run-wait" :data-key="wait.key || ''">
-        <b class="q">{{ agentName }}{{ josa(agentName) }} 시작하기 전에 터미널에서 답을 기다려요</b>
+        <b class="q">{{ agentName }}{{ josa(agentName) }} {{ wait.mid ? '일하던 중에 터미널에서 답을 기다려요' : '시작하기 전에 터미널에서 답을 기다려요' }}</b>
         <small v-if="wait.explain" class="sub explain" data-test="local-run-wait-explain">{{ wait.explain }}</small>
-        <small v-if="wait.consent" class="sub consent" data-test="local-run-wait-consent">허락을 묻는 화면이에요 — 내용을 읽고 직접 골라 주세요</small>
+        <small v-if="wait.consent" class="sub consent" data-test="local-run-wait-consent">사람이 정해야 하는 화면이에요. 내용을 읽고 직접 골라 주세요</small>
+        <small v-if="wait.tried" class="sub" data-test="local-run-wait-tried">자동으로 골라 보았지만 화면이 넘어가지 않았어요</small>
         <small v-if="wait.limited" class="sub" data-test="local-run-wait-limited">설명 한도에 닿아 화면만 보여요</small>
         <pre v-if="wait.lines?.length" ref="screenBox" class="screen" data-test="local-run-wait-screen">{{ wait.lines.join('\n') }}</pre>
         <div v-if="owner" class="keys" data-test="local-run-wait-keys">

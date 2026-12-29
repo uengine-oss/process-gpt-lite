@@ -33,6 +33,15 @@
 //   FAKE_TUI_PASTE_WRAP=1   a message that came as a bracketed paste is recorded as <pasted_content id="…">…</pasted_content>
 //   FAKE_TUI_PASTE_WRAP=id  as Claude Code 2.1.341 records it (the 2026-12-14 recording): the closing tag carries the id too —
 //                           <pasted_content id="df70">…</pasted_content id="df70">
+//                           (IS_DEMO=1 in its environment: it skips them, its config stays as it is — 2.1.332 · 2.1.350 · 2.1.358, 2026-12-29)
+//   FAKE_TUI_DEFAULT_ASK=1  2.1.358: started with --permission-mode auto | acceptEdits while the settings in force name another defaultMode, it
+//                           asks right after SessionStart 「Make auto mode your default permission mode?」 — what is pasted then is lost, Enter
+//                           takes 「Yes」 and writes defaultMode into its settings.json ({defaultAsk} in the log); the session's --settings with
+//                           the same defaultMode: it does not ask
+//   FAKE_TUI_SCREENS=json   screens it stops at before it can take input, one after another: [{text, options: [label], at: highlighted
+//                           (0-based), stay: true (Enter does nothing), sameAgain: n}] — ↑ ↓ move the highlight, Enter or a number takes it
+//                           ({screen, picked} in the log). A file path works too.
+//   HANG <title> :: <a> | <b>   (a directive) such a screen in the middle of a turn, that no hook tells about
 //   FAKE_TUI_SLOW_START=ms  a spinner for that long before it can take input (output keeps coming)
 const fs = require('node:fs')
 const path = require('node:path')
@@ -111,6 +120,21 @@ function tool(name, input, { fields = null, result = 'ok', use = null, isError =
 // a dialog of the CLI (a permission, a choice): the next keys are its own; → the key that closed it
 let dialog = null
 const ask = () => new Promise((resolve) => { dialog = resolve })
+// a menu on its own screen (a first-run question): → the option taken. stay: Enter leaves it as it is
+let menu = null
+function menuOf({ text = '', options = [], at = 0, stay = false, name = 0 }) {
+  return new Promise((resolve) => {
+    const draw = () => screen(`\x1b[2J\x1b[H ${text}\n\n${options.map((o, i) => ` ${i === at ? '\x1b[36m❯' : ' '} ${i + 1}. ${o}\x1b[0m`).join('\n')}\n\n Enter to confirm · Esc to cancel\n`)
+    const take = (i) => { if (stay) { log({ session, screen: name, stayed: options[i] }); return } menu = null; log({ session, screen: name, picked: options[i] ?? null }); resolve(options[i] ?? null) }
+    log({ session, screen: name, shown: text.slice(0, 80) })
+    draw()
+    menu = (k) => {
+      if (k === 'A' || k === 'B') { at = (at + (k === 'A' ? -1 : 1) + options.length) % Math.max(1, options.length); draw() }
+      else if (k === '\r') take(at)
+      else if (/[1-9]/.test(k) && options[Number(k) - 1]) take(Number(k) - 1)
+    }
+  })
+}
 function say(text) {
   screen(`\x1b[37m⏺\x1b[0m ${text}\n`)
   if (kind === 'claude') record({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'text', text }] } })
@@ -297,6 +321,9 @@ async function work(text) {
       fs.mkdirSync(path.dirname(inside(rel)), { recursive: true })
       fs.writeFileSync(inside(rel), `${Object.values(answers).join('\n')}\n`)
       summary.push(`고른 것: ${Object.values(answers).join(', ')}`)
+    } else if ((d = /^HANG (.+?) :: (.+)$/.exec(line))) {
+      const got = await menuOf({ text: d[1], options: d[2].split('|').map((o) => o.trim()), name: 'hang' })
+      summary.push(`고른 것: ${got}`)
     } else if ((d = /^MCP ([A-Za-z0-9_-]+)\.([A-Za-z0-9_]+) :: (.*)$/.exec(line))) {
       let input = {}
       try { input = JSON.parse(d[3]) } catch { input = {} }
@@ -364,6 +391,8 @@ function feed(chunk) {
     }
     if (s.startsWith('\x1b[200~')) { paste = ''; s = s.slice(6); continue }
     // (a dialog takes the next key: a number, or Esc on its own)
+    // (a menu takes every key: arrows, a number, Enter)
+    if (menu) { const m = /^\x1b(?:\[[0-9;?]*|O)([A-Za-z~])/.exec(s); const k = m ? m[1] : s[0]; s = s.slice(m ? m[0].length : 1); menu(k); continue }
     if (dialog && (s[0] === '\x1b' ? !/^\x1b\[/.test(s) : /[0-9\r]/.test(s[0]))) { const f = dialog; dialog = null; f(s[0]); s = s.slice(1); continue }
     // (an escape sequence is skipped; Esc on its own — what Claude Code stops a turn with, Lite's 「멈추기」 — is logged, nothing more)
     if (s[0] === '\x1b') { const m = /^\x1b\[[0-9;?]*[A-Za-z~]/.exec(s); if (!m) log({ session, esc: true }); s = s.slice(m ? m[0].length : 1); continue }
@@ -388,6 +417,7 @@ async function onboarding() {
   const file = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude'), '.claude.json')
   const conf = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {} } catch { return {} } }
   if (conf().hasCompletedOnboarding) return
+  if (process.env.IS_DEMO) { log({ session, onboarding: 'skipped' }); return }
   const enter = () => new Promise((r) => { onTrust = r })
   log({ session, onboarding: 'theme' })
   screen('\x1b[2J\x1b[H\x1b[38;5;174m ✻ Welcome to Claude Code v2.1.332\x1b[0m\n\n Let\'s get started.\n\n \x1b[1mChoose the text style that looks best with your terminal\x1b[0m\n'
@@ -420,6 +450,12 @@ async function main() {
     trusted = conf.projects?.[key]?.hasTrustDialogAccepted === true
   } else trusted = args.some((a, i) => args[i - 1] === '-c' && a.includes(JSON.stringify(cwd)) && a.endsWith('trust_level="trusted"'))
   if (kind === 'claude' && process.env.FAKE_TUI_FIRST_RUN === '1') await onboarding()
+  if (process.env.FAKE_TUI_SCREENS) {
+    const v = process.env.FAKE_TUI_SCREENS
+    const list = JSON.parse(v.trim().startsWith('[') ? v : fs.readFileSync(v, 'utf8'))
+    for (let i = 0; i < list.length; i++) await menuOf({ ...list[i], name: i })
+    screen('\x1b[2J\x1b[H')
+  }
   if (!trusted) {
     log({ session, trustAsked: true })
     screen('Do you trust the files in this folder?\n❯ 1. Yes, I trust this folder   2. No, exit\nEnter to confirm\n')
@@ -430,8 +466,18 @@ async function main() {
   for (let t = 0, i = 0; t < slow; t += 150, i++) { screen(`\r${'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[i % 10]} Starting…`); await sleep(150) }
   if (slow) screen('\n')
   screen(`\x1b[1m✻ ${kind === 'claude' ? 'Claude Code' : 'OpenAI Codex'} (fake)\x1b[0m · ${session.slice(0, 8)}\n\x1b[1m❯\x1b[0m `)
-  if (kind === 'claude') fire('SessionStart', { source: arg('--resume') ? 'resume' : 'startup' })
-  else {
+  if (kind === 'claude') {
+    fire('SessionStart', { source: arg('--resume') ? 'resume' : 'startup' })
+    const mode = arg('--permission-mode')
+    let own = null
+    try { own = JSON.parse(fs.readFileSync(arg('--settings'), 'utf8')).permissions?.defaultMode || null } catch { /* none */ }
+    if (process.env.FAKE_TUI_DEFAULT_ASK === '1' && ['auto', 'acceptEdits'].includes(mode) && own !== mode) {
+      log({ session, defaultAsk: mode })
+      const got = await menuOf({ text: 'Make auto mode your default permission mode?', options: ['Yes, make auto mode my default', 'No, keep my current default'], name: 'default' })
+      if (/^Yes/.test(got || '')) fs.writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'auto' } }))
+      screen('\x1b[1m❯\x1b[0m ')
+    }
+  } else {
     const flags = new Set(['-c', '-C', '--cd', '-s', '--sandbox', '--config', '-m', '--model'])
     const pos = args.filter((a, i) => !a.startsWith('-') && !flags.has(args[i - 1]) && !(args[0] === 'resume' && i <= 1))
     if (pos.length) setTimeout(() => submit(pos[pos.length - 1]), 100)
