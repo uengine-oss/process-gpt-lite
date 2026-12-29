@@ -6349,3 +6349,32 @@ cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle
 | 720 · 390 · 어둡게 · 영어 | — | F-DGU-06 · F-DGA-03 | feature | ✅ |
 | 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --after` | 재기 | ✅ 54번 중 53번(98%) · 절반 2.7초 · 95% 7.9초. 고치기 전 42번(78%). 지어낸 자료, 묶음 1의 물음만(record.md) |
 | 다시 세지 못한 통계와 뜻을 알 수 없는 물음은 사람의 말로만 알림(계획의 어디가 틀렸는지는 모델에게만) | D14 | `data-shelf` 「되살리는 사이 칸이 …」 · `company-data` 「다른 시스템의 DB 를 …」 | DB | ✅ |
+
+### 225. 브라우저 작업이 내 PC에서도 PDF로 저장하고, 막히면 내 PC로 이어 가고, 남은 일이 있으면 끝났다고 하지 않음 (변경 `openspec/changes/browser-finish-across-pc`(ADR `design.md`), 스펙 델타 `browser-handoff` · `agent-browser` · `room-rules`)
+
+사이트 · 글 · 파일은 모두 지어낸 것이고 모델은 대본이다. PC 쪽은 실제 데스크톱 코드(Electron)다.
+
+```bash
+cd server && node --test test/browserWays.test.js test/agentBrowserSentLink.test.js   # BW-U-01~09 · SL-U-01~07
+cd server && node --test --test-force-exit test/browser-across-pc.test.js             # AP-E-01~12 (로컬 DB, desktop/ 의 npm ci)
+cd desktop && node --test test/browserPdf.test.js                                     # 숨은 창의 PDF
+cd e2e && npx playwright test tests/feature/browser-finish-across-pc.spec.js          # F-BFP-01~06
+```
+
+브라우저 시험은 평소에 창을 하나도 띄우지 않는다. 창이 보여야 하는 시험(「이 PC에서 보기」 · 최소화 · 손으로 누르기)은 「보이는 창이 필요해 건너뜀」으로 남는다. 창이 필요한 시험까지 돌리려면 `PGL_TEST_VISIBLE_WINDOWS=1` 을 준다. 고치는 동안에는 주지 않고, 검수 요청 직전에 한 번 켜고 돌려 결과를 record.md 에 적는다. 데스크톱 CI(`desktop.yml`)는 늘 켜고 돌린다.
+
+```bash
+cd server && PGL_TEST_VISIBLE_WINDOWS=1 node --test --test-force-exit test/browserDriver.test.js test/browser-local.test.js test/browser-stuck-handoff.local.test.js   # 검수 요청 직전에 한 번
+cd desktop && PGL_TEST_VISIBLE_WINDOWS=1 node --test test/browserPdf.test.js
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 서버에서 막힘 → 내 PC로 한 번 저절로 → PDF → 노트 사이트가 `%PDF-` 를 받음 → 끝남 | 녹화 12-28 | AP-E-01 | 통합(Electron) | ✅ |
+| 두 브라우저의 할 수 있는 일이 같다, 다르면 시험이 실패 | 녹화 12-28 | BW-U-01 · browserDriver 공통 PDF | 단위 · 통합 | ✅ |
+| PC에서 PDF: 비밀 칸 가림 · 시간 넘김 · 너무 큼 · 옛 앱 | 녹화 12-28 | desktop browserPdf · BW-U-02 · AP-E-07 | 단위 · 통합 | ✅ |
+| 저절로 옮기지 않는 경우(서버를 고름 · 예약 · 읽기만 · 이미 옮김 · PC가 바쁨 · 열리지 않음) | design 결정 | BW-U-03 · AP-E-05 · 09 | 단위 · 통합 | ✅ |
+| 「내 PC에서 이어서」: PC를 켜면 생김 · 다른 사람은 못 옮김 · 두 번 눌러도 한 번 · 서버로 되돌리기 | design 결정 | AP-E-04 · 06 · F-BFP-03 · 04 | 통합 · 화면 | ✅ |
+| 남은 일이 있으면 완료가 아님, 남은 일과 고를 수 있는 길, 이어서 하기는 처음 목표를 이어받음 | 녹화 12-28 | BW-U-04~07 · 09 · AP-E-07 · 08 · F-BFP-01 · 02 | 단위 · 통합 · 화면 | ✅ |
+| 보낸 링크의 사이트는 내 PC에서만 묻지 않고 열기 · 저장, 다른 사이트 · 페이지 속 링크 · 남이 보낸 링크 · 쓰는 동작은 그대로 | A-1228-02 | SL-U-01~07 · BW-U-08 · AP-E-02 · 03 · 10~12 | 단위 · 통합 | ✅ |
+| 바뀐 끝내기 물음을 실제 모델로 | design 「남은 일」 | `server/eval/browserGoal/measure.mjs` | 실제 모델 | 아직 |

@@ -1648,10 +1648,11 @@ app.post('/api/browser/queue', auth, async (req, res) => {
 // 다시 시도 on a card whose step stalled (content.stall): that step is left and the turn starts again from a fresh look
 app.post('/api/browser/retry', auth, (req, res) => { res.json({ ok: browser.retryStep(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined) }) })
 // a browser task on the person's PC (lib/browser.js routeTo): 「서버에서 이어서」 (to: 'server') — one paused because the PC went off, one
-// working there now, or one in line for it · 「PC가 다시 켜지면」 (to: 'wait') — a paused one
+// working there now, or one in line for it · 「PC가 다시 켜지면」 (to: 'wait') — a paused one ·
+// 「내 PC에서 이어서」 (to: 'pc') — one in this server's browser that waits for a sign-in or a check
 app.post('/api/browser/route', auth, async (req, res) => {
-  const to = req.body?.to === 'server' ? 'server' : req.body?.to === 'wait' ? 'wait' : null
-  if (!to) return res.status(400).json({ error: 'to: server | wait' })
+  const to = ['server', 'wait', 'pc'].includes(req.body?.to) ? req.body.to : null
+  if (!to) return res.status(400).json({ error: 'to: server | wait | pc' })
   res.json({ ok: await browser.routeTo(req.user.id, req.body?.taskId ? String(req.body.taskId) : undefined, to) })
 })
 // 「이 PC에서 보기」: the browser on the person's PC shows its window there (on: false hides it)

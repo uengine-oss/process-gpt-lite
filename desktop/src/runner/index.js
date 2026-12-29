@@ -51,6 +51,9 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       // pressed, never a key or a value, never on a sign-in page — for the person's browser habits; and the 「직접 제어」 press is read first,
       // as the server's own browser does: browser/host.js hand · pressedAt — change browser-learn-from-pc-view)
       handSteps: !!browser,
+      // (0.2.14: that browser prints the page it is on to a PDF, as the server's own does — save_pdf; an older desktop has no such
+      // operation, and the server takes another way there: browser/host.js pdf — change browser-finish-across-pc)
+      browserPdf: !!browser,
       // (0.2.8: a chat run's CLI gets the Process GPT tools — 「스킬을 등록할까요?」 · 「폴더를 올릴까요?」; liteFolders: it can upload the
       // folder a card names — the champion folders' engine is on)
       liteTools: !!desk, liteFolders: !!(desk && folderStore),

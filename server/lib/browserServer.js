@@ -396,7 +396,12 @@ class PageDriver {
   stop() { return within(this.page.evaluate(() => window.stop()), 2000, null) }
   // the page on screen as a PDF, as the site prints it (this browser is headless Chromium, which prints; the page is the person's
   // signed-in one) — bounded like an action
-  pdf() { return within(this.page.pdf({ format: 'A4', printBackground: true }), STEP.actMs, null) }
+  // (fails with the same codes as the browser on the person's PC — browserRemote.js pdf)
+  async pdf() {
+    const buf = await within(this.page.pdf({ format: 'A4', printBackground: true }).catch((e) => { throw Object.assign(e, { code: 'pdf-failed' }) }), STEP.actMs, null)
+    if (!buf?.length) throw Object.assign(new Error('the page was not printed in time'), { code: 'pdf-timeout' })
+    return buf
+  }
   // a file (a path on this machine) into a file field, or through the file picker the control opens
   async attach(i, file, _name, expectedUrl = '') {
     const page = this.page

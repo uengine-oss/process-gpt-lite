@@ -11,6 +11,7 @@ const { app } = require('electron')
 const path = require('node:path')
 const { createLocalRunner } = require('../../src/runner')
 const { createBrowserHost } = require('../../src/browser/host')
+const { watchWindows } = require('./windows')
 
 if (process.env.PGL_DESKTOP_USER_DATA) app.setPath('userData', path.resolve(process.env.PGL_DESKTOP_USER_DATA))
 // (a download the person starts in the shown window between tasks goes to this folder — never the real Downloads in a test)
@@ -18,8 +19,11 @@ if (process.env.PGL_TEST_DOWNLOADS) app.setPath('downloads', path.resolve(proces
 // (as the app: no "Electron" in the user agent — src/main.js)
 app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, '').replace(/ process-gpt-lite-desktop\/\S+/i, '')
 app.on('window-all-closed', () => {})
+watchWindows(app, (line) => console.log(line))
 const log = process.env.PGL_TEST_LOG === '1' ? (...a) => console.log(...a) : () => {}
 
+// (names of made-up sites that stand on this machine: a test's own, never the app's)
+if (process.env.PGL_TEST_HOSTS) app.commandLine.appendSwitch('host-resolver-rules', process.env.PGL_TEST_HOSTS)
 app.whenReady().then(async () => {
   try { app.dock?.hide() } catch { /* not a Mac */ }
   // (as the app's: never the server it is linked to, nor PGL_TEST_AUTH_ORIGINS — its sign-in; a refused window shown here is noted)
