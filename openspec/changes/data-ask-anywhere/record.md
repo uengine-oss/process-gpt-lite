@@ -100,10 +100,18 @@
 | 자료 쪽 서버 시험(묻기 · 읽기 · 모으기 · 출처 · 채팅 · 묶음 1) | 214개 모두 통과 |
 | 보드 · 업무 화면 · 대화방 · 턴 서버 시험 | 147개 가운데 141 통과. 실패 6개(CF-I-11 · 14~18)는 main 에서도 실패한다 |
 | 화면 시험 `data-anywhere` | 7개 모두 통과(PC · 휴대폰 · 어둡게 · 영어, 누를 곳 40px) |
-| 이웃 화면 시험 | @@NEAR@@ |
+| 이웃 화면 시험 | `process-board-workitem` 9 · `process-board-step-screen` 8 · `process-board-case-flow` 8 · `data-ask` 4 · `data-questions-ui` 6 는 마지막 코드로, `company-data` 9 · `company-data-refs` 2 · `keep-title-data` 4 · `start-fills-first-step` 7 은 검증에서 고치기 전후에 모두 통과 |
+| 채팅 · 라우터 · 프로젝트 쪽 회귀 | main 과 견주어 다른 것은 둘(앞단 글과 도구 목록을 글자로 보는 시험)이고, 바뀐 글에 맞춰 고쳤다. 나머지 실패는 main 에서도 같다. `projectPlan` 은 두 쪽 모두 도중에 멈춰 끝까지 보지 못했다 |
 | 질문 묶음 28개, 두 번 | 대본 모델로 56개 모두 맞음 |
 
 화면 사진은 `e2e/` 에 있다.
+
+## 영상
+
+- 데모(2:19): https://youtu.be/s5J3bIudUWI
+- 구현 설명(2:14): https://youtu.be/uv3aAFYVepI
+
+두 편 모두 일부 공개다. 이 작업 트리의 코드로 띄운 실제 Lite 화면이고, 모델의 답은 대역이며 회사 · 사람 · 자료는 지어낸 것이다. 영상에서도 그렇게 말한다. 휴대폰에서 누를 곳의 높이를 고친 것은 찍은 뒤의 일이고 영상에는 휴대폰 화면이 없다.
 
 ## 남은 것
 

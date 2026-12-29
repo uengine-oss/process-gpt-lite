@@ -116,7 +116,7 @@ test('RWA-U-03 라우터 계약 — kind 가 먼저, 보이는 글을 두고 하
   assert.match(body.messages[0].content, /이 대화에 보이는 글을 두고 하는 말이어도 일이니 DELEGATE/)
   // the front plan's talk: a request about text shown here is not talk
   const [sys] = TP.frontMessages({ text: '요약해 줘' })
-  assert.match(sys.content, /false for any request to do or make something \(summarise, translate, tidy, put into a table, rewrite, send, look up …\), however short and even about text shown in this conversation/)
+  assert.match(sys.content, /false for any request to do or make something \(summarise, translate, tidy, put into a table, rewrite, send, look something up outside the company's own cases and data …\), however short and even about text shown in this conversation/)
   // English mode: the answer's description in English says the same
   const n1 = calls.length
   await lang.withLang('en', () => A.routeTurn({ user: { id: 'u-rwa' }, session: { access_token: 'x' }, hist: [{ role: 'user', content: 'summarise it' }], now: 'now', reply: true }))
