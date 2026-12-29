@@ -63,6 +63,7 @@ const about = (t) => [t.label, t.desc].filter(Boolean).join(' — ')
     <button v-for="t in merged" :key="t.key" class="nc card press" :class="[t.mark, { out: t.outside }]" data-testid="data-node" :data-table="t.name" @click="emit('pick', t)">
       <span class="top"><b data-no-i18n>{{ t.label }}</b><span v-if="t.outside" class="tag">바깥 자료 · 읽기만</span></span>
       <span v-if="t.main" class="who">관리: <span data-no-i18n>{{ t.main.name }}</span></span>
+      <span v-if="t.waits" class="wt" data-testid="data-node-waits">{{ `${t.waits.n}건이 기다리는 중` }}</span>
       <span class="cs"><span v-for="c in seen(t)" :key="c.id" :class="c.mark"><span data-no-i18n>{{ c.label }}</span><em v-if="target(t, c)" data-no-i18n>→ {{ target(t, c).label }}</em></span><span v-if="seen(t).length < t.columns.length">{{ `외 ${t.columns.length - seen(t).length}개` }}</span></span>
     </button>
   </div>
@@ -70,7 +71,7 @@ const about = (t) => [t.label, t.desc].filter(Boolean).join(' — ')
     <div class="area" :style="{ width: `${size.w * zoom}px`, height: `${size.h * zoom}px` }"><div class="in2" :style="{ width: `${size.w}px`, height: `${size.h}px`, transform: `scale(${zoom})` }">
       <svg :width="size.w" :height="size.h" aria-hidden="true"><g v-for="l in lines" :key="l.key" :class="[l.mark, { far: l.far, on: l.on }]"><path :d="l.d" /><circle :cx="l.x1" :cy="l.y1" r="3.5" /><path class="ar" :d="`M${l.x2 + 8} ${l.y2 - 5} L${l.x2} ${l.y2} L${l.x2 + 8} ${l.y2 + 5}`" /></g></svg>
       <button v-for="b in boxes.values()" :key="b.t.key" class="nd" :class="[b.t.mark, { on: b.t.id === picked, out: b.t.outside }]" :style="{ left: `${b.x}px`, top: `${b.y}px`, width: `${W}px`, height: `${b.h}px` }" :title="about(b.t)" data-testid="data-node" :data-table="b.t.name" @click="emit('pick', b.t)">
-        <span class="hd"><b data-no-i18n>{{ b.t.label }}</b><small v-if="b.t.outside">바깥 자료 · 읽기만</small><small v-else-if="b.t.desc" data-no-i18n>{{ b.t.desc }}</small><small v-else>{{ `칸 ${b.t.columns.length}개` }}</small></span>
+        <span class="hd"><b data-no-i18n>{{ b.t.label }}</b><small v-if="b.t.waits" class="wt" data-testid="data-node-waits">{{ `${b.t.waits.n}건이 기다리는 중` }}</small><small v-else-if="b.t.outside">바깥 자료 · 읽기만</small><small v-else-if="b.t.desc" data-no-i18n>{{ b.t.desc }}</small><small v-else>{{ `열 ${b.t.columns.length}개` }}</small></span>
         <span v-for="c in seen(b.t)" :key="c.id" class="c" :class="[c.mark, { t: c.id === b.t.title }]"><span data-no-i18n>{{ c.label }}</span><em>{{ target(b.t, c) ? '' : KIND[c.kind] }}<i v-if="target(b.t, c)" data-no-i18n>→ {{ target(b.t, c).label }}</i></em></span>
         <span v-if="seen(b.t).length < b.t.columns.length" class="c more">{{ `외 ${b.t.columns.length - seen(b.t).length}개` }}</span>
         <span v-if="b.t.main" class="ft">관리: <span data-no-i18n>{{ b.t.main.name }}</span></span>
@@ -96,6 +97,7 @@ g.new path { stroke: #0F9D58; stroke-width: 2.2; } g.new circle { fill: #0F9D58;
 .c { height: 27px; padding: 0 13px; display: flex; align-items: center; gap: 8px; font-size: 13px; flex: none; }
 .c > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .c.t > span { font-weight: 600; }
 .c em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--text-secondary); white-space: nowrap; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; } .c i { font-style: normal; }
+.wt { color: var(--text-primary) !important; } .wt::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e0a030; margin-right: 6px; vertical-align: 1px; } .cards .wt { font-size: 13px; }
 .more { color: var(--text-secondary); }
 .ft { margin-top: auto; padding: 0 13px 8px; font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new { background: var(--ok); } .moved { background: var(--warn); } .gone { background: var(--gone); text-decoration: line-through; }

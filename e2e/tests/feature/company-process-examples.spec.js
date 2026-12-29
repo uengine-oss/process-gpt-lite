@@ -190,7 +190,7 @@ test('F-PKG-01 저장소의 패키지를 보고 설치하면 보드와 그림으
   await expect.poll(async () => (await rowsOf('t-deal')).length, { timeout: 60_000 }).toBe(5)
   const h = await open(browser, P.hayun, WIDE, `/boards/${SALES.pid}`)
   await h.getByTestId('board-data').click()
-  await expect(h).toHaveURL(/\/data\?tab=stats/)
+  await expect(h).toHaveURL(/\/data\?tab=stats&process=/)
   await expect(h.locator('button[data-tab="data"]')).toHaveClass(/\bon\b/); await expect(h.locator('button[data-tab]').last()).toHaveText('데이터')
   await expect(h.locator('[data-testid="data-saved"][data-name="영업 단계별 수와 금액"]')).toContainText('74,000,000')
   await shot(h, 'cpe01-stats-1280')

@@ -27,7 +27,7 @@ const AREAS = {
   'panel-apps': 'panel_app', missions: 'mission', schedules: 'mission', cron: 'mission', 'schedule-logins': 'mission', telegram: 'mission',
   skills: 'skill', 'skill-drafts': 'skill', 'model-retry': 'skill',
   mail: 'mail', 'mail-out': 'mail', drafts: 'mail', meetings: 'meeting', dictation: 'speech',
-  team: 'team', 'team-activity': 'team', away: 'team', people: 'team',
+  team: 'team', 'team-activity': 'team', 'team-jobs': 'mission', away: 'team', people: 'team',
   reviews: 'process', roles: 'process', processes: 'process', instances: 'process', todos: 'process', events: 'process', decisions: 'process',
   agentic: 'process', scenarios: 'process', purchase: 'process', release: 'process', 'handover-intents': 'process',
   workroom: 'workroom', folders: 'knowledge', files: 'knowledge', filing: 'knowledge', 'share-links': 'knowledge', zip: 'knowledge',
@@ -42,7 +42,7 @@ export const featureOf = (path) => AREAS[String(path || '').split('/')[2]] || 'o
 // fixed words (operator docs: docs/llm-usage-tags/README.md). asJob(kind, fn) runs fn as that work; timers it starts keep the labels.
 export const JOBS = {
   mail_poll: 'mail', mail_draft: 'mail',
-  schedule_run: 'mission',
+  schedule_run: 'mission', job_match: 'mission', job_share_check: 'mission',
   away_reply: 'team', ask_teammate: 'team', team_feed: 'team',
   push_answer: 'chat', pdf_pages: 'chat', video_read: 'chat', goals_draft: 'chat',
   browser_step: 'browser',

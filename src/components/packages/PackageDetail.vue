@@ -41,7 +41,7 @@ async function install() {
   } finally { busy.value = '' }
 }
 const md = (t) => safeMarkdown(String(t || ''), { html: 'text' })
-const TABLE = { new: '새로 만들어요', there: '있는 테이블을 그대로 써요', columns: '있는 테이블에 칸을 더해요' }
+const TABLE = { new: '새로 만들어요', there: '있는 테이블을 그대로 써요', columns: '있는 테이블에 열을 더해요' }
 const SKILL = { new: '새로 넣어요', same: '이미 있는 같은 스킬을 써요', update: '새 내용으로 바꿔요', kept: '회사에서 고친 것을 그대로 써요' }
 // its tables, and the new ones of the packages put in along with it: what is kept and who sees it is said before installing
 const own = computed(() => [...(d.value?.tableList || []).filter((t) => t.own), ...(plan.value?.tables || []).filter((t) => t.from && t.fields)])
@@ -82,7 +82,7 @@ const own = computed(() => [...(d.value?.tableList || []).filter((t) => t.own), 
         <template v-if="at.installed"><p v-if="!done" class="st" data-testid="package-installed"><b>설치됨</b> <span data-no-i18n>{{ at.installed.version }}</span></p>
           <div class="go"><router-link class="b press" :class="{ main: !up }" :to="at.installed.board" data-testid="package-board">보드 열기</router-link>
             <router-link class="b press" :to="at.installed.map" data-testid="package-map">{{ f.engine === 'map' ? '프로세스 지도 보기' : '흐름 그림 보기' }}</router-link>
-            <router-link v-if="done?.data" class="b press" to="/data" data-testid="package-data">회사 자료 보기</router-link></div></template>
+            <router-link v-if="done?.data" class="b press" :to="done.data" data-testid="package-data">통계 보기</router-link></div></template>
 
         <template v-if="plan.do !== 'none'">
           <p v-if="up" class="st" data-testid="package-newer"><b>새 버전</b> <span data-no-i18n>{{ plan.from }} → {{ d.version }}</span></p>
@@ -92,7 +92,7 @@ const own = computed(() => [...(d.value?.tableList || []).filter((t) => t.own), 
             <label v-for="r in roles" :key="r.name" class="rl"><span><b data-no-i18n>{{ r.name }}</b><small data-no-i18n>{{ r.hint }}</small></span>
               <select v-model="f.roles[r.name]" :aria-label="r.name" data-testid="package-role" :data-role="r.name"><option v-for="p in d.people" :key="p.id" :value="p.id" data-no-i18n>{{ p.name }}</option>
                 <optgroup v-if="r.agent && d.agents.length" label="에이전트"><option v-for="a in d.agents" :key="a.id" :value="a.id" data-no-i18n>{{ a.name }}</option></optgroup></select></label></fieldset>
-          <p v-for="w in plan.with" :key="w.id" class="note bl" data-testid="package-with"><b data-no-i18n>{{ w.name }}</b> <span v-if="w.only">이 프로세스가 맡는 테이블도 함께 만들어요.</span><span v-else>이 프로세스가 맡는 테이블에서 고르는 칸이 있어 함께 설치해요.</span></p>
+          <p v-for="w in plan.with" :key="w.id" class="note bl" data-testid="package-with"><b data-no-i18n>{{ w.name }}</b> <span v-if="w.only">이 프로세스가 맡는 테이블도 함께 만들어요.</span><span v-else>이 프로세스의 테이블에서 행을 고르는 칸이 있어 함께 설치해요.</span></p>
           <p v-if="plan.trashed || plan.with.some((w) => w.trashed)" class="note bl" data-testid="package-trashed">휴지통에 있던 프로세스를 다시 꺼내 이 패키지의 내용으로 바꿔요. 휴지통에 있던 내용은 이전 버전으로 남아요.</p>
           <details class="what"><summary>설치하면 생기는 것</summary>
             <b v-if="plan.tables.length" class="hd">데이터 테이블</b>

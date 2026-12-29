@@ -25,7 +25,7 @@ const shown = computed(() => { const w = word.value.trim().toLowerCase(); return
 </script>
 
 <template>
-  <div class="dv"><TopBar />
+  <div class="dataview"><TopBar />
     <div class="page scroll"><div class="in pk">
       <PackageDetail v-if="id" :id="id" :key="id" />
       <template v-else>

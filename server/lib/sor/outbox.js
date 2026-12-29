@@ -13,7 +13,7 @@ import { L } from './say.js'
 import * as DB from './db.js'
 import * as SRC from './sources.js'
 import { owners } from './access.js'
-import { read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
+import { mustFill, read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
 import { quoted, valueOf, same, UUID } from './types.js'
 import { insertRow, updateRow } from './rows.js'
 import { names } from './was.js'
@@ -38,6 +38,23 @@ export async function issue(x) {
 }
 
 // ---------- finished steps → what is to be sent ----------
+// where a request's own words went before its process was linked (snapshots.js): 「<table> <column>」
+const requestWent = async (tenant) => new Set((await q(`select l->>'table' as t, l->>'column' as c from pro_sor_bindings b join pro_sor_processes p on p.id = b.process_id cross join lateral jsonb_array_elements(b.links) l
+  where p.tenant_id=$1 and l->>'step' = 'intake' and l->>'source' = 'body'`, [tenant])).map((l) => `${l.t} ${l.c}`))
+// what a finished step says, by its links. filled: the one text field a step names when it was handed in under no field's name (a person's or an agent's
+// plain text, a case from before the field was named) — that text is the field's. And where the request's own words were kept before, a step that left
+// that field empty keeps them there: the case still comes in
+async function saysOf(r, step, links, went) {
+  const { values } = SRC.readOutput(r.output, step?.formId), filled = new Set()
+  if (r.case_name && links.some((l) => l.source === SRC.CASE)) values[SRC.CASE] = r.case_name
+  const mine = (step?.fields || []).filter((f) => f.key !== SRC.CASE), texts = mine.filter((f) => ['text', 'longtext'].includes(f.type)), f = texts.length === 1 ? texts[0] : null, to = f ? links.filter((l) => l.source === f.key) : []
+  if (to.length && mine.every((x) => blank(values[x.key]))) {
+    let v = values.skipped !== true && !blank(values.result) ? values.result : null
+    if (blank(v) && requestText(r.request) && await went().then((w) => to.some((l) => w.has(`${l.table} ${l.column}`)))) v = String(r.request.body || '').trim() || requestText(r.request)
+    if (!blank(v)) { values[f.key] = v; filled.add(f.key) }
+  }
+  return { values, filled }
+}
 export async function fill(processId, { limit = BATCH, deep = null } = {}) {
   const c = await pool.connect()
   try {
@@ -49,23 +66,36 @@ export async function fill(processId, { limit = BATCH, deep = null } = {}) {
     const rows = await SRC.changedSteps(c, p, { limit, deep: useDeep })
     let n = 0
     const loose = new Map()
+    let old = null
+    const went = () => (old ||= requestWent(p.tenant_id))
     for (const r of rows) {
-      const step = now.steps.find((x) => x.id === r.activity_id), { values } = SRC.readOutput(r.output, step?.formId)
+      const step = now.steps.find((x) => x.id === r.activity_id)
       const links = now.links.filter((l) => l.step === r.activity_id && !l.source.startsWith('$row:'))
-      if (r.case_name && links.some((l) => l.source === SRC.CASE)) values[SRC.CASE] = r.case_name
+      const { values, filled } = await saysOf(r, step, links, went)
       const had = r.had_rev != null, sameOut = had && r.had_fp === r.fp
       let only = null
-      if (sameOut) {
+      const wasNamed = sameOut && r.had_version === p.binding_version && r.case_name && r.src_text === r.had_src
+      if (wasNamed && ['held', 'wait'].includes(r.had_state)) { // (not in yet: it goes by the name the case has now)
+        await c.query(`update pro_sor_outbox set payload=jsonb_set(payload, '{values,$case}', to_jsonb($4::text)) where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, r.todo_id, r.had_rev, r.case_name]); continue
+      }
+      if (wasNamed) only = links.filter((l) => l.source === SRC.CASE).map((l) => `${l.source} ${l.table} ${l.column}`)
+      else if (sameOut) {
         if (r.had_version !== p.binding_version) {
           // the same hand-in under a new linking: only what is newly linked is sent
           if (!kept.has(r.had_version)) kept.set(r.had_version, await bindingOf(p, r.had_version, c))
           const was = new Set((kept.get(r.had_version)?.links || []).filter((l) => l.step === r.activity_id).map((l) => `${l.source} ${l.table} ${l.column}`))
-          only = links.filter((l) => !was.has(`${l.source} ${l.table} ${l.column}`) && l.source in values).map((l) => `${l.source} ${l.table} ${l.column}`)
+          // (and what could not be told to be its field's then: nothing went, or that linking knew no fields)
+          const late = !r.had_tables?.length || !kept.get(r.had_version)?.steps?.length
+          only = links.filter((l) => (!was.has(`${l.source} ${l.table} ${l.column}`) || (late && filled.has(l.source))) && l.source in values).map((l) => `${l.source} ${l.table} ${l.column}`)
         }
         if (!only?.length) { await c.query('update pro_sor_outbox set src_at=$4::text::timestamptz, version=$5 where process_id=$1 and todo_id=$2 and rev=$3', [p.id, r.todo_id, r.had_rev, r.src_text, p.binding_version]); continue }
-      } else {
+      }
+      if (wasNamed && !only.length) continue
+      if (!sameOut) {
         const known = new Set([...links.map((l) => l.source), ...now.ignored.filter((l) => l.step === r.activity_id).map((l) => l.source)]), named = new Set((step?.fields || []).map((f) => f.key))
-        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !blank(v) && !(SRC.PLAIN_WORDS.has(k) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+        for (const [k, v] of Object.entries(values)) if (k !== SRC.CASE && !known.has(k) && !blank(v) && !((SRC.PLAIN_WORDS.has(k) || (values.skipped === true && SRC.SKIPPED.has(k))) && !named.has(k))) loose.set(`${r.activity_id} ${k}`, { step: r.activity_id, stepName: r.activity_name, source: k, name: step?.fields.find((f) => f.key === k)?.name || k })
+        // (a text under no field's name, at a step whose fields it could be any of: not guessed, and not left out unsaid)
+        if (links.length && !filled.size && named.size && !named.has('result') && values.skipped !== true && !blank(values.result) && [...named].every((k) => k === SRC.CASE || blank(values[k]))) loose.set(`${r.activity_id} result`, { step: r.activity_id, stepName: r.activity_name, source: 'result', name: L('칸을 나누지 않고 낸 글', 'A text handed in under no field') })
       }
       const rev = (r.had_rev || 0) + 1, sent = Object.fromEntries(Object.entries(values).filter(([k]) => links.some((l) => l.source === k)))
       const carries = links.length || now.links.some((l) => l.step === r.activity_id && l.source.startsWith('$row:'))
@@ -139,7 +169,16 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   const say = (kind, table, column, detail, row = null) => told.push({ tenant: p.tenant_id, process: p.id, case: item.case_id, kind, table, row, key: `${item.key}:${table}:${column || kind}`, detail: { column, step: item.step_name, step_id: item.step_id, at: item.ended_at, by: item.actor, ...detail } })
   // parents before the tables that point to them
   const order = [...parts.keys()].sort((a, b) => ([...parts.get(b).values()].some((v) => v.parent === a) ? -1 : [...parts.get(a).values()].some((v) => v.parent === b) ? 1 : 0))
-  const early = (await q(`select * from pro_sor_outbox where process_id=$1 and case_id=$2 and state='held' and seq < $3 order by seq`, [p.id, item.case_id, item.seq]))
+  // (and what waited under a linking since moved into this one: its 「요청 접수」, by the links it was read with, for the columns that are linked still)
+  const early = await q(`select o.* from pro_sor_outbox o join pro_sor_processes m on m.id = o.process_id where o.case_id=$2 and o.state='held' and o.seq < $3 and (o.process_id=$1 or ($4 and m.tenant_id=$5 and m.proc_kind='def' and m.state='off' and m.binding_version=0)) order by o.seq`, [p.id, item.case_id, item.seq, p.proc_kind === 'map' && UUID.test(item.case_id), p.tenant_id])
+  const partsOf = new Map()
+  for (const e of early) {
+    if (e.step_id !== 'intake') { partsOf.set(e, split(e, binding)); continue }
+    const was = await bindingOf({ id: e.process_id }, e.version), on = new Set(binding.links.map((l) => `${l.table} ${l.column}`))
+    partsOf.set(e, new Map([...(was ? split(e, was) : [])].map(([t, m]) => [t, new Map([...m].filter(([c]) => on.has(`${t} ${c}`)))]).filter(([, m]) => m.size)))
+  }
+  // (the columns a person filled in for a row of this case that could not be made yet)
+  const byHand = new Set((await q(`select table_id || ' ' || c as k from pro_sor_issues cross join lateral jsonb_array_elements_text(coalesce(detail->'missing', '[]')) c where tenant_id=$1 and case_id=$2 and kind='need' and answer->>'take'='fill'`, [p.tenant_id, item.case_id])).map((r) => r.k))
   // (somebody said it is not to be made of this step: it stays so, also when the step is sent again after a restore)
   const no = new Set((await q(`select table_id from pro_sor_issues where process_id=$1 and kind='need' and state='done' and answer->>'take'='keep' and key like $2`, [p.id, `${item.key}:%`])).map((r) => r.table_id))
   // a case whose request was sent under an earlier linking (lib/sor/snapshots.js): into a column that request was linked to, a field linked since goes only
@@ -147,7 +186,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   // — but the request's own text, handed in as the step was filled with it, says nothing new
   const was = p.proc_kind === 'map' && UUID.test(item.case_id) ? await linkedBefore(p.tenant_id, item.case_id, [...parts.keys()]) : null
   const asked = (tid, col, source) => was.links.some((l) => l.table === tid && l.column === col && l.step === 'intake') && !was.links.some((l) => l.table === tid && l.column === col && l.step === item.step_id && l.source === source)
-  const sys = quoted(DB.sysOf(conn)), held = [], joined = []
+  const sys = quoted(DB.sysOf(conn)), held = [], joined = [], there = [], back = []
   await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
     const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
     for (const tid of order) {
@@ -157,14 +196,18 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
       const o = owns.get(tid)
       // only the main process writes a table; another one only points to its rows
       if (!o || o.kind !== p.proc_kind || String(o.key).toLowerCase() !== String(p.proc_key).toLowerCase()) { say('not_owner', tid, null, { table: t.label, fields: labelled }); continue }
-      if (!(await c.query(`select ${sys}.receive($1, $2) as ok`, [`${item.key}:${tid}`, item.case_id])).rows[0].ok) continue
+      if (!(await c.query(`select ${sys}.receive($1, $2) as ok`, [`${item.key}:${tid}`, item.case_id])).rows[0].ok) {
+        // (written already, by a server that stopped before it could say so here: what waited for the row is told now)
+        if (slotOf(tid, item) === '' && await rowIn(tid)) { there.push(tid); back.push(tid) }
+        continue
+      }
       if (no.has(tid)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
       const slot = slotOf(tid, item)
       let row = await rowIn(tid, slot)
       if (row && !(await c.query(`select 1 from ${at(cat, t)} where id=$1`, [row])).rows.length) { say('row_gone', tid, null, { table: t.label, fields: labelled }, row); await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
       const say_ = [...parts.get(tid)]
-      const before = slot === '' && !row ? early.filter((e) => split(e, binding).has(tid)) : []
-      const all = new Map([...before.flatMap((e) => [...split(e, binding).get(tid)]), ...say_.filter(([k, v]) => !blank(v.raw) || v.parent || !before.length || !before.some((e) => split(e, binding).get(tid).has(k)))])
+      const before = slot === '' && !row ? early.filter((e) => partsOf.get(e).has(tid)) : []
+      const all = new Map([...before.flatMap((e) => [...partsOf.get(e).get(tid)]), ...say_.filter(([k, v]) => !blank(v.raw) || v.parent || !before.length || !before.some((e) => partsOf.get(e).get(tid).has(k)))])
       const vals = new Map()
       for (const [k, v] of all) {
         if (k === '$row') { // the step picked which row it is about (「고칠 고객」)
@@ -197,8 +240,11 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         for (const [col, v] of [...vals]) {
           const w = by.get(col.id), cur = now[col.name]
           if (same(cur, v) || (v === null && cur !== null)) { vals.delete(col); continue }
-          const from = was && cur !== null ? parts.get(tid).get(col.id)?.source : null
+          const src = parts.get(tid).get(col.id)?.source, from = was && cur !== null ? src : null
+          // (filled in by a person because it was missing: a link added since, or the case's name, does not write over it)
+          if (cur !== null && byHand.has(`${tid} ${col.id}`) && (item.payload?.only || src === SRC.CASE)) { vals.delete(col); continue }
           if (from && asked(tid, col.id, from)) { if (from !== SRC.CASE && String(v).trim() !== was.text) say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
+          if (src === SRC.CASE && item.payload?.only && w && HAND.has(w.via) && cur !== null) { vals.delete(col); continue } // (a case named later asks nobody about a title a person wrote)
           // what a person wrote after this step began is not written over: both values are shown and somebody chooses
           if (w && HAND.has(w.via) && cur !== null && new Date(w.at) > new Date(item.started_at || item.ended_at)) { say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           if (w && w.via === 'step' && item.ended_at && new Date(w.at) > new Date(item.ended_at)) vals.delete(col) // a step that finished earlier came later
@@ -206,7 +252,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         // all at once; if the database will not take them, one by one, so that only what it refuses is left out
         if ((await tried(c, () => updateRow(c, cat, t, row, vals))).refused) for (const [col, v] of vals) if ((await tried(c, () => updateRow(c, cat, t, row, new Map([[col, v]])))).refused) say('bad', tid, col.id, { name: col.label, sent: v, sensitive: col.sensitive, refused: true }, row)
       } else {
-        const need = own(t).filter((x) => x.required && x.def === null && (vals.get(x) ?? null) === null)
+        const need = own(t).filter((x) => mustFill(x) && (vals.get(x) ?? null) === null)
         if (![...vals.values()].some((v) => v !== null)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
         if (need.length) {
           // no row yet: what is missing may come with a later step. Nothing is lost — it waits, and the key is given back
@@ -225,12 +271,14 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         for (const x of told) if (x.table === tid && !x.row) x.row = row // (what did not fit is asked about the row it belongs to)
         for (const e of before) { joined.push([e, tid]); await c.query(`select ${sys}.receive($1, $2), ${sys}.received($1, $3)`, [`${e.key}:${tid}`, item.case_id, [tid]]) }
         const title = titleOf(t), text = title && vals.get(title)
-        if (text && title.kind === 'text') {
+        // (two cases may well be named alike: only a name a step wrote is asked about)
+        if (text && title.kind === 'text' && all.get(title.id)?.source !== SRC.CASE) {
           const names = (await c.query(`select id::text as id, ${show(title)} as name from ${at(cat, t)} where id <> $1 and ${quoted(title.name)} is not null order by created_at desc limit 2000`, [row])).rows
           for (const x of lookAlikes(text, names)) say('same', tid, `same:${x}`, { with: x }, row)
         }
       }
       await c.query(`select ${sys}.hold_case($1, $2, $3, $4)`, [item.case_id, tid, slot, row])
+      if (slot === '') there.push(tid)
       await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]])
     }
     // (told before the rows are kept: a crash in between tells again under the same key, and never loses it)
@@ -239,8 +287,17 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
     if (hooks.beforeCommit) await hooks.beforeCommit(c)
   })
   if (hooks.afterCommit) await hooks.afterCommit()
-  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
-  for (const [e, tid] of joined) { await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and process_id=$2 and key like $3 and table_id=$4 and state='open'`, [p.tenant_id, p.id, `${e.key}:%`, tid]); await leave(p.id, e.key, tid) }
+  // (before this one is marked as sent: a server that stops in between does all of it again, and it comes out the same)
+  if (back.length && early.length) {
+    const took = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${sys}.inbox where key = any($1)`, [early.flatMap((e) => back.map((t) => `${e.key}:${t}`))]))).rows.map((r) => r.key))
+    for (const e of early) for (const t of back) if (took.has(`${e.key}:${t}`)) joined.push([e, t])
+  }
+  for (const [e, tid] of joined) { await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and process_id=$2 and key like $3 and table_id=$4 and state='open'`, [p.tenant_id, e.process_id, `${e.key}:%`, tid]); await leave(e.process_id, e.key, tid) }
+  // the row is there: what waits of the same case after this one goes in too, and this one's own question is settled
+  if (there.length) await q(`update pro_sor_outbox set state='wait' where process_id=$1 and case_id=$2 and state='held' and seq > $3 and tables && $4::text[]`, [p.id, item.case_id, item.seq, there])
+  const settled = order.filter((t) => !held.includes(t)).map((t) => `${item.key}:${t}:need`)
+  if (settled.length) await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and state='open' and key = any($2)`, [p.tenant_id, settled])
+  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload when payload->'values'->>'$case' is not null then jsonb_build_object('named', md5(payload->'values'->>'$case')) end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
   return { held: held.length, told: told.length }
 }
 // one table of a step that waits is settled (made by a later step, or not to be made). What the step has for its other tables goes on waiting;
@@ -280,7 +337,7 @@ async function reopenSome(conn, tableIds, from, limit = 300) {
   // (what each table was last sent of a step, by whichever hand-in or linking carried it: a link added later sends its own table only)
   const list = await q(`with page as (select distinct process_id, todo_id from pro_sor_outbox where tenant_id=$1 and ($2::uuid is null or (process_id, todo_id) > ($2::uuid, $3::uuid)) order by process_id, todo_id limit $4),
       last as (select distinct on (o.process_id, o.todo_id, k.id) o.process_id, o.todo_id, o.rev, o.key, o.step_id, o.version, o.state, k.id as table_id from page join pro_sor_outbox o using (process_id, todo_id) cross join lateral unnest(o.tables) k(id) order by o.process_id, o.todo_id, k.id, o.rev desc)
-    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.state, l.table_id, t.output, coalesce((select coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name) from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[1] where c.tenant_id=$1 and t.proc_inst_id = any(c.instances) limit 1), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1)) as case_name from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and (l.state='sent' or (l.state='held' and $5::text[] is not null)) and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
+    select page.process_id, page.todo_id::text as todo_id, l.rev, l.key, l.step_id, l.version, l.state, l.table_id, t.output, (select c.request from pro_po_cases c where c.tenant_id=$1 and t.proc_inst_id = any(c.instances) limit 1) as request, coalesce((select coalesce(nullif(c.request->>'subject', ''), i.proc_inst_name) from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = c.instances[1] where c.tenant_id=$1 and t.proc_inst_id = any(c.instances) limit 1), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1)) as case_name from page left join last l on l.process_id=page.process_id and l.todo_id=page.todo_id and (l.state='sent' or (l.state='held' and $5::text[] is not null)) and ($5::text[] is null or l.table_id = any($5)) left join todolist t on t.id=l.todo_id order by page.process_id, page.todo_id`, [conn.tenant_id, from?.process_id || null, from?.todo_id || null, limit, tableIds])
   if (!list.length) return { again: 0, next: null }
   // (the daily look: a table that is gone, or that another process keeps now, is not missing anything)
   const cat = tableIds ? null : await read(conn), owns = tableIds ? null : await owners(conn), by = new Map((await q('select id, proc_kind, proc_key from pro_sor_processes where tenant_id=$1', [conn.tenant_id])).map((p) => [p.id, p]))
@@ -288,13 +345,14 @@ async function reopenSome(conn, tableIds, from, limit = 300) {
   const want = list.filter((x) => x.key && x.output && (tableIds || takes(x))).map((x) => ({ x, key: `${x.key}:${x.table_id}` }))
   const have = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${quoted(DB.sysOf(conn))}.inbox where key = any($1)`, [want.map((w) => w.key)]))).rows.map((r) => r.key))
   const bindings = new Map(), again = new Map()
+  let old = null
+  const went = () => (old ||= requestWent(conn.tenant_id))
   for (const { x } of want.filter((w) => !have.has(w.key))) again.set(x.key + x.process_id, { x, tables: [...(again.get(x.key + x.process_id)?.tables || []), x.table_id] })
   for (const [k, { x, tables }] of again) {
     if (x.state === 'held') { await q(`update pro_sor_outbox set state='wait' where process_id=$1 and todo_id=$2 and rev=$3 and state='held'`, [x.process_id, x.todo_id, x.rev]); continue } // (it still has its values)
     const v = `${x.process_id} ${x.version}`
     if (!bindings.has(v)) bindings.set(v, await bindingOf({ id: x.process_id }, x.version))
-    const b = bindings.get(v), links = b.links.filter((l) => l.step === x.step_id && tables.includes(l.table) && !l.source.startsWith('$row:')), { values } = SRC.readOutput(x.output, b.steps.find((s) => s.id === x.step_id)?.formId)
-    if (x.case_name) values[SRC.CASE] = x.case_name
+    const b = bindings.get(v), links = b.links.filter((l) => l.step === x.step_id && tables.includes(l.table) && !l.source.startsWith('$row:')), { values } = await saysOf(x, b.steps.find((s) => s.id === x.step_id), links, went)
     if (!links.some((l) => l.source in values)) { again.delete(k); continue }
     await q(`update pro_sor_outbox set state='wait', payload=$4 where process_id=$1 and todo_id=$2 and rev=$3 and state='sent'`, [x.process_id, x.todo_id, x.rev, JSON.stringify({ values: Object.fromEntries(Object.entries(values).filter(([s]) => links.some((l) => l.source === s))), only: links.map((l) => `${l.source} ${l.table} ${l.column}`) })])
   }
@@ -331,7 +389,7 @@ async function turn(p) {
       const to = await (await import('./snapshots.js')).toProcess(p)
       if (to?.elsewhere) { await release(p, { next: 600 }); return 0 } // (the process was linked already: it is that one's turn next)
       p = to || p
-    }
+    } else if (p.proc_kind === 'map') p = await (await import('./snapshots.js')).retitle(p) || p // (moved before a title had its place: put right once)
     const t0 = Date.now(), r = await fill(p.id)
     // looking costs one pass over the work items (they have no index by process): a quiet one waits sixty times what its look took
     const took = Date.now() - t0, quiet = Math.min(600, Math.max(IDLE_S, Math.round(took * 60 / 1000)))
@@ -357,6 +415,7 @@ let dayAt = 0
 export async function days() {
   if (Date.now() - dayAt < 30 * 60_000) return
   dayAt = Date.now()
+  await import('./saved.js').then((x) => x.sweep()).catch((e) => console.warn('[company data] clearing', e.message)) // (statistics put away 30 days ago, questions of 90)
   const list = served(), CH = await import('./change.js'), CK = await import('./check.js'), { upgrade } = await import('./provision.js'), homes = []
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
     await withTenant(conn.tenant_id, async () => { await upgrade(conn); await CH.daily(conn, { copies: await CK.copies(conn) }); await CH.prune(conn); homes.push(conn); await (await import('./sheet.js')).clearCopies(); 

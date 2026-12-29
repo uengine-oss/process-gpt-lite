@@ -31,7 +31,7 @@ export const literal = (v) => { const s = String(v); if (s.includes('\0')) throw
 
 // ---------- values ----------
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)
-const day = (s) => { const m = /^(\d{4})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})\.?$/.exec(s); if (!m) return null; const x = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x ? x : null }
+const day = (s) => { const m = /^(\d{4})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})\.?$/.exec(s); if (!m || m[1] === '0000') return null; const x = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`; const d = new Date(`${x}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x ? x : null }
 // digits people write with separators and a currency sign: 1,200,000원 · ₩1,200,000 · $300
 export const numberOf = (v) => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
@@ -59,7 +59,7 @@ export function valueOf(col, raw, options = null) {
       const s = String(isObj(one) ? '' : one).trim()
       if (day(s)) return { ok: true, value: secs(`${day(s)}T00:00:00+09:00`) }
       const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(:\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/.exec(s)
-      if (!m || !day(m[1])) return no
+      if (!m || !day(m[1]) || m[2] >= '24') return no // (as SQL 101 reads it)
       // (a time written with no zone is the Korean clock, as the engine's own times are)
       const at = new Date(`${m[1]}T${m[2]}${m[3] || ':00'}${m[4] || '+09:00'}`)
       return Number.isNaN(at.getTime()) ? no : { ok: true, value: secs(at) }

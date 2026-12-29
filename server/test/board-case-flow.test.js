@@ -13,7 +13,7 @@ import { optionsOf, checkDecision, decisionValues } from '../lib/ontology/decisi
 import { nextOf } from '../lib/ontology/mapengine.js'
 import { decideStep } from '../lib/ontology/runmode.js'
 import { intakeValue, rejectedOf } from '../lib/boards/workRules.js'
-import { backOf, withBack, boardFromOf } from '../../src/components/board/boardFrom.js'
+import { backOf, withBack, boardFromOf, keepPlaces } from '../../src/components/board/boardFrom.js'
 import { stepRunPast } from '../../src/components/board/stepRuns.js'
 
 const END = '__end__'
@@ -106,4 +106,12 @@ test('CF-U-07 요청 → 첫 단계의 출력 칸 · 거부로 끝난 건', () =
   assert.equal(intakeValue({ fields: [{ key: 'a', type: 'textarea' }, { key: 'b', type: 'textarea' }] }, { body: 'x' }), null)
   assert.deepEqual(rejectedOf([{ state: 'moved' }, { state: 'rejected', task: '검토', reason: '예산' }]), { rejected: { step: '검토', why: '예산' } })
   assert.deepEqual(rejectedOf([{ state: 'rejected', task: '검토' }, { state: 'rewound' }]), {})
+})
+
+test('DG-01 보고 있는 보드 목록 — 다시 읽어도 카드의 자리는 그대로, 새로 생긴 것은 맨 뒤', () => {
+  const was = [{ id: 'a', open: 1 }, { id: 'p', kind: 'map', open: 2 }, { id: 'b', open: 3 }]
+  const now = [{ id: 'new', open: 1 }, { id: 'b', open: 4 }, { id: 'a', open: 0 }, { id: 'p', kind: 'map', open: 2 }]
+  assert.deepEqual(keepPlaces(was, now).map((b) => [b.id, b.open]), [['a', 0], ['p', 2], ['b', 4], ['new', 1]])
+  assert.deepEqual(keepPlaces([], now), now)
+  assert.deepEqual(keepPlaces(was, []), [])
 })

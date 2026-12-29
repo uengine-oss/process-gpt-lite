@@ -51,6 +51,8 @@ import HoldHint from './HoldHint.vue'
 import ImproveCard from './improve/ImproveCard.vue'
 import ReferChips from './context/ReferChips.vue'
 import RepeatCard from './context/RepeatCard.vue'
+// 팀원의 비슷한 정기 작업: 내 것을 공유할까요 · 구독할까요 (server lib/teamJobs/offers.js)
+import JobOfferCard from './chatcards/JobOfferCard.vue'
 import FollowupCard from './FollowupCard.vue'
 import HandoverIntentCard from './HandoverIntentCard.vue'
 import OntoSummaryCard from './ontology/OntoSummaryCard.vue'
@@ -494,6 +496,8 @@ onMounted(async () => {
     </template>
     <ModelRetryReply v-else-if="msg.kind === 'text' && c.modelRetry" :key="c.modelRetry.id" :content="c" />
     <template v-else-if="msg.kind === 'text'">
+      <!-- 구독해 받은 정기 작업의 결과(server lib/teamJobs/deliver.js): 누가 제공하는지와, 그 작업의 자리(끊기 · 주기 변경 요청) -->
+      <small v-if="c.subscription?.share" class="subtag" data-testid="sub-tag"><span v-if="c.subscription.provider">{{ `${c.subscription.provider}님이 공유` }}</span><button data-testid="sub-manage" @click="router.push({ path: '/team-activity', query: { job: c.subscription.share } })">구독 관리</button></small>
       <!-- the answer of a CLI on my PC (its last words at the end of a turn) -->
       <small v-if="c.localAgent?.label" class="via" data-test="msg-local-answer">{{ c.localAgent.label }} · {{ c.localAgent.where || '내 PC' }}<template v-if="c.localAgent.handoff"><span v-if="c.localAgent.device" data-no-i18n>({{ c.localAgent.device }})</span> · <span data-test="msg-local-handoff">Lite 가 넘김</span></template></small>
       <div class="hbox ans" :data-pick-host="pickable ? '' : null" data-pick-at="badge" @click.capture="onWordsPress" @mousedown.capture="onWordsDown">
@@ -588,6 +592,8 @@ onMounted(async () => {
     <PolicyCard v-else-if="msg.kind === 'policy'" :msg="msg" />
     <!-- 같은 요청 알아보기: 이미 한 요청이면 에이전트 대신 이 카드 -->
     <RepeatCard v-else-if="msg.kind === 'repeat'" :msg="msg" />
+    <!-- 비슷한 정기 작업의 제안(공유하기 · 구독하기): 상대는 카드가 지금 권한으로 읽는다 -->
+    <JobOfferCard v-else-if="msg.kind === 'job_offer'" :msg="msg" />
     <!-- 후행 습관: 결과물 뒤에 평소 하던 다음 일을 먼저 묻는다 -->
     <FollowupCard v-else-if="msg.kind === 'followup'" :msg="msg" />
     <!-- 넘겨받은 일(server lib/handoverIntent.js): 맡은 폴더의 하위 방에 받는 사람에게만 「이렇게 할까요?」 — 서버가 받는 사람에게만 보낸다 -->
@@ -916,6 +922,9 @@ onMounted(async () => {
 .req { font-size: 14px; color: var(--text-secondary); margin: 0 6px 6px 0; }
 .queue { display: block; text-align: right; font-size: 12.5px; color: var(--text-tertiary); margin: 4px 8px 0 0; }
 .to-agent { display: block; text-align: right; font-size: 12px; color: var(--text-secondary); margin: 4px 8px 0 0; }
+.subtag { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; color: var(--text-secondary); margin: 0 0 4px 6px; }
+.subtag button { font-size: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.subtag button:hover { color: var(--text-primary); }
 .via { display: block; font-size: 12px; color: var(--text-secondary); margin: 0 0 4px 6px; }
 /* the answer's trail and, beside it, 「더 높은 모델로」 (under it when there is no room, or when the button is an offer) */
 .wrow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; max-width: 100%; }

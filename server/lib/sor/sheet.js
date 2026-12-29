@@ -55,7 +55,7 @@ async function rowsOf(user, a) {
 const sheetName = (s) => String(s).replace(/[\\/?*[\]:]/g, '').slice(0, 28) || L('자료', 'Data')
 export async function build(user, a) {
   const { rows, names, cols } = await rowsOf(user, a), wb = new ExcelJS.Workbook()
-  if (!cols.length) throw err(422, L('모든 칸이 민감 정보라 엑셀로 열 수 없어요.', 'Every column is sensitive, so it cannot be opened as a sheet.'), 'sensitive')
+  if (!cols.length) throw err(422, L('모든 열이 민감한 정보를 담고 있어 엑셀로 열 수 없어요.', 'Every column is sensitive, so it cannot be opened as a sheet.'), 'sensitive')
   wb.creator = 'Process GPT Lite'
   const ws = wb.addWorksheet(sheetName(a.t.label), { views: [{ state: 'frozen', ySplit: 1 }] })
   ws.addRow([ID, ...cols.map((c) => c.label)]); ws.getRow(1).font = { bold: true }; ws.getColumn(1).hidden = true
@@ -156,14 +156,14 @@ export async function save(user, connId, tableId, buf, { opened = null, removes 
     const title = titleOf(a.t), titled = (id) => { const r = nowRows.find((x) => x.id === id); return !title || title.sensitive ? '' : String(r?.[title.name] ?? '').slice(0, 60) }
     const problems = [], where = (vals, k) => { const r = rows.find((x) => x.vals === vals || (vals && Object.entries(vals).every(([f, v]) => x.vals[f] === v))); return r ? `${COLUMN(head.get(meta.columns.find((x) => x.id === k).label))}${r.at}` : '' }
     let applied = 0
-    const take = (vals, id) => { const out = new Map(); for (const [k, v] of Object.entries(vals)) { const col = columnOf(a.t, k), got = read(col, v); if (!got.ok || (got.value === null && col.required)) problems.push({ cell: where(id ? rows.find((x) => x.id === id)?.vals : vals, k), row: id ? titled(id) : '', column: col.label, value: String(v).slice(0, 80), why: got.why || (got.ok ? L('꼭 채워야 하는 칸이에요', 'it is required') : L('이 칸에 넣을 수 없는 값이에요', "it can't be put in this column")) }); else out.set(col, got.value) } return out }
+    const take = (vals, id) => { const out = new Map(); for (const [k, v] of Object.entries(vals)) { const col = columnOf(a.t, k), got = read(col, v); if (!got.ok || (got.value === null && col.required)) problems.push({ cell: where(id ? rows.find((x) => x.id === id)?.vals : vals, k), row: id ? titled(id) : '', column: col.label, value: String(v).slice(0, 80), why: got.why || (got.ok ? L('꼭 채워야 하는 열이에요', 'it is required') : L('이 열에 넣을 수 없는 값이에요', "it can't be put in this column")) }); else out.set(col, got.value) } return out }
     for (const e of m.edits) { const v = take(e.vals, e.id); if (v.size) { await R.updateRow(c, a.cat, a.t, e.id, v); applied += v.size } }
     let refused = m.refused.filter((x) => x.why === 'permission').length
     const added = []
     for (const x of m.adds) {
       if (!a.may.manage) { refused++; continue }
       const before = problems.length, v = take(x.vals), miss = own(a.t).filter((y) => y.required && (v.get(y) ?? null) === null)
-      if (miss.length) { if (problems.length === before) problems.push({ cell: '', row: L('새 행', 'New row'), column: miss.map((y) => y.label).join(' · '), value: '', why: L('꼭 채워야 하는 칸이에요', 'it is required') }); continue }
+      if (miss.length) { if (problems.length === before) problems.push({ cell: '', row: L('새 행', 'New row'), column: miss.map((y) => y.label).join(' · '), value: '', why: L('꼭 채워야 하는 열이에요', 'it is required') }); continue }
       const id = await R.insertRow(c, a.cat, a.t, v)
       await c.query(`select ${sys}.hold_case($1, $2, $3, $4)`, [`hand:${user.id}`, a.t.id, id, id]); added.push(id); applied += v.size
     }
@@ -203,7 +203,7 @@ function headed(ws) {
   for (let c = 1; c <= Math.min(200, ws.columnCount); c++) { const w = String(plain(ws.getRow(h).getCell(c).value)).slice(0, 80); if (w && w !== ID) cols.push({ at: c, name: w }) }
   const rows = []
   for (let r = h + 1; r <= ws.rowCount; r++) { const v = cols.map((c) => plain(ws.getRow(r).getCell(c.at).value)); if (v.some((x) => x !== '')) rows.push({ at: r, v }) }
-  if (!cols.length || !rows.length) throw err(422, L('첫 줄에 열 이름, 그 아래에 자료가 있는 파일이어야 해요.', 'The file needs column names on its first line and rows below.'), 'empty')
+  if (!cols.length || !rows.length) throw err(422, L('첫 행에 열 이름, 그 아래에 자료가 있는 파일이어야 해요.', 'The file needs column names on its first line and rows below.'), 'empty')
   if (rows.length > MAX) throw err(422, L(`한 번에 ${MAX.toLocaleString('en-US')}행까지 가져올 수 있어요.`, `Up to ${MAX.toLocaleString('en-US')} rows at a time.`), 'many')
   return { cols, rows }
 }
@@ -226,9 +226,9 @@ export async function bring(user, tableId, buf, { map, go = false, twice = 'skip
   let same_ = 0
   for (const r of rows) {
     const vals = new Map(); let ok = true
-    for (const { c, i } of pairs) { const got = read(c, r.v[i]); if (got.ok) vals.set(c, got.value); else { ok = false; problems.push({ cell: `${COLUMN(cols[i].at)}${r.at}`, column: c.label, value: String(r.v[i]).slice(0, 80), why: got.why || L('이 칸에 넣을 수 없는 값이에요', "it can't be put in this column") }) } }
+    for (const { c, i } of pairs) { const got = read(c, r.v[i]); if (got.ok) vals.set(c, got.value); else { ok = false; problems.push({ cell: `${COLUMN(cols[i].at)}${r.at}`, column: c.label, value: String(r.v[i]).slice(0, 80), why: got.why || L('이 열에 넣을 수 없는 값이에요', "it can't be put in this column") }) } }
     const miss = own(a.t).filter((c) => c.required && (vals.get(c) ?? null) === null && ok)
-    if (miss.length) { ok = false; problems.push({ cell: `${r.at}`, column: miss.map((c) => c.label).join(' · '), value: '', why: L('꼭 채워야 하는 칸이에요', 'it is required') }) }
+    if (miss.length) { ok = false; problems.push({ cell: `${r.at}`, column: miss.map((c) => c.label).join(' · '), value: '', why: L('꼭 채워야 하는 열이에요', 'it is required') }) }
     if (!ok) continue
     if (held && there.has(String(r.v[held.i]).trim())) { same_++; if (twice !== 'add') continue }
     good.push(vals)

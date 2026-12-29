@@ -31,6 +31,12 @@ export function backOf(query = {}) {
   }
   return { to: '/boards', place: 'hub' }
 }
+// The hub read again while it is looked at (change data-grows-from-questions DG-01): the cards stay where they were — only what is on them is
+// new; one that was not there comes last. was: the boards on the screen · now: the boards just read, in the server's order
+export function keepPlaces(was = [], now = []) {
+  const key = (b) => `${b.kind || 'def'}:${b.id}`, at = new Map(was.map((b, i) => [key(b), i]))
+  return [...now].sort((a, b) => (at.get(key(a)) ?? was.length) - (at.get(key(b)) ?? was.length))
+}
 // a board's address with the place it is opened from along
 export const withBack = (to, back) => (back && back !== '/boards' ? `${to}${to.includes('?') ? '&' : '?'}back=${encodeURIComponent(back)}` : to)
 // a card's page with its board along: an open case at the step of the column it was in (the work screen), a finished one its whole page

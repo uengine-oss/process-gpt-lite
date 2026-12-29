@@ -29,8 +29,8 @@ const NOWHERE = 'http://127.0.0.1:9'
 
 // the model's stand-in: a plan for each sentence this test says, nothing for anything else (the proposal falls back to the plain one)
 const PLANS = {
-  '고객에 메모 칸을 더해 줘': { kind: 'change', say: '고객에 「메모」 칸을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'memo', label: '메모', kind: 'longtext' } }] },
-  '고객에 지역도 적게 해 줘': { kind: 'change', say: '고객에 「지역」 칸을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'region', label: '지역', kind: 'text' } }] },
+  '고객에 메모 열을 더해 줘': { kind: 'change', say: '고객에 「메모」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'memo', label: '메모', kind: 'longtext' } }] },
+  '고객에 지역도 적게 해 줘': { kind: 'change', say: '고객에 「지역」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'region', label: '지역', kind: 'text' } }] },
   '연락처는 지워 줘': { kind: 'change', say: '「연락처」 칸을 지울게요.', ops: [{ op: 'drop_column', table: 'customers', column: 'contact' }] },
   '고객 등급별 인시던트 수': { kind: 'query', say: '고객 등급별로 셌어요.', plan: { table: 'incidents', measures: [{ op: 'count' }], group: [{ path: ['customer_id'], column: 'grade' }] } },
 }
@@ -105,7 +105,7 @@ test('F-PSR-02 통계', async ({ browser }) => {
 })
 test('F-PSR-03 말로 고치고 묻기', async ({ browser }) => {
   const p = await open(browser, SEO, WIDE, '/data')
-  await say(p, '고객에 메모 칸을 더해 줘'); await expect(p.getByTestId('data-preview')).toBeVisible(); await expect(node(p, 'customers').locator('.new')).toContainText('메모'); await shot(p, 'c0-talk-preview-pc')
+  await say(p, '고객에 메모 열을 더해 줘'); await expect(p.getByTestId('data-preview')).toBeVisible(); await expect(node(p, 'customers').locator('.new')).toContainText('메모'); await shot(p, 'c0-talk-preview-pc')
   await p.getByTestId('data-plan-go').click(); await expect(p.getByText('바꿨어요. 「바뀐 기록」에서')).toBeVisible(); await expect(node(p, 'customers')).toContainText('메모')
   await say(p, '연락처는 지워 줘'); await expect(p.getByTestId('data-plan-loss')).toContainText('3'); await expect(p.getByTestId('data-plan-go')).toBeDisabled(); await shot(p, 'c1-talk-loss-pc')
   await p.getByTestId('data-plan-sure').check(); await p.getByTestId('data-plan-go').click(); await expect(node(p, 'customers')).not.toContainText('연락처')
@@ -162,7 +162,7 @@ test('F-PSR-08 휴대폰 · 어둡게 · 영어', async ({ browser }) => {
   const d = await open(browser, SEO, PHONE, '/data', { theme: 'dark' }); await expect(node(d, 'customers')).toBeVisible(); await shot(d, 'h8-map-phone-dark'); await done(d)
   const e = await open(browser, SEO, WIDE, '/data', { lang: 'en' }); await expect(node(e, 'customers')).toBeVisible(); await e.waitForTimeout(1500)
   // the app's own words are all in English: what is left in Korean is the company's data (data-no-i18n)
-  const left = () => e.evaluate(() => { const out = [], w = document.createTreeWalker(document.querySelector('.dv'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n], script, style') && n.parentElement.getClientRects().length) out.push(n.data.trim()); return [...new Set(out)] })
+  const left = () => e.evaluate(() => { const out = [], w = document.createTreeWalker(document.querySelector('.dataview'), NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n], script, style') && n.parentElement.getClientRects().length) out.push(n.data.trim()); return [...new Set(out)] })
   for (const u of ['/data', '/data?tab=stats', '/data?tab=issues', '/data?tab=changes', '/data/t-customer', `/data/t-customer/${CUST['가나정밀'].id}`]) { await e.goto(u); await e.waitForTimeout(1800); if (u === '/data') await shot(e, 'h9-map-pc-en'); expect.soft(await left(), u).toEqual([]) }
   await done(e)
 })

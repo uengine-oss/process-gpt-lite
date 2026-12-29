@@ -259,7 +259,9 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   // (in its own conversation; the agent's history of it starts afresh every few runs — ownConversations.scheduleAgentConversation)
   const agentConv = own ? scheduleAgentConversation(own.conversationId, await runNumber(s)) : null
   const { calledWay, words } = await import('./learned/ways.js').then((LW) => LW.calledIn(user, s.prompt)).catch(() => ({ calledWay: null, words: '' }))
-  const msg = await delegate({ user, session, threadId, text: text + words, calledWay, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual,
+  // every tool the run used, kept with the run whether or not it had something to say (lib/teamJobs/deliver.js: what a teammate may be sent)
+  const toolsUsed = new Set()
+  const msg = await delegate({ user, session, threadId, text: text + words, calledWay, divider: { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) }, quietIfUnchanged: !reminder && !manual, toolsUsed,
     schedule: { id: s.id, trigger, ...(by ? { by } : {}) },
     ...(own ? { pin: { ...pinOf(own), agent: agentConv }, background: true } : {}) })
   // listed in the chat's 대화 once it has something to show (a run that found nothing new posts nothing and does not move it up)
@@ -276,7 +278,7 @@ async function runPromptSchedule(s, run, { threadId: asked, manual = false, trig
   // the same answer to Telegram when the task is marked for it (only a run that had something to say)
   const telegram = msg && out.ok ? await deliverTelegram(s, body, threadId, aside(own)) : null
   const [done] = await q(`update pro_mission_runs set finished_at=now(), status=$2, changed=$3, summary=$4, result=$5 where id=$1 returning *`,
-    [run.id, out.ok ? 'done' : 'failed', out.ok ? !!msg : null, out.summary, { agent: 'deepagents', posted: !!msg, ...(telegram ? { telegram } : {}) }])
+    [run.id, out.ok ? 'done' : 'failed', out.ok ? !!msg : null, out.summary, { agent: 'deepagents', posted: !!msg, tools: [...toolsUsed].filter(Boolean), ...(msg?.id ? { said: String(msg.id) } : {}), ...(telegram ? { telegram } : {}) }])
   emit(s.user_id, 'mission', { scheduleId: s.id, run: done })
   if (!out.ok) await announceFailure(s, done, { posted: !!msg })
   return done
@@ -321,7 +323,11 @@ export async function runMission(scheduleId, trigger = 'cron', opts = {}) {
     if (trigger !== 'manual' && !s.params?.onto_event && !(await import('./ontology/timers.js').then((m) => m.timerOn(s.id)).catch(() => true))) return null
     // pauses before the run: a retry after a failed start must not make it fire twice
     if (s.state?.once && trigger !== 'manual') await q('update pro_schedules set paused=true where id=$1', [s.id])
-    return runMissionAs(s, trigger, opts)
+    const run = await runMissionAs(s, trigger, opts)
+    // 정기 작업 나누기 (lib/teamJobs — change team-shared-jobs): a scheduled run's result goes to the teammates who subscribed, and a teammate's
+    // like task is offered. Never held up by it, never a run's failure; what is missed here the sweep delivers
+    if (trigger !== 'manual' && run?.status === 'done') import('./teamJobs/deliver.js').then((m) => m.afterRun(s.id, run.id)).catch((e) => console.warn('[team-jobs] after run', e.message))
+    return run
   })
 }
 
@@ -430,7 +436,7 @@ async function runMissionAs(s, trigger, opts = {}) {
       await addMessage(s.user_id, t, 'system', 'divider', { text: s.name, scheduleId: s.id, ...aside(own, { named: true }) })
       const created = (result?.created || []).map((c) => `- ${c.date} ${c.summary}`).join('\n')
       const said = `${summary}${created ? `\n\n${created}` : ''}`
-      await addMessage(s.user_id, t, 'agent', 'text', { text: said, ...(out.tools?.length ? { work: [...new Set(out.tools)].slice(0, 12).map((tool) => ({ tool })) } : {}), ...aside(own) })
+      const shown = await addMessage(s.user_id, t, 'agent', 'text', { text: said, ...(out.tools?.length ? { work: [...new Set(out.tools)].slice(0, 12).map((tool) => ({ tool })) } : {}), ...aside(own) })
       if (own) await listOwn(s.user_id, own, s.prompt, said).catch((e) => console.warn('[mission] list', e.message))
       // a skill run is the owner's own job: only the person who set it up hears about it
       // (at the mission's level, as a routine's run — change notification-urgency-levels, 2026-12-19 feedback 「말로 주기적임무등을 줄때 …
@@ -440,7 +446,7 @@ async function runMissionAs(s, trigger, opts = {}) {
         ? { type: NOTICE_TYPE, title: s.name, text: String(summary).slice(0, 300), url, level: 'urgent' }
         : { type: 'mission', title: s.name, text: summary, url, level: urgencyOfRoutine(s) })
       const telegram = await deliverTelegram(s, said, t, aside(own))
-      if (telegram) await q(`update pro_mission_runs set result = coalesce(result,'{}'::jsonb) || $2::jsonb where id=$1`, [run.id, JSON.stringify({ telegram })])
+      if (telegram || shown?.id) await q(`update pro_mission_runs set result = coalesce(result,'{}'::jsonb) || $2::jsonb where id=$1`, [run.id, JSON.stringify({ ...(telegram ? { telegram } : {}), ...(shown?.id ? { said: String(shown.id) } : {}) })])
     }
     return done
   } catch (e) {
