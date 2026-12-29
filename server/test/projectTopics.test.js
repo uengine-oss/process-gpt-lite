@@ -36,7 +36,7 @@ test('PT-U-02 나누는 턴: 사람이 프로젝트에 보낸 메시지만 — �
 
 test('PT-U-03 라우터에 주는 후보: 이 프로젝트의 주제(최근 순)와 진행 중인 요청 — 대화마다 하나, 제목은 늘 있음', () => {
   const topics = [
-    { id: 'c-lecture', title: '클라우다이크 강의 준비', summary: '최근 요청: 강의안 정리해 줘', gist: '목차', updated_at: '2026-11-25T01:00:00Z' },
+    { id: 'c-lecture', title: '구름아이티 강의 준비', summary: '최근 요청: 강의안 정리해 줘', gist: '목차', updated_at: '2026-11-25T01:00:00Z' },
     { id: 'c-docs', title: '', summary: '', gist: '', updated_at: null },
     { id: 'c-old', title: '오래된 주제', summary: '', gist: '', updated_at: '2026-10-01T00:00:00Z' },
   ]
@@ -45,7 +45,7 @@ test('PT-U-03 라우터에 주는 후보: 이 프로젝트의 주제(최근 순)
   assert.deepEqual(got.map((c) => c.conversation_id), ['c-lecture', 'c-run', 'c-docs'])
   // a request still being answered in a stored sub-topic: in progress, under the sub-topic's own title
   assert.equal(got[0].active, true)
-  assert.equal(got[0].title, '클라우다이크 강의 준비')
+  assert.equal(got[0].title, '구름아이티 강의 준비')
   assert.equal(got[1].active, true)
   assert.match(got[1].summary, /진행 중인 요청: 강의 준비 프로세스/)
   // a sub-topic with no title yet is still offered (the router needs one)
@@ -166,11 +166,11 @@ test('PT-U-08 메시지마다 주제: 답과 그 턴의 카드는 그 대화, �
 
 test('PT-U-09 주제 목록: 서버의 행 + 이 프로젝트의 메시지 수, 최근 순, 아직 기록 전인 주제는 답의 제목으로', () => {
   const rows = [
-    { id: 'lec', title: '클라우다이크 강의 준비', summary: '최근 요청: 강의 표지도', gist: '강의안 정리해 줘', updated_at: '2026-11-25T01:01:00Z' },
+    { id: 'lec', title: '구름아이티 강의 준비', summary: '최근 요청: 강의 표지도', gist: '강의안 정리해 줘', updated_at: '2026-11-25T01:01:00Z' },
     { id: 'gone', title: '메시지가 없는 주제', updated_at: '2026-11-25T05:00:00Z' },
   ]
   const list = topicList(rows, MSGS)
-  assert.deepEqual(list.map((c) => [c.id, c.title, c.count]), [['quote', '견적서 검토', 5], ['lec', '클라우다이크 강의 준비', 7]])
+  assert.deepEqual(list.map((c) => [c.id, c.title, c.count]), [['quote', '견적서 검토', 5], ['lec', '구름아이티 강의 준비', 7]])
   // the latest moment is the newest message's when the row is older
   assert.equal(list[0].updated_at, '2026-11-25T04:00:02Z')
   assert.equal(list[1].updated_at, '2026-11-25T04:00:01Z')

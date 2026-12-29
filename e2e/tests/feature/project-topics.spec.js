@@ -58,8 +58,8 @@ function decide(b) {
   return hit ? { conversation_id: id, action: 'continue', context: hit, decision: conf } : { conversation_id: id, action: 'new', context: null, decision: conf }
 }
 // ---- the fake deepagents: an answer in the conversation it was given, a file for some requests; every body kept ----
-const FILES = [['정리해', '클라우다이크_강의준비안.md'], ['검토해', '견적_검토표.csv'], ['표지', '강의_표지_문구.md']]
-const FILE_TEXT = { md: '# 클라우다이크 강의 준비\n\n1. 강의 목표\n2. 실습 순서\n', csv: '항목,단가,수량\n노트북 대여,30000,20\n강의장,500000,1\n' }
+const FILES = [['정리해', '구름아이티_강의준비안.md'], ['검토해', '견적_검토표.csv'], ['표지', '강의_표지_문구.md']]
+const FILE_TEXT = { md: '# 구름아이티 강의 준비\n\n1. 강의 목표\n2. 실습 순서\n', csv: '항목,단가,수량\n노트북 대여,30000,20\n강의장,500000,1\n' }
 // the agent's workspace of this company (the file is there, as deepagents would leave it in the conversation folder)
 const { PGPT_ROOT } = await import(path.resolve(here, '../../../server/lib/paths.js'))
 const workspace = () => path.join(PGPT_ROOT, 'services/deepagents/workspace', S.tenant)
@@ -175,7 +175,7 @@ test.beforeAll(async () => {
   B = await project('신제품 출시 준비')
   await S.q(`insert into context_threads(tenant_id,user_id,conversation_id,title,summary,gist,kind,turns) values ($1,$2,$3,'출시 강의 영상','최근 요청: 출시 강의 영상 대본 써 줘','', 'conversation', 1)`,
     [S.tenant, scope(B), `b-lec-${STAMP}`])
-  A = await project('클라우다이크 강의 준비')
+  A = await project('구름아이티 강의 준비')
 })
 test.afterAll(async () => {
   if (S) {
@@ -200,7 +200,7 @@ test('F-PS-01 프로젝트의 메시지는 그 프로젝트의 주제 가운데�
   await desk.goto(`/projects/${A}`)
   await expect(box(desk)).toBeVisible({ timeout: 20000 })
   // one topic: no bar yet
-  await send(desk, '클라우다이크 강의 준비안을 정리해 줘')
+  await send(desk, '구름아이티 강의 준비안을 정리해 줘')
   await expect(bar(desk)).toHaveCount(0)
   await send(desk, '견적서 내용을 검토해 줘')
   await send(desk, '강의 표지도 만들어 줘')
@@ -219,9 +219,9 @@ test('F-PS-01 프로젝트의 메시지는 그 프로젝트의 주제 가운데�
   expect(agent.bodies.map((b) => b.conversation_id)).toEqual([lec, quote, lec])
   // its rows are the project's, not the main chat's: the main chat's conversation list is as it was
   const rows = await topicRows(A)
-  expect(rows.map((r) => [r.conversation_id, r.title, r.turns])).toEqual([[lec, '클라우다이크 강의 준비안을 정리해 줘', 2], [quote, '견적서 내용을 검토해 줘', 1]])
+  expect(rows.map((r) => [r.conversation_id, r.title, r.turns])).toEqual([[lec, '구름아이티 강의 준비안을 정리해 줘', 2], [quote, '견적서 내용을 검토해 줘', 1]])
   expect(rows[0].summary).toContain('최근 요청: 강의 표지도 만들어 줘')
-  expect(rows[0].gist).toBe('클라우다이크 강의 준비안을 정리해 줘')
+  expect(rows[0].gist).toBe('구름아이티 강의 준비안을 정리해 줘')
   expect((await S.api(SY.token, '/conversations')).map((c) => c.id)).toEqual([`home-report-${STAMP}`])
   const listed = await S.api(SY.token, `/threads/${A}/topics`)
   expect(listed.routed).toBe(true)
@@ -233,7 +233,7 @@ test('F-PS-01 프로젝트의 메시지는 그 프로젝트의 주제 가운데�
   const sub = desk.getByTestId('project-topic')
   await expect(sub).toHaveCount(2)
   await expect(sub.nth(0)).toHaveAttribute('data-conv', lec)
-  await expect(sub.nth(0)).toContainText('클라우다이크 강의 준비안을 정리해 줘')
+  await expect(sub.nth(0)).toContainText('구름아이티 강의 준비안을 정리해 줘')
   await expect(sub.nth(0)).toContainText('· 6')
   await expect(sub.nth(1)).toContainText('· 3')
   // the answers say which sub-topic they went to
@@ -254,7 +254,7 @@ test('F-PS-02 주제 하나로 좁히면 그 주제의 메시지 · 산출물만
   await shot(desk, 'f-ps-02-panel')
   await panel.locator(`[data-testid=cbar-row][data-conv="${lec}"]`).click()
   await expect(desk).toHaveURL(new RegExp(`/projects/${A}/t/${lec}$`))
-  await expect(bar(desk).getByTestId('cbar-current')).toContainText('클라우다이크 강의 준비안을 정리해 줘')
+  await expect(bar(desk).getByTestId('cbar-current')).toContainText('구름아이티 강의 준비안을 정리해 줘')
   await expect(bar(desk).getByTestId('cbar-current')).toContainText('이 주제의 메시지 6개 · 여기서 물으면 이 주제에 이어져요')
   await expect(userMsg(desk, '견적서 내용을 검토해 줘')).toHaveCount(0)
   await expect(userMsg(desk, '강의 표지도 만들어 줘')).toBeVisible()
