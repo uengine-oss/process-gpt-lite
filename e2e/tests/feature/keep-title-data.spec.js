@@ -64,7 +64,7 @@ test('F-KTD-02 사람이 확인한 이음은 그대로 — 테이블에서 열�
 test('F-KTD-03 접이식 · 휴대폰 · 어둡게 · 영어', async ({ browser }) => {
   const x = await K.stuck('p:ktd-c', '회의실 요청 자료')
   for (const [name, opts, look] of [['fold-720', FOLD, {}], ['phone-390-dark', PHONE, { theme: 'dark' }], ['phone-390-en', PHONE, { lang: 'en' }]]) {
-    const p = await open(browser, opts, '/data', look); await expect(p.getByTestId('data-node-waits')).toBeVisible(); await shot(p, `c1-${name}`)
+    const p = await open(browser, opts, '/data', look); await expect(p.getByTestId('data-node').filter({ hasText: '회의실 요청 자료' }).getByTestId('data-node-waits')).toBeVisible(); await shot(p, `c1-${name}`)
     await p.goto(`/data/${x.t}`); await expect(p.getByTestId('data-rows-waits')).toBeVisible(); await p.getByTestId('data-rows-waits-open').click(); await expect(p.getByTestId('data-issue').first()).toBeVisible(); await shot(p, `c2-${name}`)
     if (look.lang === 'en') expect(await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.dataview .page'), NodeFilter.SHOW_TEXT), out = []; for (let n; (n = w.nextNode());) if (/[가-힣]/.test(n.data) && !n.parentElement.closest('[data-no-i18n]')) out.push(n.data.trim()); return out })).toEqual([])
     await done(p)

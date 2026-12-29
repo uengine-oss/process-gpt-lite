@@ -201,7 +201,7 @@ t('모델은 정의만 보고 짧은 이름으로 답한다. 맞지 않으면 �
   const span = { op: 'duration', column: 'started_at', to: 'moved_at' }; a = await at('며칠 걸렸어', { plan: { table: 'cases', measures: [span], where: only } }, { plan: { table: 'cases', measures: [{ ...span, unit: 'day' }], where: only } }); assert.match(seen[1].what_was_wrong, /단위/)
   const hour = await one({ measures: [{ ...span, unit: 'hour' }] }), m = (r) => r.result.measures[0], v = (r) => Number(r.result.rows[0].values[0]); assert.deepEqual([m(a).unit, m(hour).unit], ['일', '시간']); assert.ok(v(hour) > 1); assert.ok(Math.abs(v(a) * 24 - v(hour)) < 0.2)
   assert.equal((await run(P.boss, { table: 'cases', measures: [span], where: [of()] })).measures[0].unit, '시간', '단위가 없던 때에 저장한 통계')
-  await assert.rejects(S.ask(P.boss, { text: '몇 건이야', scope: { kind: 'case', case: cases.a } }, { chatFn: say() }), (e) => e.code === 'scope')
+  await assert.rejects(S.ask(P.boss, { text: '몇 건이야', scope: { kind: 'case', case: cases.a } }, { chatFn: say() }), (e) => e.status === 404, '모르는 곳을 회사 전체로 세지 않는다')
   // 물은 말은 물은 사람에게만
   assert.ok((await S.questions.mine(P.boss)).some((x) => x.said === '경쟁사 매출은?')); assert.equal((await S.questions.mine(P.sales)).length, 0)
 })

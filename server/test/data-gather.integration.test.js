@@ -47,7 +47,7 @@ t('값 하나를 고치면 저장된 값은 그것뿐이고, 표 · 통계 · �
   await assert.rejects(S.gather.edit(P.boss, view, { case: cases.a, column: '2', value: 1300000, was: '1000000' }), (e) => (assert.equal(e.code, 'changed'), assert.equal(e.clash[0].now, '1200000'), true))
   await denied(S.gather.edit(P.boss, view, { case: cases.a, column: '3', value: 1, was: '2400000' }), 'column'); await denied(S.gather.edit(P.boss, view, { case: cases.a, column: '2', value: '별도 협의', was: '1200000' }), 'value')
   const x = await open(); assert.equal(row(x, cases.a).cells[2].v, '1200000'); assert.equal(row(x, cases.a).cells[2].fixed, true); assert.equal(row(x, cases.a).cells[3].v, '2400000', '계산한 열은 따라 바뀐다')
-  const s = await sum(); assert.equal(s.v, 4000000); assert.match(s.r.from, /사람이 고친 값은 그 값으로 셌어요/)
+  const s = await sum(); assert.equal(s.v, 4000000); assert.match(s.r.from, /고친 값으로 셌어요/)
   assert.deepEqual(await grown(), [{ state: 'fixed', case_id: cases.a, key: 'amount', value: '1200000' }]); assert.equal((await sql('select count(*)::int as n from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relkind=$2', [conn.schema_name, 'r']))[0].n, 0)
   const h = await S.gather.history(P.sales, view, { case: cases.a, column: '2' }); assert.deepEqual(h.list.map((y) => [y.who, y.from, y.to]), [['윤서아', '1000000', '1200000']])
   await S.gather.undo(P.sales, view, { case: cases.a, column: '2', seq: h.undo }); assert.equal((await sum()).v, 3800000)
@@ -63,7 +63,7 @@ t('고친 뒤 단계가 다른 값을 내면 둘이 함께 보이고, 고르기 
 t('관리하는 사람이 지우면 원본의 옛 값이 대신 나오지 않고, 기록과 사본의 값도 빈다. 그 뒤에 낸 새 값은 받는다', async () => {
   await S.gather.edit(P.sales, view, { case: cases.b, column: '1', value: '비밀 이름', was: '나래 교체' }); await CH.daily(conn, { now: true })
   await denied(S.gather.erase(P.other, view, { case: cases.b, column: '1' }), 'forbidden')
-  const r = await S.gather.erase(P.sales, view, { case: cases.b, column: '1' }); assert.equal(r.copies, 1); assert.match(r.left.join(), /산출물/)
+  const r = await S.gather.erase(P.sales, view, { case: cases.b, column: '1' }); assert.equal(r.copies, 1); assert.match(r.left.join(), /단계에서 만든 자료/)
   const cell = row(await open(), cases.b).cells[1]; assert.equal(cell.v, null); assert.equal(cell.erased, true)
   assert.ok(!JSON.stringify(await sql(`select old, new from $sys.log where table_id='@values'`)).includes('비밀 이름'))
   for (const b of await sql(`select copy from $sys.backups where table_id='@values'`)) assert.ok(!JSON.stringify(await sql(`select * from $sys."${b.copy}"`)).includes('비밀 이름'))
@@ -87,7 +87,7 @@ t('회사 테이블로 올리면 앞뒤의 값이 같고 고친 값은 사람이
 t('손으로 더한 행이 있으면 되돌리지 않고, 행을 지운 뒤 되돌리면 그 행은 계속 나오지 않으며 합이 같다', async () => {
   const [c] = await q('select raised_change as id from pro_sor_queries where id=$1', [view]); on.change = c.id
   const hand = (await S.rows.add(P.boss, null, on.table, { vals: { [on.amount]: 7 } })).id
-  await assert.rejects(S.undo(P.boss, on.change, { dry: true }), /사람이 더한 1행이 있어서/); assert.equal((await sql(`select count(*)::int as n from $co."${(await S.model(P.boss)).places[0].tables[0].name}"`))[0].n, 5)
+  await assert.rejects(S.undo(P.boss, on.change, { dry: true }), /직접 더한 행이 1개 있어/); assert.equal((await sql(`select count(*)::int as n from $co."${(await S.model(P.boss)).places[0].tables[0].name}"`))[0].n, 5)
   await S.rows.remove(P.boss, null, on.table, hand)
   await S.rows.edit(P.boss, null, on.table, on.rows[cases.c], { vals: { [on.amount]: 1200000 }, was: {} }); await S.rows.remove(P.boss, null, on.table, on.rows[cases.c])
   await S.rows.erase(P.boss, null, on.table, on.rows[cases.d], { columns: [on.amount] })
