@@ -17,6 +17,7 @@
 // here (workBridge.js). Nothing for this person to hand in at the step: why the case is where it is, and what can be done (「다시 시도」 ·
 // 「다시 진행」 · 「관리자에게 알리기」 · a map case's 「진행」). A case of the company's process map opens here too (change process-board-map-bpmn
 // D4): what its engine takes — no 다시 진행 · 버림 (the server leaves them out), its feedback by the conversation's model, its board the map's.
+import DataChatAnswer from '../data/DataChatAnswer.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from '../Icon.vue'
@@ -227,7 +228,7 @@ async function sendAsk() {
   err.value = ''
   try {
     const r = await call(`/work/${encodeURIComponent(w.value.instId)}/ask`, { method: 'POST', body: { text, step: w.value.step?.id || '' } })
-    answers.value = [{ q: text, a: r.answer, at: Date.now() }, ...answers.value].slice(0, 5)
+    answers.value = [{ q: text, a: r.answer, data: r.data || null, at: Date.now() }, ...answers.value].slice(0, 5)
     askText.value = ''
   } catch (e) { err.value = e.message } finally { busy.value = '' }
 }
@@ -468,7 +469,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           </div>
         </div>
         <div v-if="open === 'ask'" class="box glass" data-testid="work-ask-box">
-          <p class="lead">진행 상황 · 까닭 · 앞 단계 산출물의 내용 같은 것을 물어요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.</p>
+          <p class="lead">이 건에 적힌 값, 진행 상황과 까닭, 앞 단계 산출물의 내용을 물어요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.</p>
           <textarea v-model="askText" rows="2" maxlength="2000" aria-label="묻고 싶은 것" placeholder="묻고 싶은 것" @keydown="onKey($event, sendAsk)" />
           <div class="foot"><span class="faint">⌘/Ctrl + Enter 로 보내기</span>
             <button type="button" class="b press" @click="open = ''">접기</button>
@@ -484,7 +485,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           </div>
         </div>
         <ul v-if="answers.length" class="answers" data-testid="work-answers">
-          <li v-for="x in answers" :key="x.at" class="glass"><p class="q" data-no-i18n>{{ x.q }}</p><div class="md" data-no-i18n v-html="md(x.a)" /></li>
+          <li v-for="x in answers" :key="x.at" class="glass"><p class="q" data-no-i18n>{{ x.q }}</p><div class="md" data-no-i18n v-html="md(x.a)" /><DataChatAnswer v-if="x.data" :data="x.data" :me="String(x.data.asker)" askable @again="askText = $event; sendAsk()" /></li>
         </ul>
         <p v-if="note" class="note" role="status" data-testid="work-note">{{ note }}</p>
         <p v-if="blocked" class="err" data-testid="work-blocked">완료 기준을 모두 체크해야 낼 수 있어요.</p>

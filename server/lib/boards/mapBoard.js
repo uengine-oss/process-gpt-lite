@@ -161,6 +161,8 @@ export async function getMapBoard(user, key, filters = {}, deps = {}) {
     me: { id: String(user.id), admin: await isAdmin(user) },
     project: pj,
     data: await (await import('../sor/index.js')).linkFor(k, { kind: 'map', user }),
+    // (its cases may be asked about in words here — 「묻기」, change data-ask-anywhere)
+    ask: await (await import('../companyData.js')).offered(user),
     projects: [...new Map(all.filter((c) => c.project).map((c) => [c.project.id, c.project])).values()],
   }
 }

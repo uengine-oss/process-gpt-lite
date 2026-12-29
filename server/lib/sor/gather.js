@@ -110,7 +110,7 @@ export async function rename(user, id, { name }) {
 // ---------- its rows ----------
 const columnsOf = (cat, p) => p.list.map((x, i) => {
   const c = x.column, f = c.field, proc = f && cat.procs.find((y) => y.id === f.proc)
-  return { id: String(i), label: c.label, kind: c.kind, ...(c.choices && !c.virtual ? { choices: c.choices } : f && c.choices ? { choices: c.choices } : {}), ...(c.unit || x.in ? { unit: c.unit || x.in } : {}), ...(x.calc ? { calc: true } : {}), ...(f ? { edit: !['file', 'person'].includes(c.kind) && f.type !== 'multi', from: { process: proc?.name || '', step: proc?.steps.find((s) => s.id === f.step)?.name || '' } } : {}) }
+  return { id: String(i), label: c.label, kind: c.kind, ...(c.choices && !c.virtual ? { choices: c.choices } : f && c.choices ? { choices: c.choices } : {}), ...(c.unit || x.in ? { unit: c.unit || x.in } : {}), ...(f && c.ref ? { ref: c.ref.table } : {}), ...(x.calc ? { calc: true } : {}), ...(f ? { edit: !['file', 'person'].includes(c.kind) && f.type !== 'multi', from: { process: proc?.name || '', step: proc?.steps.find((s) => s.id === f.step)?.name || '' } } : {}) }
 })
 async function turn(user, { w, plan, page = 0, size = PAGE, search = '', drop = [] }) {
   const { at, rows, total, x } = await S.run(user, null, plan, { w, page: { offset: page * size, size, search: line(search, 200), drop } }), p = at.p

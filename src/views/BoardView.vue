@@ -21,11 +21,12 @@
 // start now says why. The hub is searched by name and by kind (?q= · ?kind=), and a board goes back to where it was opened from (?back= — the
 // hub as it was searched, the process map at that process, the project: boardFrom.js backOf). Nothing
 // is moved here by hand: the engine moves instances. Server: routes/boards.js.
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import OutLink from '../components/OutLink.vue'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
+import DataAsk from '../components/data/DataAsk.vue'
 import BpmnView from '../components/BpmnView.vue'
 import { boardOnBpmn, offDiagram, columnOfPick } from '../components/board/boardBpmn.js'
 import { api, events } from '../api.js'
@@ -41,6 +42,12 @@ const err = ref('')
 const hub = ref(null)
 const d = ref(null)
 const requesting = ref(false)
+// 「묻기」: this process's cases (in one project's view, that project's) asked about in words, over the columns (change data-ask-anywhere)
+const asking = ref(false)
+const askBox = ref(null)
+const askScope = computed(() => ({ kind: 'process', id: d.value?.board.id, ...(F.value.project ? { project: F.value.project } : {}) }))
+const askName = computed(() => [d.value?.board.name, d.value?.project?.title].filter(Boolean).join(' · '))
+function toggleAsk() { asking.value = !asking.value; if (asking.value) nextTick(() => askBox.value?.focus()) }
 const id = computed(() => (route.params.defId ? String(route.params.defId) : null))
 // a process of the company's process map (its key — /boards/map/:key)
 const mapKey = computed(() => (route.params.mapKey ? String(route.params.mapKey) : null))
@@ -84,7 +91,7 @@ function sync() {
 // (the board's own address: a filter, the view or the step picked changes only the query — the board stays on screen while it is read again)
 watch(() => route.fullPath, (to, from) => {
   const other = to.split('?')[0] !== String(from || '').split('?')[0]
-  if (other) { d.value = null; hub.value = null; batch.value = null; drawn.value = null; requesting.value = false; clearTimeout(typing); search.value = String(route.query.q || '') }
+  if (other) { d.value = null; hub.value = null; batch.value = null; drawn.value = null; requesting.value = false; asking.value = false; clearTimeout(typing); search.value = String(route.query.q || '') }
   // (the hub's search is on what it already has: only another project is another read)
   if (other || onBoard.value || hubFor !== pq.value) sync()
 })
@@ -238,6 +245,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
             <button role="tab" class="press" :aria-selected="view === 'kanban'" :class="{ on: view === 'kanban' }" data-testid="board-view-kanban" @click="setView('kanban')">칸반</button>
             <button role="tab" class="press" :aria-selected="view === 'bpmn'" :class="{ on: view === 'bpmn' }" data-testid="board-view-bpmn" @click="setView('bpmn')">BPMN</button>
           </div>
+          <button v-if="d.ask" class="b press" :aria-expanded="asking" data-testid="board-ask" @click="toggleAsk">묻기</button>
           <button class="b main press" :disabled="!d.canStart" :title="d.startWhy || null" data-testid="board-request-open" @click="requesting = true">＋ 신규</button>
         </div>
         <p v-if="isMap || d.data" class="links">
@@ -247,6 +255,11 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <router-link v-if="d.map?.linked" class="lk" :to="`/boards/${encodeURIComponent(d.map.linked.id)}`" data-testid="board-linked-def">옮겨 온 Process GPT 정의 「<span data-no-i18n>{{ d.map.linked.name }}</span>」의 보드 →</router-link>
         </p>
         <p v-if="!d.canStart && d.startWhy" class="nostart" data-testid="board-start-why">{{ d.startWhy }}</p>
+        <!-- (on a phone it comes up from below) -->
+        <div v-if="asking && d.ask" class="dataview inl" data-testid="board-ask-box">
+          <div v-if="narrow" class="sheet" @click.self="asking = false"><div class="box" role="dialog" aria-label="묻기"><header><b>묻기</b><button class="x press" aria-label="닫기" data-testid="board-ask-close" @click="asking = false">✕</button></header><DataAsk ref="askBox" small :scope="askScope" :name="askName" /></div></div>
+          <section v-else class="askc glass"><DataAsk ref="askBox" small :scope="askScope" :name="askName" /></section>
+        </div>
         <div class="bar" role="group" aria-label="거르기">
           <select :value="F.stage" data-testid="board-filter-stage" aria-label="단계" @change="setQ({ stage: $event.target.value })">
             <option value="">모든 단계</option><option v-for="c in cols" :key="c.key" :value="c.key">{{ c.name }}</option>
@@ -363,6 +376,7 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
 
 <style scoped>
 .bv { position: absolute; inset: 0; }
+.askc { border-radius: 20px; padding: 14px 16px; margin: 0 0 12px; max-width: 860px; }
 .page { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; overflow-y: auto; }
 .hub { max-width: 1100px; margin: 0 auto; padding: 8px 24px 60px; }
 .head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 4px 0 12px; }

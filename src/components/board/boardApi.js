@@ -2,8 +2,8 @@
 // A refusal keeps what the server said (code): the screen shows its words.
 import { api } from '../../api.js'
 
-export async function call(path, { method = 'GET', body } = {}) {
-  const r = await api(path, { method, body, raw: true })
+export async function call(path, { method = 'GET', body, signal } = {}) {
+  const r = await api(path, { method, body, raw: true, signal })
   const t = await r.text()
   let j = null
   try { j = t ? JSON.parse(t) : null } catch { j = null }

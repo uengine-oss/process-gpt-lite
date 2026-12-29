@@ -1,5 +1,7 @@
 /* 회사 자료 화면들이 함께 쓰는 모양 */
 .dataview { position: absolute; inset: 0; --solid: #fff; --text-secondary: color-mix(in srgb, var(--text-primary) 70%, transparent); --ok: color-mix(in srgb, #0F9D58 16%, var(--regular-solid-bg)); --warn: color-mix(in srgb, #e0a030 22%, var(--regular-solid-bg)); --gone: color-mix(in srgb, #d23c3c 15%, var(--regular-solid-bg)); }
+/* the same look inside another page (a board, a message, a step's screen) */
+.dataview.inl { position: static; inset: auto; }
 [data-theme="dark"] .dataview { --solid: #1d1e22; }
 .dataview .page { position: absolute; top: 76px; left: 0; right: 0; bottom: 0; overflow-y: auto; }
 .dataview .in { max-width: 1240px; margin: 0 auto; padding: 8px 24px 60px; }
