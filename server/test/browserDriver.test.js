@@ -12,7 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { startDriverSite, PASSWORD, REPORT } from './fixtures/drivers.mjs'
-import { startDesktopBrowser, haveElectron } from './fixtures/desktopBrowser.mjs'
+import { startDesktopBrowser, haveElectron, needsWindow, showedWindow } from './fixtures/desktopBrowser.mjs'
 // (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
@@ -273,6 +273,7 @@ before(async () => {
 after(async () => {
   await sd?.close().catch(() => {})
   await rd?.close().catch(() => {})
+  const showed = showedWindow(pc)
   await pc?.stop()
   hub?.close()
   await site?.close()
@@ -280,6 +281,7 @@ after(async () => {
   await pool.end()
   fs.rmSync(path.join((await import('../lib/browserServer.js')).PROFILES, userS), { recursive: true, force: true })
   fs.rmSync(tmp, { recursive: true, force: true })
+  assert.equal(showed, false, '숨은 창으로 도는 시험에서 창이 화면에 보였다')
 })
 
 const until = async (fn, ms = 10_000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 100)) } }
@@ -416,6 +418,14 @@ for (const kind of ['server', 'local']) {
     assert.ok(!(await d().look()).text.includes('맨 아래 줄'))
     for (let k = 0; k < 3 && !(await d().look()).text.includes('맨 아래 줄'); k++) await d().scroll(null, 2400)
     assert.match((await d().look()).text, /맨 아래 줄/)
+  })
+
+  test(`${kind}: 보고 있는 페이지를 PDF 로 저장한다`, { skip }, async () => {
+    await d().navigate(`${site.url}/long`)
+    const pdf = Buffer.from(await d().pdf())
+    assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-')
+    assert.ok(pdf.length > 3000, `${pdf.length} bytes`)
+    assert.match((await d().look()).url, /\/long$/, '페이지는 그대로')
   })
 
   test(`${kind}: 파일 칸에 넣기 · 파일 고르개로 넣기`, { skip }, async () => {
@@ -604,7 +614,7 @@ test('local: 사람이 없는 작업(noPrivate)이 쥔 동안 이 PC 의 내부�
   assert.ok(await until(() => site.probes.slice(n0).includes('fetch'), 3000), site.probes.slice(n0).join(','))
 })
 
-test('local: 작업 사이에 이 PC 에 보이는 창에서 사람이 받는 파일은 그 PC 의 다운로드 폴더로 — 서버로는 가지 않는다', local, async () => {
+test('local: 작업 사이에 이 PC 에 보이는 창에서 사람이 받는 파일은 그 PC 의 다운로드 폴더로 — 서버로는 가지 않는다', { skip: needsWindow() }, async () => {
   await rd.navigate(`${site.url}/download`)
   await rd.idle({ keep: true })
   assert.ok(rd.url().endsWith('/download'), `keep: 페이지가 남는다 — ${rd.url()}`)
@@ -733,7 +743,7 @@ const colorOf = (pic) => {
   const [r, g, b] = [img.data[o], img.data[o + 1], img.data[o + 2]]
   return r > 150 && g < 80 && b < 80 ? 'red' : b > 150 && r < 80 && g < 80 ? 'blue' : `other(${r},${g},${b})`
 }
-test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내린 창으로 다음 작업이 다른 사이트에 가도 카드의 그림은 그 사이트다 — 앞 페이지의 그림은 한 장으로도 실시간 화면으로도 오지 않고, 작업은 새 숨은 탭에서 그린다', local, async () => {
+test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내린 창으로 다음 작업이 다른 사이트에 가도 카드의 그림은 그 사이트다 — 앞 페이지의 그림은 한 장으로도 실시간 화면으로도 오지 않고, 작업은 새 숨은 탭에서 그린다', { skip: needsWindow() }, async () => {
   const pics = () => (seen.local.pics ||= [])
   await rd.begin()
   await rd.navigate(`${site.url}/red`)
@@ -775,7 +785,7 @@ test('local: 앞 작업이 남긴 페이지에서, 이 PC 에 보였다가 내�
   }
 })
 
-test('local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은 비밀 칸이 칠해져 있다 — 캡처는 칠한 뒤에 찍고, 카드의 한 장은 칠하지 않는다(점으로 보임)', local, async () => {
+test('local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은 비밀 칸이 칠해져 있다 — 캡처는 칠한 뒤에 찍고, 카드의 한 장은 칠하지 않는다(점으로 보임)', { skip: needsWindow() }, async () => {
   const from = pc.output().length
   await rd.begin()
   await rd.navigate(`${site.url}/shop`)
@@ -805,7 +815,7 @@ test('local: 이 PC 에 보였다가 내려 둔 창에서도 모델의 그림은
 // 화면전환된 송출을 최적화하여 연결할 방법이 있나?」 — the card stayed on 「브라우저 여는 중」 for minutes). Measured that day with /tick (a page
 // that changes every 250 ms), live frames in 5 s: hidden 15, shown 15, covered by another window 14–15, minimized or the app hidden 14–15 on
 // the page it showed — and 0 once it went to another page there, or the next task began in it (0.2.13 before this). ----
-test('local: 작업 중에 이 PC 에 보인 창을 내려 두고 다른 페이지로 가도 실시간 화면은 계속 온다 — 지금 페이지의 그림으로, 앞 페이지의 그림 없이', local, async () => {
+test('local: 작업 중에 이 PC 에 보인 창을 내려 두고 다른 페이지로 가도 실시간 화면은 계속 온다 — 지금 페이지의 그림으로, 앞 페이지의 그림 없이', { skip: needsWindow() }, async () => {
   const pics = () => (seen.local.pics ||= [])
   await rd.begin()
   await rd.navigate(`${site.url}/red`)
@@ -830,7 +840,7 @@ test('local: 작업 중에 이 PC 에 보인 창을 내려 두고 다른 페이�
   }
 })
 
-test('local: 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 시작하면 새 숨은 탭에서 — 실시간 화면이 처음부터 온다(고치기 전: 한 장도 없었다)', local, async () => {
+test('local: 이 PC 에 보였다가 내려 둔 창에서 다음 작업이 시작하면 새 숨은 탭에서 — 실시간 화면이 처음부터 온다(고치기 전: 한 장도 없었다)', { skip: needsWindow() }, async () => {
   const pics = () => (seen.local.pics ||= [])
   await rd.begin()
   await rd.navigate(`${site.url}/red`)
@@ -879,7 +889,7 @@ test('server: 누르기 전에 읽기(pressedAt) — 로그인 화면인지 페�
 })
 
 // ---- 사람이 보여 준 손 단계(change browser-learn-from-pc-view, 2026-12-14): 이 PC 에 보인 창에서 사람이 손으로 누른 것 ----
-test('local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로 — 이름 · 페이지 제목 · 주소만, 칸 · 친 글자 · 로그인 화면 · 앱이 누른 것 · 작업 사이는 오지 않는다', local, async () => {
+test('local: 이 PC 에 보인 창에서 사람이 손으로 누른 단추는 서버로 — 이름 · 페이지 제목 · 주소만, 칸 · 친 글자 · 로그인 화면 · 앱이 누른 것 · 작업 사이는 오지 않는다', { skip: needsWindow() }, async () => {
   const link = H.linksOf(T, userR)[0]
   assert.equal(link.caps.handSteps, true, '0.2.14 데스크톱은 caps.handSteps 를 알린다')
   seen.local.hands = []

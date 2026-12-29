@@ -17,7 +17,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { startDriverSite, PASSWORD } from './fixtures/drivers.mjs'
-import { startDesktopBrowser, haveElectron } from './fixtures/desktopBrowser.mjs'
+import { startDesktopBrowser, haveElectron, needsWindow } from './fixtures/desktopBrowser.mjs'
 // (this test's made-up sites run on this machine: the server's browser may open them — lib/privateNet.js)
 process.env.PRO_BROWSER_PRIVATE_ALLOW ??= '127.0.0.1,localhost'
 
@@ -657,7 +657,7 @@ test('계획하는 동안 취소한 작업: 그동안 쥔 PC 의 브라우저를
   } finally { release?.(); planHold.goal = null }
 })
 
-test('PC 에서 사람이 필요한 채로 끝난 작업: 페이지는 그 PC 에 남고(idle keep) 「이 PC에서 보기」가 된다 — 이유도 「직접 제어」가 아니라 그렇게 말한다', { skip }, async () => {
+test('PC 에서 사람이 필요한 채로 끝난 작업: 페이지는 그 PC 에 남고(idle keep) 「이 PC에서 보기」가 된다 — 이유도 「직접 제어」가 아니라 그렇게 말한다', { skip: needsWindow() }, async () => {
   sentTo.clear()
   const goal = 'PC 에서 아무것도 안 함'
   const r = await run(goal, [['finish', { summary: '끝났어요.' }]])
@@ -715,7 +715,7 @@ test('PC 의 브라우저는 그 데스크톱이 연결한 Lite 서버의 주소
 // 2026-12-02 06:08 휴대폰 화면(사용자: 「그리고 브라우저 다른탭에서 작업하는건지 화면에 기존 노트북 엘엠 화면이고 작업은 유튜브에서 작업중이라고
 // 나온다. 화면 캡쳐가 다은탭을 보여주는건가?」): 앞 작업이 남긴 페이지에서 사람이 「이 PC에서 보기」로 본 창을 내려 둔 채, 다음 작업이 다른 사이트로
 // 갔다. 그 창은 그리지 않았고 카드는 앞 페이지를 보였다. 이제 카드의 화면 · 끝난 카드의 마지막 화면은 그 작업의 페이지다.
-test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작업이 다른 사이트로 가면 카드의 화면과 마지막 화면은 그 사이트 — 앞 페이지의 그림은 그 작업 카드로 오지 않는다', { skip }, async () => {
+test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작업이 다른 사이트로 가면 카드의 화면과 마지막 화면은 그 사이트 — 앞 페이지의 그림은 그 작업 카드로 오지 않는다', { skip: needsWindow() }, async () => {
   const colorOf = (b64) => {
     const img = jpegjs.decode(Buffer.from(String(b64), 'base64'), { useTArray: true })
     const o = (Math.floor(img.height * 0.6) * img.width + Math.floor(img.width / 2)) * 4
@@ -767,7 +767,7 @@ test('앞 작업이 남긴 페이지 · 이 PC 에서 내려 둔 창: 다음 작
 // server/test/browserDriver.test.js with the real window. Here the server's part, from that event on: the PC's link says what the desktop
 // says. An agent's task never opens this PC's own network — lib/browser.js noPrivateFor — so the made-up site is a public name that does
 // not resolve here: what matters is the task waiting for the person, the window shown, and the event.)
-test('이 PC에서 보기: 작업이 사람 손을 기다리는 동안 그 창에서 손으로 누른 단추가 그 작업의 단계로(via pc · 일지 「hand」) — 끝나면 그 사람의 브라우저 습관과 칩, 다음 작업의 계획 · 모델에 그 습관이 데이터로', { skip }, async () => {
+test('이 PC에서 보기: 작업이 사람 손을 기다리는 동안 그 창에서 손으로 누른 단추가 그 작업의 단계로(via pc · 일지 「hand」) — 끝나면 그 사람의 브라우저 습관과 칩, 다음 작업의 계획 · 모델에 그 습관이 데이터로', { skip: needsWindow() }, async () => {
   const J = await import('../lib/runJournal.js')
   const OH = await import('../lib/browserHabitsOwn.js')
   const LINE = '검색어 칸 옆의 「검색」 단추로 찾는다'

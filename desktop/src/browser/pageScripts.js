@@ -6,7 +6,7 @@
 // as they are — the agent reads this PC's pages exactly as it reads its own browser's; server/test/browserDriver.test.js fails when the
 // two differ. Masking happens here, before anything leaves the PC: a secret field shows only that it is filled in a look (SNAPSHOT_JS),
 // its value is not among the page's words (PAGE_WORDS_JS), it shows dots in the live view (GUARD_JS) and is painted over in the model's
-// picture (MASK_ON_JS).
+// picture (MASK_ON_JS), and it is not drawn at all in a PDF of the page (PRINT_HIDE_JS).
 
 // ---- the server's (keep identical: server/lib/browserSteps.js) ----
 const SECRET_SELECTOR = 'input[type=password], [data-pro-secret], input[autocomplete^="cc-"], input[autocomplete="one-time-code"]'
@@ -171,6 +171,9 @@ const SNAPSHOT_JS = (opts) => {
 // In every page and frame, from its first moment: secret fields show dots (a field the vault filled is marked data-pro-secret). A page's
 // own alert · confirm · prompt never opens a box on this PC — a box there holds the page, and nobody may be watching: answered as a
 // browser nobody watches answers (the server's own: confirm → cancel, prompt → nothing) and kept for the agent's next look (DIALOGS_JS).
+// A page's print (window.print, execCommand('print') — a 「인쇄」 button) opens this PC's print window even from a hidden window, and holds
+// the page until somebody closes it (measured 2026-12-28): it does nothing here but say so to the host, which lets the person's own press
+// in a window shown here through and leaves the agent a line for its next look (host.js printAsked).
 // Unlike the server's guard it reports nothing: logins typed on this PC stay in this PC's browser.
 const GUARD_JS = () => {
   const css = () => {
@@ -196,6 +199,13 @@ const GUARD_JS = () => {
       w.alert = function alert(m) { keep('alert', m) }
       w.confirm = function confirm(m) { keep('confirm', m); return false }
       w.prompt = function prompt(m) { keep('prompt', m); return null }
+      const say = w.console.debug.bind(w.console)
+      w.print = function print() { say('__pgl_print__') }
+      const exec = w.Document.prototype.execCommand
+      w.Document.prototype.execCommand = function execCommand(c, ...a) {
+        if (String(c).toLowerCase() === 'print') { say('__pgl_print__'); return false }
+        return exec.call(this, c, ...a)
+      }
     } catch { /* another origin: its own guard runs in it */ }
   }
   guard(window)
@@ -231,6 +241,30 @@ const MASK_ON_JS = (sel) => {
   return n
 }
 const MASK_OFF_JS = () => { for (const m of document.querySelectorAll('[data-pro-mask]')) m.remove() }
+
+// A PDF of the page (host.js pdf): the secret fields are not drawn, and they are shown again after. MASK_ON_JS does not do for a print —
+// its boxes are fixed to the screen (repeated on every sheet, none for a field further down) and a PDF keeps the words under a box, even
+// transparent ones (measured 2026-12-28). Set on the element itself, over any style of the page's (no transition: it would still be
+// seen for a moment), with everything in it; its place on the page stays.
+const PRINT_HIDE_JS = (sel) => {
+  const was = window.__proPrintHidden ||= new Map()
+  for (const f of document.querySelectorAll(sel)) {
+    for (const e of [f, ...f.querySelectorAll('*')]) {
+      if (was.has(e) || !e.style) continue
+      was.set(e, { had: e.hasAttribute('style'), props: ['transition', 'visibility'].map((p) => [p, e.style.getPropertyValue(p), e.style.getPropertyPriority(p)]) })
+      e.style.setProperty('transition', 'none', 'important')
+      e.style.setProperty('visibility', 'hidden', 'important')
+    }
+  }
+  return was.size
+}
+const PRINT_SHOW_JS = () => {
+  for (const [e, { had, props }] of window.__proPrintHidden || []) {
+    for (const [p, value, priority] of props) { e.style.removeProperty(p); if (value) e.style.setProperty(p, value, priority) }
+    if (!had && !e.style.length) e.removeAttribute('style')
+  }
+  delete window.__proPrintHidden
+}
 
 // The element numbered i in the last look (SNAPSHOT_JS marks them), as an action needs it: scrolled into view when it is not, its
 // box in this frame's pixels, and whether a press at its middle lands on it (not on something over it).
@@ -301,5 +335,5 @@ const OWNER_BOX_JS = function () {
   return { x: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft), y: r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop), width: r.width, height: r.height }
 }
 
-module.exports = { SECRET_SELECTOR, IS_SECRET_JS, SIGN_IN_JS, DESCRIBE_JS, PAGE_WORDS_JS, SNAPSHOT_JS, GUARD_JS, DIALOGS_JS, MASK_ON_JS, MASK_OFF_JS, ELEMENT_JS, FOCUS_JS, MARK_SECRET_JS,
+module.exports = { SECRET_SELECTOR, IS_SECRET_JS, SIGN_IN_JS, DESCRIBE_JS, PAGE_WORDS_JS, SNAPSHOT_JS, GUARD_JS, DIALOGS_JS, MASK_ON_JS, MASK_OFF_JS, PRINT_HIDE_JS, PRINT_SHOW_JS, ELEMENT_JS, FOCUS_JS, MARK_SECRET_JS,
   IS_FILE_JS, ELEMENT_AT_JS, OWNER_BOX_JS, PRESS_AT, PRESSED_AT_JS }

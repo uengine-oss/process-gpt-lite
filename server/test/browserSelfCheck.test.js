@@ -291,6 +291,13 @@ test('KG-U-21 주문서까지 가고 결제를 누르지 않았으면 다 했다
   const paid = shop(); await end(paid, 0.9); BR.noteOrder(paid, '결제하기', { ...cart, does: 'payment' })
   assert.equal(await end(paid, 0.9), null); assert.equal(BR.unfinishedOf(paid, ''), null, '눌러서 카드로 물었으면 끝')
   const only = shop(); assert.equal(await end(only, 0.05), null); assert.equal(BR.unfinishedOf(only, ''), null, '담기만 시킨 일')
+  // (what it says is left stays left, whatever the payment look says — or when no answer comes)
+  for (const ask of [judge(0.05), async () => { throw new Error('timeout') }]) {
+    const b = shop(), some = [all[0], { part: '금액 알리기', state: 'blocked' }]
+    const go = () => BR.leftUndone(b, '담았어요', {}, undefined, some, { ask })
+    assert.match(await go(), /listed as blocked/); assert.equal(await go(), null)
+    assert.deepEqual(BR.unfinishedOf(b, '')?.left, ['금액 알리기'])
+  }
   calls.length = 0; const plain = task({ selfEnd: true }); assert.equal(await end(plain, 0.9), null); assert.equal(calls.length, 0, '사는 일이 아니면 부르지 않는다')
 })
 

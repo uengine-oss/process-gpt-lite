@@ -23,6 +23,8 @@
 //     browser-learn-from-pc-view): what it pressed goes to the server (browser-event hand — the control's name, the words around it by the
 //     page's structure, the page's title; for the person's browser habits). Never a key, a value or what is typed; nothing on a sign-in page
 //     (SIGN_IN_JS), for a field or a secret field, nor for a press this app made itself (the agent's, a 「직접 제어」 press from the live view).
+//   · A page saved as a PDF (0.2.14 — pdf) is printed here without this PC's print window; a page's own print opens that window only for a
+//     press of the person's own hand in a window shown here (printAsked).
 //   · A page's own alert · confirm · prompt never opens a box here (answered as nobody watching would, kept for the next look); no
 //     fullscreen, no sound while hidden, no paste from this PC's clipboard, at most POPUPS new windows a task.
 const path = require('node:path')
@@ -34,6 +36,14 @@ const { agentMay, appNames, nameToCheck, hereAddress, underAppSite, couldBeLocal
 
 const VIEW = { width: 1280, height: 800 }
 const MAX_DOWNLOAD = Number(process.env.PGL_BROWSER_MAX_DOWNLOAD) > 0 ? Number(process.env.PGL_BROWSER_MAX_DOWNLOAD) : 50 * 1024 * 1024 // (tests make it small)
+// a PDF of the page: the print ends here (state.step.pdfMs makes it shorter — tests), and the secret fields of a page are hidden before it
+// within HIDE_MS — both well inside the operation's own time (protocol.js PDF_LIMIT_MS)
+const PDF_MS = 45_000
+const HIDE_MS = 5000
+const pdfError = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra })
+// a print of the page's is the person's own when they pressed in the window at most this long before
+const HAND_MS = 3000
+const PRINT_NOTE = 'print: the page asked to print itself — no print window opens in this browser; save the page with save_pdf'
 const MAX_WORDS = 200_000 // characters of a page's words to the server (a long Korean page is three bytes a letter)
 const POPUPS = 10 // new windows a page may open in one task (Electron has no popup blocker of its own)
 const MAX_TABS = 8
@@ -354,6 +364,8 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
         tab.dropping = true
         setImmediate(() => { try { win.destroy() } catch { /* gone */ } })
       }
+      // the page asked to print (pageScripts GUARD_JS print), in any of its frames
+      if (method === 'Runtime.consoleAPICalled' && p.type === 'debug' && p.args?.[0]?.value === '__pgl_print__') printAsked(tab, p.executionContextId, sid).catch((e) => log('[browser] print', e.message))
       // a dialog that got past the page guard (one before it ran, a beforeunload): answered at once — never a box on this PC
       if (method === 'Page.javascriptDialogOpening') {
         keepDialog(`${p.type}: ${p.message || ''}`)
@@ -362,7 +374,7 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     })
     tab.cdp.on('navigated', () => { tab.doc++; if (tab === state.active) host.emit({ type: 'browser-event', kind: 'navigated', at: at() }) })
     // (a press of the person's own hand in this window — the left button going down; keys are never looked at: hand)
-    wc.on('input-event', (_e, ev) => { if (ev?.type === 'mouseDown' && (!ev.button || ev.button === 'left')) hand(tab, ev.x, ev.y).catch(() => {}) })
+    wc.on('input-event', (_e, ev) => { if (ev?.type === 'mouseDown' && (!ev.button || ev.button === 'left') && !ownPress(ev.x, ev.y)) { tab.handAt = Date.now(); hand(tab, ev.x, ev.y).catch(() => {}) } })
     try { await tab.cdp.start() } catch {
       // (a popup with no renderer yet: once its document is there)
       await new Promise((r) => { const done = () => r(); wc.once('dom-ready', done); setTimeout(done, 3000) })
@@ -372,6 +384,17 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
     return tab
   }
   function keepDialog(line) { state.dialogs.push(String(line).slice(0, 220)); if (state.dialogs.length > 5) state.dialogs.shift() }
+  // A page's print. The person's own — a window shown here that no task holds, or that they pressed in a moment ago — opens this PC's
+  // print window for the frame that asked (in a world of this app's own there, where print is the browser's: the page's stays guarded).
+  // Any other — the agent's press, a script, a viewer's 「직접 제어」 — opens nothing, and the agent's next look says what to do instead.
+  async function printAsked(t, contextId, sid) {
+    const own = state.shown && !t.win.isDestroyed() && t.win.isVisible() && (!state.busy || Date.now() - (t.handAt || 0) < HAND_MS)
+    const fid = [...t.cdp.contexts].find(([, c]) => c.id === contextId && c.session === sid)?.[0]
+    if (!own || !fid) { if (state.dialogs.at(-1) !== PRINT_NOTE) keepDialog(PRINT_NOTE); return }
+    t.handAt = 0
+    const { executionContextId } = await t.cdp.send('Page.createIsolatedWorld', { frameId: fid, worldName: 'pgl-print' }, sid)
+    await t.cdp.send('Runtime.evaluate', { expression: 'window.print()', contextId: executionContextId }, sid)
+  }
   function dropTab(tab) {
     const i = state.tabs.indexOf(tab)
     if (i < 0) return
@@ -643,7 +666,6 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       ...(e.around ? { around: str(e.around, 200) } : {}), ...(e.inMenu ? { inMenu: true } : {}) }
   }
   async function hand(t, x, y) {
-    if (ownPress(x, y)) return
     if (!state.shown || !state.busy || state.active !== t || t.win.isDestroyed() || !t.win.isVisible()) return
     const where = at()
     const el = await readPress(t, x, y)
@@ -1038,6 +1060,29 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
       await eachFrame(P.MASK_ON_JS)
       try { return await freshFrame(state.step.shotMs, { strict: true }) } finally { await eachFrame(P.MASK_OFF_JS) }
     },
+    // the page the task is on as a PDF — A4 with its backgrounds and no margins of ours, as the server's own browser prints it
+    // (browserServer.js pdf) → {data: base64, size}. The secret fields are out of it (PRINT_HIDE_JS, in every frame); a page that does not
+    // answer that is not printed. Works in a hidden window, one hidden or minimized after it was shown, and one shown (measured 2026-12-28).
+    async pdf() {
+      const t = tab()
+      const late = (what) => pdfError('pdf-timeout', what, { timeout: true })
+      const inFrames = (fn, ms, failed) => Promise.all([...t.cdp.contexts.keys()].map((fid) => t.cdp.call(fid, fn, [P.SECRET_SELECTOR], { ms }).catch((e) => failed(e, fid))))
+      let data
+      try {
+        await inFrames(P.PRINT_HIDE_JS, HIDE_MS, (e, fid) => {
+          // (a frame that went away meanwhile has nothing to hide)
+          if (fid !== t.cdp.main && !t.cdp.contexts.has(fid)) return
+          throw e.timeout ? late('the page does not answer, so it was not printed') : pdfError('pdf-failed', 'the page could not be made ready to print')
+        })
+        data = await withTimeout(t.wc.printToPDF({ pageSize: 'A4', printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } }), Math.min(PDF_MS, Number(state.step.pdfMs) || PDF_MS), 'printing the page')
+      } catch (e) {
+        if (e.code?.startsWith?.('pdf-')) throw e
+        throw e.timeout ? late(e.message) : pdfError('pdf-failed', `the page could not be printed: ${String(e?.message || e).slice(0, 80)}`)
+      } finally { await inFrames(P.PRINT_SHOW_JS, 1500, () => null) }
+      if (!data?.length || data.subarray(0, 5).toString('latin1') !== '%PDF-') throw pdfError('pdf-failed', 'the print of the page came out empty')
+      if (data.length > MAX_DOWNLOAD) throw pdfError('pdf-too-large', `the PDF is over ${Math.round(MAX_DOWNLOAD / 1048576)} MB`)
+      return { data: data.toString('base64'), size: data.length }
+    },
     frameShot: async () => smaller(await freshFrame(Math.min(2000, state.step.shotMs))),
     words: async () => { const w = await tab().cdp.call(tab().cdp.main, P.PAGE_WORDS_JS, [], { ms: 5000 }); return typeof w === 'string' ? w.slice(0, MAX_WORDS) : w },
     text: () => tab().cdp.call(tab().cdp.main, () => (document.body ? document.body.innerText.slice(0, 6000) : ''), [], { ms: state.step.snapMs }),
@@ -1118,4 +1163,4 @@ function createBrowserHost({ electron, log = () => {}, tmp = path.join(os.tmpdir
   return host
 }
 
-module.exports = { createBrowserHost, webAddress, privateHost, privateIp, requestVerdict, APP_REFUSED, AGENT_HEADER, NOTICE_MS, VIEW, POPUPS, MAX_WORDS }
+module.exports = { createBrowserHost, webAddress, privateHost, privateIp, requestVerdict, APP_REFUSED, AGENT_HEADER, NOTICE_MS, VIEW, POPUPS, MAX_WORDS, PRINT_NOTE }
