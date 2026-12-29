@@ -19,7 +19,8 @@ const P = require('../src/runner/pty')
 const { fakeBin, systemPath } = require('./helpers/fakeBin')
 
 const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pgl-first-')))
-test.after(() => fs.rmSync(ROOT, { recursive: true, force: true }))
+// (Windows: a folder a just-ended CLI was in stays busy for a moment)
+test.after(() => { try { fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* left */ } })
 const bin = path.join(ROOT, 'bin')
 fakeBin(bin, 'claude', path.join(__dirname, 'fixtures', 'fake-tui.js'), 'claude')
 const noPty = !P.load() && 'node-pty 없음'
@@ -106,7 +107,7 @@ for(let i=0;i<+n;i++){let ok;do{ok=S.withConfigLock(file,()=>{const c=JSON.parse
   }
   await Promise.all(writers)
   const c = JSON.parse(fs.readFileSync(file, 'utf8'))
-  for (const d of dirs) assert.equal(c.projects[d].hasTrustDialogAccepted, true)
+  for (const d of dirs) assert.equal(c.projects[S.claudeKey(d)].hasTrustDialogAccepted, true)
   for (const w of ['a', 'b', 'c']) for (let i = 0; i < N; i++) assert.equal(c[`${w}-${i}`], 1, `${w}-${i}`)
   assert.deepEqual(c.projects['/other'], { allowedTools: ['x'] })
   assert.equal(c.theme, 'dark'); assert.equal(c.hasCompletedOnboarding, true)
@@ -131,7 +132,7 @@ test('폴더 신뢰: 잠금을 얻지 못하면 쓰지 않는다 · 죽은 프�
   try { assert.equal(trust(), true) } finally { fs.writeFileSync = write }
   const c = JSON.parse(fs.readFileSync(file, 'utf8'))
   assert.equal(c.late, true); assert.equal(c.a, 1)
-  assert.equal(c.projects[fs.realpathSync(data)].hasTrustDialogAccepted, true)
+  assert.equal(c.projects[S.claudeKey(fs.realpathSync(data))].hasTrustDialogAccepted, true)
   assert.ok(!fs.existsSync(lock))
   // (a config that cannot be read as JSON is not replaced)
   fs.writeFileSync(file, '{ 반쯤'); assert.equal(trust(), false); assert.equal(fs.readFileSync(file, 'utf8'), '{ 반쯤')
