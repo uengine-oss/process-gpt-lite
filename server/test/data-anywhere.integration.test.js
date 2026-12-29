@@ -117,7 +117,7 @@ t('방에서 멈춘 뒤 사람이 들어오면 「다시 찾기」는 지금 방
   let row; for (let i = 0; i < 100 && !row; i++) { [row] = await q(`select id::text as id from pro_sor_questions where tenant_id=$1 and said='살핀 건은 몇 건?' and read_state='wait'`, [config.tenantId]); await new Promise((r) => setTimeout(r, 50)) }
   await RD.stop(P.lee, row.id); const m = (await now).msg; assert.equal(m.content.data.kind, 'stopped')
   await join(); RD.startReadWorker({ ...data, tickMs: 100 })
-  await CD.redo(P.lee, row.id, { message: String(m.id) }); const got = (await roomRows(th.id, P.lee.id)).find((x) => x.id === m.id).content
+  await CD.redo(P.lee, row.id, { message: String(m.id), signal: AbortSignal.abort() }); /* (the screen was left: the answer still comes to the room) */ const got = (await roomRows(th.id, P.lee.id)).find((x) => x.id === m.id).content
   assert.match(got.text, /\*\*1건\*\*/, '새로 온 사람이 볼 수 없는 건은 세지 않는다'); assert.equal(got.data.more, true); assert.ok(!JSON.stringify(got).includes('가온 증설'))
   assert.equal('more' in (await roomRows(th.id, P.moon.id)).find((x) => x.id === m.id).content.data, false)
   const his = (await say(P.moon, th, '살핀 건은 모두 몇 건?')).msg; await q('delete from pro_project_members where thread_id=$1', [th.id])

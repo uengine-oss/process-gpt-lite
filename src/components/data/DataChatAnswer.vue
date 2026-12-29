@@ -34,7 +34,7 @@ onBeforeUnmount(() => { ctl?.abort(); s.stop() })
     <button v-if="list" class="lk" :aria-expanded="open" data-testid="data-chat-list" @click="open = !open">{{ open ? '목록 접기' : `${list.rows.length}건 열어 보기` }}</button>
     <div v-if="open && list" class="card"><DataList :list="list" /></div>
     <template v-if="mine">
-      <div v-if="wait" class="ln" role="status"><span data-testid="data-chat-wait">{{ waitText(wait.phase, wait) }}</span><button class="b sm press" data-testid="data-chat-stop" @click="halt">멈추기</button></div>
+      <div v-if="wait" class="ln" role="status"><span data-testid="data-chat-wait">{{ waitText(wait.phase, wait) }}</span><button v-if="wait.id || !message" class="b sm press" data-testid="data-chat-stop" @click="halt">멈추기</button></div>
       <template v-else>
         <button v-if="data.more && !sent" class="b sm press" data-testid="data-chat-alone" @click="alone">내가 볼 수 있는 것까지 보기</button>
         <button v-if="unread && data.id" class="b sm press" data-testid="data-chat-read" @click="read">다시 찾기</button>

@@ -71,9 +71,11 @@ export async function caseTurn({ user, instId, text, deps = {} }) {
   if (a.kind === 'say' && ['none', 'missing', 'unclear', 'ask'].includes(a.why)) return null
   return { text: await said(a), data: keep(user, a) }
 }
+// (an answer that goes into a conversation is waited for here: leaving the screen doesn't stop it, only 「멈추기」 does)
+const stays = ({ signal, ...on }) => on
 // what this person may see beyond the room: the same question by their own right, into their own chat
 export async function alone(user, id, on = {}) {
-  const S = await sor(), had = await S.questions.one(user, id), a = await S.ask(user, { text: had.said, scope: had.scope }, on), t = await mainThread(user.id)
+  const S = await sor(), had = await S.questions.one(user, id), a = await S.ask(user, { text: had.said, scope: had.scope }, stays(on)), t = await mainThread(user.id)
   await addMessage(user.id, t.id, 'agent', 'text', { text: `${L(`방에서 물은 것: ${had.said}`, `Asked in a room: ${had.said}`)}\n\n${await said(a)}`, data: keep(user, a), private: { owner: String(user.id) } })
   return { ok: true, thread: String(t.id) }
 }
@@ -88,13 +90,13 @@ async function placeOf(user, id, message) {
 }
 // 「모든 프로세스에서 찾기」 under it: the same question over everything, still only what everyone in that room may see, as a new answer there
 export async function wide(user, id, on = {}) {
-  const S = await sor(), had = await S.questions.one(user, id), at = await placeOf(user, id, on.message), a = await S.ask(user, { text: had.said, scope: { kind: 'all' }, room: at.room || null }, on)
+  const S = await sor(), had = await S.questions.one(user, id), at = await placeOf(user, id, on.message), a = await S.ask(user, { text: had.said, scope: { kind: 'all' }, room: at.room || null }, at.m ? stays(on) : on)
   if (at.m) { const { conv, context, private: own } = at.m.content; await addMessage(user.id, at.m.thread_id, 'agent', 'text', { text: await said(a), data: keep(user, a), ...(conv ? { conv } : {}), ...(context ? { context } : {}), ...(own ? { private: own } : {}) }) }
   return a
 }
 // 「다시 찾기」 under a message of mine: what it says is replaced. In a room it is read for the people who are in it now
 export async function redo(user, id, on = {}) {
-  const S = await sor(), at = await placeOf(user, id, on.message), a = await S.reading.redo(user, id, { ...on, ...(at.m ? { room: at.room } : {}) })
+  const S = await sor(), at = await placeOf(user, id, on.message), a = await S.reading.redo(user, id, at.m ? { ...stays(on), room: at.room } : on)
   if (at.m) await updateMessage(user.id, at.m.id, { text: await said(a), data: { ...at.m.content.data, ...(a.more === false ? { more: false } : {}), ...keep(user, { ...a, scope: at.m.content.data.scope }) } })
   return a
 }
