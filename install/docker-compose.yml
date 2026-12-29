@@ -465,6 +465,7 @@ services:
       PRO_SOR_READ_COMPANY: ${SOR_READ_COMPANY:-3}
       PRO_SOR_READ_SERVER: ${SOR_READ_SERVER:-6}
       PRO_SOR_READ_ALL: ${SOR_READ_ALL:-30}
+      PRO_SOR_READ_GRACE_MS: ${SOR_READ_GRACE_MS:-100000}
       PRO_SOR_READ_WORKER: ${SOR_READ_WORKER:-}
       # the file link page's 「내 회사로 시작하기」 button (README 「파일 바깥 링크」); empty = no button
       PRO_SHARE_LINK_START_URL: ${SHARE_LINK_START_URL:-}
