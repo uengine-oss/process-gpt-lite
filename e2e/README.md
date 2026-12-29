@@ -6371,6 +6371,8 @@ cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle
 | 여럿이 보는 방은 모두가 볼 수 있는 것만 · 더 볼 수 있는 것은 물은 사람의 채팅에만 · 민감한 열 | DG-06 | `data-reading` 10 · `data-anywhere` 2 · 3 · F-DAA-06 | DB · feature | ✅ |
 | 채팅에서 바로 답함 · 답할 수 없으면 까닭을 달아 에이전트로 | DG-05 | `data-anywhere` 1 · F-DAA-06 | DB · feature | ✅ |
 | 채팅에서 읽는 도중에 멈추면 「멈췄어요」와 「다시 찾기」만 남음(못 했다는 말이 따라오지 않음) | DG-07 | `data-anywhere` 7 · F-DAA-06 | DB · feature | ✅ |
+| 방에서 「다시 찾기」는 지금 방의 사람으로 읽음 · 나간 사람은 거절 · 넓혀 찾아도 방의 규칙 그대로 | DG-05 · 06 | `data-anywhere` 8 | DB | ✅ |
+| 건의 화면: 읽은 건 수와 「멈추기」, 떠나면 멈춤, 넓혀 찾기 | DG-05 · 07 | `data-anywhere` 9 · F-DAA-06 | DB · feature | ✅ |
 | 「더 볼 수 있음」은 서버가 물은 사람에게만 줌(목록 · 실시간) | DG-06 | `data-anywhere` 2 | DB | ✅ |
 | 건의 까닭 답은 그 건에 이어진 회사 테이블의 행도 읽음 · 그 사람이 볼 수 있는 것만 | DG-05 | `data-anywhere` 4 | DB | ✅ |
 | 읽는 도중에 지운 값은 잠시 둔 답에 남지 않음 | DG-11 | `data-reading` 3 | DB | ✅ |

@@ -11,7 +11,7 @@ import './data.css'
 // message: 대화에 남은 말풍선의 id(다시 찾은 답이 그 자리에 들어간다) · again: 같은 말을 다시 물을 수 있는 자리인가
 const props = defineProps({ data: { type: Object, required: true }, me: { type: String, default: '' }, message: { type: String, default: null }, askable: { type: Boolean, default: false } })
 const emit = defineEmits(['again'])
-const router = useRouter(), open = ref(false), wait = ref(null), err = ref(''), sent = ref(''), s = counting()
+const router = useRouter(), open = ref(false), wait = ref(null), err = ref(''), sent = ref(''), widened = ref(false), s = counting()
 let ctl = null
 const mine = computed(() => !!props.me && String(props.data.asker) === String(props.me)), r = computed(() => props.data.result || null)
 // (a list already told in full in the bubble is not shown twice: only the way to its cases)
@@ -22,6 +22,8 @@ async function go(path, body, after) {
   try { const a = await lines(path, body, { signal: now.signal, onPhase: (p) => { if (ctl === now) wait.value = p } }); if (ctl === now) after(a) } catch (e) { if (ctl === now) err.value = e.message } finally { if (ctl === now) { ctl = null; wait.value = null } }
 }
 const read = () => go(`/data/questions/${encodeURIComponent(props.data.id)}/read`, { message: props.message }, (a) => { if (!props.message && a.kind !== 'stopped') s.answer = a })
+// (in a chat the wider answer comes as a message of its own; beside a case it opens here)
+const widen = () => go(`/data/questions/${encodeURIComponent(props.data.id)}/wide`, { message: props.message }, (a) => { widened.value = true; if (!props.message) s.answer = a })
 const alone = () => go(`/data/questions/${encodeURIComponent(props.data.id)}/alone`, {}, (a) => { sent.value = a.thread || 'main' })
 async function halt() { if (wait.value?.id) await stopReading(wait.value.id).catch(() => {}); else { ctl?.abort(); ctl = null; wait.value = null } }
 onBeforeUnmount(() => { ctl?.abort(); s.stop() })
@@ -37,7 +39,8 @@ onBeforeUnmount(() => { ctl?.abort(); s.stop() })
         <button v-if="data.more && !sent" class="b sm press" data-testid="data-chat-alone" @click="alone">내가 볼 수 있는 것까지 보기</button>
         <button v-if="unread && data.id" class="b sm press" data-testid="data-chat-read" @click="read">다시 찾기</button>
         <button v-else-if="data.kind === 'busy' && !s.answer && !s.phase" class="b sm press" data-testid="data-chat-count" @click="s.run({ plan: data.plan, connection: data.connection || null, question: data.id })">다시 세기</button>
-        <button v-else-if="askable && ((unread && !data.id) || data.why === 'unreached')" class="b sm press" data-testid="data-chat-again" @click="emit('again', data.said)">다시 묻기</button></template>
+        <button v-else-if="askable && ((unread && !data.id) || data.why === 'unreached')" class="b sm press" data-testid="data-chat-again" @click="emit('again', data.said)">다시 묻기</button>
+        <button v-if="data.id && data.scope?.kind && data.scope.kind !== 'all' && !widened" class="b sm press" data-testid="data-chat-wide" @click="widen">모든 프로세스에서 찾기</button></template>
       <p v-if="sent" class="ln" role="status" data-testid="data-chat-sent"><span>내 대화에 답이 있어요. 나만 볼 수 있어요.</span><button class="lk" @click="router.push('/chat')">내 대화 열기</button></p>
       <p v-if="err" class="bad" role="alert" data-no-i18n>{{ err }}</p>
       <div v-if="s.phase || s.answer || s.err" class="card"><DataAnswer :s="s" /></div>

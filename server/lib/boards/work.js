@@ -548,7 +548,7 @@ const outputsOf = async (user, instance, history, deps) => (deps.sor === null ? 
 // else — why it is here, what the analysis says — by the model that reads the step and the earlier outputs
 async function answered(user, instance, work, words, deps) {
   const S = await mod(deps, 'store', '../store.js')
-  const told = deps.sor === null ? null : await (await mod(deps, 'companyData', '../companyData.js')).caseTurn({ user, instId: instance.inst.proc_inst_id, text: words, deps: deps.data }).catch((e) => { console.warn('[work] company data', e.message); return null })
+  const told = deps.sor === null ? null : await (await mod(deps, 'companyData', '../companyData.js')).caseTurn({ user, instId: instance.inst.proc_inst_id, text: words, deps: { ...deps.data, ...deps.on } }).catch((e) => { console.warn('[work] company data', e.message); return null })
   if (told) { await S.addMessage(user.id, instance.threadId, 'agent', 'text', told); return { answer: told.text, data: told.data } }
   // (the step on the screen, handed in already: what was erased of it is not told either)
   const own = work.output && work.step ? { own: true, activity: work.step.id, name: work.step.name, at: (await q('select end_date from todolist where id::text = $1 and tenant_id = $2', [String(work.todoId), T()]))[0]?.end_date || 0, fields: Object.keys(work.output).map((key) => ({ key, label: work.form?.fields?.find((f) => (f.key || f.id) === key)?.text || key })) } : null

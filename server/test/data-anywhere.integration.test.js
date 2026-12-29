@@ -109,3 +109,30 @@ t('채팅에서 읽는 도중에 멈추면 「멈췄어요」 한 마디와 다�
   const got = await roomRows(th.id, P.lee.id)
   assert.equal(got.length, 1); assert.equal(got[0].content.data.kind, 'stopped'); assert.ok(got[0].content.data.id); assert.equal(turn.told, true)
 })
+const TRUE = (x) => (x.cases ? { cases: x.cases.map((c) => ({ n: c.n, value: true, at: c.texts[0]?.at })) } : { read: { name: '살핌', kind: 'checkbox', rule: '모두 예', from: [idOf(x, '리드 접수', '건명')] }, plan: { table: 'cases', measures: [{ op: 'count' }], where: [{ column: 'read', op: 'is', value: true }] } })
+t('방에서 멈춘 뒤 사람이 들어오면 「다시 찾기」는 지금 방의 모두가 볼 수 있는 건만 읽고, 방을 나간 사람의 것은 거절한다', async () => {
+  const th = await thread(P.lee, 'project', '새 사람'), join = () => q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [th.id, P.moon.id, P.lee.id, config.tenantId])
+  for (const i of [C.a, C.b]) await q('insert into pro_instance_projects (tenant_id, proc_inst_id, thread_id) values ($1,$2,$3)', [config.tenantId, i, th.id])
+  reply = TRUE; await RD.stopReadWorker({ graceMs: 500 }); const now = say(P.lee, th, '살핀 건은 몇 건?')
+  let row; for (let i = 0; i < 100 && !row; i++) { [row] = await q(`select id::text as id from pro_sor_questions where tenant_id=$1 and said='살핀 건은 몇 건?' and read_state='wait'`, [config.tenantId]); await new Promise((r) => setTimeout(r, 50)) }
+  await RD.stop(P.lee, row.id); const m = (await now).msg; assert.equal(m.content.data.kind, 'stopped')
+  await join(); RD.startReadWorker({ ...data, tickMs: 100 })
+  await CD.redo(P.lee, row.id, { message: String(m.id) }); const got = (await roomRows(th.id, P.lee.id)).find((x) => x.id === m.id).content
+  assert.match(got.text, /\*\*1건\*\*/, '새로 온 사람이 볼 수 없는 건은 세지 않는다'); assert.equal(got.data.more, true); assert.ok(!JSON.stringify(got).includes('가온 증설'))
+  assert.equal('more' in (await roomRows(th.id, P.moon.id)).find((x) => x.id === m.id).content.data, false)
+  const his = (await say(P.moon, th, '살핀 건은 모두 몇 건?')).msg; await q('delete from pro_project_members where thread_id=$1', [th.id])
+  await assert.rejects(CD.redo(P.moon, his.content.data.id, { message: String(his.id) }), (e) => e.status === 404 || e.status === 403)
+  await join()
+  // the project's cases only, and then every process — in a room still only what everyone there may see
+  await q('delete from pro_instance_projects where thread_id=$1 and proc_inst_id=$2', [th.id, C.b]); reply = COUNT
+  const near = (await say(P.lee, th, '몇 건?')).msg; assert.match(near.content.text, /\*\*0건\*\*/); await CD.wide(P.lee, near.content.data.id, { ...data, message: String(near.id) })
+  const far = (await roomRows(th.id, P.lee.id)).at(-1).content, both = (await S.ask(P.moon, { text: '몇 건?' }, data)).result.rows?.[0]?.values?.[0]; assert.equal(far.data.scope.kind, 'all'); assert.ok(far.text.includes(`**${both}건**`), `${far.text} / ${both}`)
+  await assert.rejects(CD.wide(P.moon, near.content.data.id, data), (e) => e.status === 404)
+  await q('delete from pro_instance_projects where thread_id=$1', [th.id])
+})
+t('건의 화면에서 글을 읽는 동안: 읽은 건 수가 오고, 화면을 떠나면 멈춘다', async () => {
+  const seen = [], llm = { chatJson: async () => { throw new Error('부르지 않는다') } }, deps = { engine: { instanceThread }, data, llm }
+  reply = TRUE; RD.startReadWorker({ ...data, tickMs: 100 }); const a = await W0.ask(P.lee, C.a, { text: '이 건은 살핀 건이야?' }, { ...deps, on: { live: (x) => seen.push(x.phase || x) } }); assert.equal(a.data.kind, 'answer'); assert.ok(seen.includes('read') || seen.includes('line'), String(seen))
+  await RD.stopReadWorker({ graceMs: 500 }); const gone = new AbortController(), b = await W0.ask(P.lee, C.a, { text: '이 건도 살폈어?' }, { ...deps, on: { signal: gone.signal, live: (x) => x.phase === 'line' && gone.abort() } }); assert.equal(b.data.kind, 'stopped')
+  assert.equal((await q('select read_state from pro_sor_questions where id::text=$1', [b.data.id]))[0].read_state, 'stopped')
+})

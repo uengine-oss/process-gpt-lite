@@ -18,6 +18,7 @@
 // 「다시 진행」 · 「관리자에게 알리기」 · a map case's 「진행」). A case of the company's process map opens here too (change process-board-map-bpmn
 // D4): what its engine takes — no 다시 진행 · 버림 (the server leaves them out), its feedback by the conversation's model, its board the map's.
 import DataChatAnswer from '../data/DataChatAnswer.vue'
+import { lines, stopReading, waitText } from '../data/dataApi.js'
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Icon from '../Icon.vue'
@@ -189,11 +190,17 @@ function take(r) {
 const LABELS = computed(() => { const m = new Map((w.value?.form?.fields || []).map((f) => [f.key, f.text || f.key])); for (const s of [screen.value.uiPlain, screen.value.ui]) for (const c of s?.createSurface?.components || []) { const k = /^\/form\/(\w+)$/.exec(c.value?.['@path'] || '')?.[1]; if (k && typeof c.label === 'string') m.set(k, c.label) } return m })
 const body = (o) => ({ ...o, values: typed(), surface: scr.value?.surfaceId() || '' })
 // the conversation's words → the agent's values in the screen (MainView hands them here while this step is this person's)
+// (a question among those words, or one asked below: while the case's texts are read, how far it is — leaving the page stops it)
+const reading = ref(null)
+let asking = null
+const flow = async (path, sent) => { const mine = asking = new AbortController(); try { return await lines(path, sent, { signal: mine.signal, onPhase: (p) => { if (asking === mine) reading.value = ['line', 'read'].includes(p.phase) ? p : null } }) } finally { if (asking === mine) { asking = null; reading.value = null } } }
+const halt = () => { const at = reading.value; if (at?.id && !at.halting) { reading.value = { ...at, halting: true }; stopReading(at.id).catch(() => {}) } }
+onBeforeUnmount(() => asking?.abort())
 async function redraft(text) {
   if (!w.value?.todoId || redrafting.value) return
   redrafting.value = true
   err.value = ''
-  try { take(await call(`/work/todos/${encodeURIComponent(w.value.todoId)}/redraft`, { method: 'POST', body: body({ ask: text }) })) } catch (e) { err.value = e.message || '초안을 고치지 못했어요.' } finally { redrafting.value = false }
+  try { take(await flow(`/work/todos/${encodeURIComponent(w.value.todoId)}/redraft`, body({ ask: text }))) } catch (e) { err.value = e.message || '초안을 고치지 못했어요.' } finally { redrafting.value = false }
 }
 
 // ---------- the action row ----------
@@ -227,7 +234,7 @@ async function sendAsk() {
   busy.value = 'ask'
   err.value = ''
   try {
-    const r = await call(`/work/${encodeURIComponent(w.value.instId)}/ask`, { method: 'POST', body: { text, step: w.value.step?.id || '' } })
+    const r = await flow(`/work/${encodeURIComponent(w.value.instId)}/ask`, { text, step: w.value.step?.id || '' })
     answers.value = [{ q: text, a: r.answer, data: r.data || null, at: Date.now() }, ...answers.value].slice(0, 5)
     askText.value = ''
   } catch (e) { err.value = e.message } finally { busy.value = '' }
@@ -410,7 +417,8 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
 
         <section v-if="opened && !sentHere" class="sec out" data-testid="work-output">
           <h5>{{ mine ? '출력과 결정' : '이 단계의 화면' }} <small>{{ mine ? '확인하고 고친 뒤 결정해요' : '결정은 이 단계를 맡은 사람이 해요' }}</small></h5>
-          <p v-if="redrafting" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
+          <p v-if="redrafting && !reading" class="shimmer-text" data-testid="work-redrafting">에이전트가 출력을 고치는 중이에요</p>
+          <div v-else-if="redrafting" class="box glass"><div class="foot"><span class="faint" role="status" data-testid="work-redraft-reading">{{ waitText(reading.phase, reading) }}</span><button type="button" class="b press" :disabled="reading.halting" @click="halt">{{ reading.halting ? '멈추는 중…' : '멈추기' }}</button></div></div>
           <p v-else-if="changed.length" class="chg" data-testid="work-changed">에이전트가 고친 칸: {{ changed.map(labelOf).join(' · ') }}</p>
           <StepScreen :key="w.todoId" ref="scr" :screen="screen" :form="w.form" :doc-key="w.doc?.key || ''" :values="w.values" :busy="busy === 'decide' || redrafting" :view-only="!mine"
             :off="mine && w.drafting ? '에이전트가 초안을 다 쓰면 결정할 수 있어요.' : ''" @submit="decide" @help="helpAt" />
@@ -475,6 +483,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
             <button type="button" class="b press" @click="open = ''">접기</button>
             <button type="button" class="b main press" :disabled="!askText.trim() || !!busy" data-testid="work-ask-send" @click="sendAsk">{{ busy === 'ask' ? '묻는 중…' : '질문 보내기' }}</button>
           </div>
+          <div v-if="reading && busy === 'ask'" class="foot"><span class="faint" role="status" data-testid="work-ask-reading">{{ waitText(reading.phase, reading) }}</span><button type="button" class="b press" :disabled="reading.halting" data-testid="work-ask-stop" @click="halt">{{ reading.halting ? '멈추는 중…' : '멈추기' }}</button></div>
         </div>
         <div v-if="open === 'discard'" class="box glass danger" role="alertdialog" aria-label="버림 확인" data-testid="work-discard-box">
           <p class="lead"><b>이 건을 버릴까요?</b> 열린 단계를 멈추고, 보드와 목록에서 빠져요. 관리자는 Classic 의 휴지통에서 되살릴 수 있어요.</p>

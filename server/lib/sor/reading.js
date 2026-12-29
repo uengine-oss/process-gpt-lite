@@ -50,8 +50,11 @@ export async function stop(user, id) {
 export async function redo(user, id, on = {}) {
   const [r] = UUID.test(String(id)) ? await q(`select said, scope, read_state, read_key, read_how from pro_sor_questions where ${MINE} and read_how is not null`, [T(), String(user.id), String(id)]) : []
   if (!r) throw AC.denied()
-  if (!['wait', 'run'].includes(r.read_state)) await start(user, id, { key: r.read_key, ...r.read_how, keep: !!on.keep })
-  return { said: r.said, ...await wait(user, id, on) }
+  // (room: who reads the answer now — people may have come into the room or left it since. What was read for others is not this question's any more)
+  const ids = (x) => [...(x || [])].map(String).sort().join(), other = on.room !== undefined && ids(on.room) !== ids(r.read_how.room), going = ['wait', 'run'].includes(r.read_state)
+  if (other && going) await stop(user, id)
+  if (other || !going) await start(user, id, { ...r.read_how, key: other ? null : r.read_key, room: other ? on.room : r.read_how.room, keep: !!on.keep })
+  return { said: r.said, ...(other ? { more: (await SC.resolve(user, r.scope, { room: on.room })).more } : {}), ...await wait(user, id, on) }
 }
 // → {kind: answer, result} · {kind: stopped} · {kind: failed, message} · {kind: reading} once maxMs is over
 export async function wait(user, id, { live = null, signal = null, keep = false, maxMs = Infinity } = {}) {

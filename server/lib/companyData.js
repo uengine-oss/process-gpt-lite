@@ -61,7 +61,13 @@ export async function chatTurn({ user, threadId, thread, text, hist = [], turn =
 // 건의 화면의 「질문하기」와 대화창의 물음: 그 건에 적힌 값이나 셈이면 그 답의 말풍선을, 까닭을 묻는 말이면 null 을 준다(boards/work.js 가 지금 길로 답한다)
 export async function caseTurn({ user, instId, text, deps = {} }) {
   if (!await offered(user)) return null
-  const S = await sor(), a = await S.ask(user, { text, scope: { kind: 'case', id: String(instId) } }, deps)
+  const S = await sor(), scope = { kind: 'case', id: String(instId) }
+  let id = null, a
+  try { a = await S.ask(user, { text, scope }, { ...deps, live: (x) => { if (x?.id) id = x.id; deps.live?.(x) } }) } catch (e) {
+    // (the page was left while it read: its place keeps the way back to it. Anything else that fails goes on as a question about the case: boards/work.js answers from its text)
+    if (deps.signal?.aborted && id) a = { kind: 'stopped', id, said: text, scope, message: L('멈췄어요.', 'Stopped.') }
+    else throw e
+  }
   if (a.kind === 'say' && ['none', 'missing', 'unclear', 'ask'].includes(a.why)) return null
   return { text: await said(a), data: keep(user, a) }
 }
@@ -71,13 +77,25 @@ export async function alone(user, id, on = {}) {
   await addMessage(user.id, t.id, 'agent', 'text', { text: `${L(`방에서 물은 것: ${had.said}`, `Asked in a room: ${had.said}`)}\n\n${await said(a)}`, data: keep(user, a), private: { owner: String(user.id) } })
   return { ok: true, thread: String(t.id) }
 }
-// 「다시 찾기」 under a message of mine: what it says is replaced
+// the message of mine an answer stands in, and who reads it there now → {m, room: null | [ids]} · not in that room any more: refused
+async function placeOf(user, id, message) {
+  if (!message) return { m: null }
+  const [m] = await q(`select m.id, m.thread_id, m.content from pro_messages m where m.id::text = $1 and m.content->'data'->>'id' = $2 and m.content->'data'->>'asker' = $3`, [String(message), String(id), String(user.id)])
+  if (!m) return { m: null }
+  const [t] = await q('select id, user_id, kind, ref from pro_threads where id = $1', [m.thread_id]), room = await readersOf(user, t)
+  if (room === null) throw (await import('./sor/access.js')).denied()
+  return { m, room: room.length ? room : null }
+}
+// 「모든 프로세스에서 찾기」 under it: the same question over everything, still only what everyone in that room may see, as a new answer there
+export async function wide(user, id, on = {}) {
+  const S = await sor(), had = await S.questions.one(user, id), at = await placeOf(user, id, on.message), a = await S.ask(user, { text: had.said, scope: { kind: 'all' }, room: at.room || null }, on)
+  if (at.m) { const { conv, context, private: own } = at.m.content; await addMessage(user.id, at.m.thread_id, 'agent', 'text', { text: await said(a), data: keep(user, a), ...(conv ? { conv } : {}), ...(context ? { context } : {}), ...(own ? { private: own } : {}) }) }
+  return a
+}
+// 「다시 찾기」 under a message of mine: what it says is replaced. In a room it is read for the people who are in it now
 export async function redo(user, id, on = {}) {
-  const S = await sor(), a = await S.reading.redo(user, id, on)
-  if (on.message) {
-    const [m] = await q(`select m.id, m.content->'data' as data from pro_messages m where m.id::text = $1 and m.content->'data'->>'id' = $2 and m.content->'data'->>'asker' = $3`, [String(on.message), String(id), String(user.id)])
-    if (m) await updateMessage(user.id, m.id, { text: await said(a), data: { ...m.data, ...keep(user, { ...a, scope: m.data.scope }) } })
-  }
+  const S = await sor(), at = await placeOf(user, id, on.message), a = await S.reading.redo(user, id, { ...on, ...(at.m ? { room: at.room } : {}) })
+  if (at.m) await updateMessage(user.id, at.m.id, { text: await said(a), data: { ...at.m.content.data, ...(a.more === false ? { more: false } : {}), ...keep(user, { ...a, scope: at.m.content.data.scope }) } })
   return a
 }
 

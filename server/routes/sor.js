@@ -2,6 +2,7 @@
 import express from 'express'
 import * as S from '../lib/sor/index.js'
 import * as CD from '../lib/companyData.js'
+import { linesOf } from '../lib/lines.js'
 import { L } from '../lib/sor/say.js'
 
 export function sorRoutes(auth) {
@@ -11,22 +12,7 @@ export function sorRoutes(auth) {
     if (!res.headersSent) res.status(e.status || 500).json({ error: e.status ? e.message : L('지금은 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.', "This couldn't be done now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.problems ? { problems: e.problems } : {}), ...(e.token ? { token: e.token } : {}) })
   }
   const h = (fn) => async (req, res) => { try { await S.assertReady(); res.json(await fn(req)) } catch (e) { fail(req, res, e) } }
-  // an answer that comes as it is made: one JSON a line ({phase} … {answer} | {error, code}). It stops when the screen goes away
-  const flow = (fn) => async (req, res) => {
-    const gone = new AbortController(), line = (x) => { if (!res.writableEnded && !gone.signal.aborted) res.write(`${JSON.stringify(x)}\n`) }
-    res.on('close', () => { if (!res.writableEnded) gone.abort() })
-    try {
-      await S.assertReady()
-      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }); res.flushHeaders()
-      let last = ''
-      line({ answer: await fn(req, { signal: gone.signal, live: (now) => { const x = typeof now === 'string' ? { phase: now } : now, s = JSON.stringify(x); if (s !== last) { last = s; line(x) } } }) })
-    } catch (e) {
-      if (gone.signal.aborted) return
-      if (!res.headersSent) return fail(req, res, e)
-      if (!e.status) console.warn('[company data]', req.method, req.path, e.code || '', e.message)
-      line({ error: e.status ? e.message : L('지금은 답을 만들지 못했어요. 잠시 뒤에 다시 해 주세요.', "The answer couldn't be made now. Try again shortly."), ...(e.code && e.status ? { code: e.code } : {}) })
-    } finally { if (res.headersSent && !res.writableEnded) res.end() }
-  }
+  const flow = linesOf({ ready: () => S.assertReady(), fail, name: 'company data' })
   const me = (q) => ({ id: q.user.id, name: q.user.name, email: q.user.email, jwt: q.session.access_token })
   const b = (q) => q.body || {}, c = (q) => (typeof q.query.c === 'string' && q.query.c ? q.query.c : null)
   const file = express.raw({ type: () => true, limit: '20mb' })
@@ -109,6 +95,8 @@ export function sorRoutes(auth) {
   r.post('/data/questions/:id/read', auth, flow((q, on) => CD.redo(me(q), q.params.id, { ...on, message: b(q).message || null })))
   // asked in a room where not all of it may be told: what I may see, into my own chat
   r.post('/data/questions/:id/alone', auth, flow((q, on) => CD.alone(me(q), q.params.id, on)))
+  // asked in a room or about one case: once more over everything this person may see there
+  r.post('/data/questions/:id/wide', auth, flow((q, on) => CD.wide(me(q), q.params.id, { ...on, message: b(q).message || null })))
   r.delete('/data/questions/:id', auth, h((q) => S.questions.forget(me(q), q.params.id)))
   r.delete('/data/questions', auth, h((q) => S.questions.forgetAll(me(q))))
   // databases of the company's own
