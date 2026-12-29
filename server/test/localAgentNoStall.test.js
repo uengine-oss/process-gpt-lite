@@ -42,8 +42,8 @@ after(async () => {
 
 const draw = (rows) => `\x1b[2J\x1b[H${rows.map((l) => `${l}\r\n`).join('')}`
 // a desktop whose CLI shows screens one after another: {title, options, at, stay, enterOnly}
-async function run(screens, { kind = 'step', deaf = false } = {}) {
-  R.reset()
+async function run(screens, { kind = 'step', deaf = false, caps = { autoKeys: true }, keep = false } = {}) {
+  if (!keep) R.reset()
   const user = crypto.randomUUID(), needs = [], notices = []
   R.registerKind(kind, { open: async () => true, view: async () => true, needs: async (S, n) => { needs.push(n && { ...n }) }, needNotify: async (S, n) => { notices.push({ ...n }) } })
   const sid = crypto.randomUUID()
@@ -54,7 +54,7 @@ async function run(screens, { kind = 'step', deaf = false } = {}) {
     if (!s) return R.receive(link, { type: 'pty', sid, data: draw([' ✻ Claude Code', '', ' ❯ ']) })
     return R.receive(link, { type: 'pty', sid, data: draw([` ${s.title}`, '', ...(s.options || []).map((o, k) => ` ${k === at ? '❯' : ' '} ${k + 1}. ${o}`), '', s.options ? ' Enter to confirm' : ' Press Enter to continue…']) })
   }
-  const link = { tenant: T, userId: user, id: crypto.randomUUID(), name: 'PC', got: [], send(m) {
+  const link = { tenant: T, userId: user, id: crypto.randomUUID(), name: 'PC', caps, got: [], send(m) {
     link.got.push(m)
     if (m.type !== 'pty-input' || deaf) return true
     st.keys.push([m.data, m.auto === true])
@@ -112,8 +112,26 @@ test('막아야 하는 물음: 허락 화면(consent)이나 모델이 「사람�
     await sleep(LIMITS.needNotifyMs * 2)
     assert.equal(x.notices.length, 1, '한 번만')
     assert.equal(x.keys.length, 0, name)
-    assert.equal(x.needs[0].kind, 'screen')
+    assert.equal(x.needs.find(Boolean).kind, 'screen')
   }
+})
+
+test('저절로 누르는 키를 스스로 확인하지 않는 이전 PC 앱(caps.autoKeys 없음)에는 보내지 않고, 전처럼 키를 추천한다', async () => {
+  reads(); const seen = picks('Dark')
+  const x = await run([{ title: 'Choose the text style', options: ['Dark mode', 'Light mode'], at: 0 }], { caps: {} })
+  await until(() => x.S.wait)
+  assert.deepEqual([x.keys, seen.length, x.S.wait.key, x.S.wait.consent], [[], 0, 'enter', false])
+})
+
+test('알릴 때가 됐는데 사람이 막 키를 눌렀으면 버리지 않고 다시 잰다 — 한 번 누르고 떠나도 알림이 간다', async () => {
+  R.waitJudge.fn = async () => ({ key: 'consent', p: 0.95, explain: '로그인 화면이에요', checked: 'consent' })
+  const x = await run([{ title: 'Select login method:', options: ['A', 'B'], at: 0, stay: true }])
+  await until(() => x.S.need)
+  await sleep(LIMITS.needNotifyMs - 60)
+  R.input(x.S, x.user, 'x')
+  await sleep(100)
+  assert.equal(x.notices.length, 0)
+  await until(() => x.notices.length === 1)
 })
 
 test('처음 보는 물음 · 자신 없음 · 판정 실패 · 화면에 없는 줄 · 표시가 안 보이는 메뉴: 누르지 않고 사람에게', async () => {
@@ -281,7 +299,7 @@ test('카드는 「실행 중」 대신 무엇을 기다리는지, 알림은 그
   assert.equal(card.text, 'Claude Code가 답을 기다려요 — 로그인 방법을 고르는 화면이에요')
   assert.equal(ST.cardOf({ ...job, state: 'done' }).need, null)
   assert.match(ST.stateText({ ...job, why: 'link-lost' }, { need: card.need }), /연결이 끊겼어요/, '연결이 끊긴 것이 먼저')
-  const url = `/routines/${job.proc_inst_id}`
+  const url = `/routines/${job.proc_inst_id}`, at = `${url}?run=${job.id}`
   const [made] = await q('insert into tenants(id) values ($1) on conflict do nothing returning id', [T])
   const rows = () => q('select title, description, url, coalesce(is_checked,false) as seen from notifications where tenant_id=$1 and user_id=$2 and type=$3', [T, x.user, N.TYPE])
   try {
@@ -290,10 +308,16 @@ test('카드는 「실행 중」 대신 무엇을 기다리는지, 알림은 그
     await hooks.needNotify(x.S, x.S.need)
     let r = await rows()
     assert.equal(r.length, 1)
-    assert.deepEqual([r[0].title, r[0].description, r[0].url, r[0].seen], ['Claude Code가 답을 기다려요', '「답장 초안 쓰기」 · 터미널 화면을 보고 답해 주세요', url, false])
+    assert.deepEqual([r[0].title, r[0].description, r[0].url, r[0].seen], ['Claude Code가 답을 기다려요', '「답장 초안 쓰기」 · 터미널 화면을 보고 답해 주세요', at, false])
+    // another run of the same instance waits too: its own notice, and answering one leaves the other
+    const other = { ...job, id: crypto.randomUUID(), activity_name: '문의 분류하기' }
+    await N.notify(other, x.S.need, url)
+    assert.equal((await rows()).filter((n) => !n.seen).length, 2)
+    await N.settle(other)
+    assert.deepEqual((await rows()).filter((n) => !n.seen).map((n) => n.url), [at])
     await hooks.needs(x.S, null)
     r = await rows()
-    assert.equal(r[0].seen, true)
+    assert.equal(r.every((n) => n.seen), true)
     // a chat's run: the same, with its own words
     const S2 = await run([{ title: 'Select login method:', options: ['A', 'B'], at: 0 }], { kind: 'chat' })
     await until(() => S2.S.need)
@@ -303,5 +327,13 @@ test('카드는 「실행 중」 대신 무엇을 기다리는지, 알림은 그
     // a permission: the notice does not carry the command (a lock screen shows it)
     await N.notify({ ...job, proc_inst_id: 'p2' }, { kind: 'ask', ask: { kind: 'permission', tool: 'Bash', brief: 'curl https://example.test/secret' } }, '/routines/p2')
     assert.doesNotMatch(JSON.stringify(await rows()), /curl/)
+    // Home's list: a run that is gone does not wait any more
+    assert.equal(await N.stillWaiting(`${url}?run=${crypto.randomUUID()}`), false)
+    assert.equal(await N.stillWaiting(url), false)
+    const { listFor } = await import('../lib/notify.js')
+    const [p2] = (await rows()).filter((n) => !n.seen)
+    assert.ok(p2)
+    assert.equal((await listFor({ id: x.user, email: `${x.user}@example.test` })).filter((n) => n.type === N.TYPE).length, 0)
+    assert.equal((await rows()).filter((n) => !n.seen).length, 0, '끝난 기다림의 알림은 치워짐')
   } finally { await q('delete from notifications where tenant_id=$1', [T]); if (made) await q('delete from tenants where id=$1', [T]) }
 })

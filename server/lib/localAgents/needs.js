@@ -12,6 +12,7 @@ import { emit } from '../bus.js'
 import { L, langOf, withLang } from '../lang.js'
 import { josa } from '../josa.js'
 import * as A from './agents.js'
+import * as J from './jobs.js'
 import * as R from './relay.js'
 
 const T = () => config.tenantId
@@ -35,9 +36,13 @@ export const needOf = (job) => (job?.state === 'running' ? R.find(T(), job.kind 
 export const needText = (agent, v) => { const a = LABEL(agent); return L(`${a}${josa(a)} 답을 기다려요 — ${v.text}`, `${a} is waiting for an answer — ${v.text}`) }
 
 const SHORT = () => ({ permission: L('허락할지 정해 주세요', 'It asks for your permission'), question: L('질문이 있어요', 'It has a question'), screen: L('터미널 화면을 보고 답해 주세요', 'Look at its terminal and answer') })
+// the notice names its run at the end of where it opens (?run=<job>): two runs of one instance, or of one project, each have their own
+const RUN = /[?&]run=([0-9a-f-]{36})$/i
+export const runUrl = (url, id) => `${url}${String(url).includes('?') ? '&' : '?'}run=${id}`
 /** the notice for the run's person: once while it waits (a server that came back finds the one it left) → the row's id or null */
 export async function notify(job, need, url) {
   const u = String(job.user_id)
+  url = runUrl(url, job.id)
   const [had] = await q(`select id from notifications where tenant_id=$1 and user_id=$2 and type=$3 and url=$4 and not coalesce(is_checked,false) limit 1`, [T(), u, TYPE, url])
   if (had) return had.id
   const { notifyUser } = await import('../notify.js')
@@ -48,23 +53,34 @@ export async function notify(job, need, url) {
   })
 }
 /** the wait is over: its notice checked off */
-export async function settle(job, url) {
-  const rows = await q(`update notifications set is_checked=true where tenant_id=$1 and user_id=$2 and type=$3 and url=$4 and not coalesce(is_checked,false) returning id`, [T(), String(job.user_id), TYPE, url])
+export async function settle(job) {
+  const rows = await q(`update notifications set is_checked=true where tenant_id=$1 and user_id=$2 and type=$3 and right(url, 40)=$4 and not coalesce(is_checked,false) returning id`, [T(), String(job.user_id), TYPE, `run=${job.id}`])
   if (rows.length) emit(String(job.user_id), 'notifications', {})
   return rows.length
+}
+/** Home's list (notify.js listFor): does that run still wait? A run that ended, or whose terminal this server no longer has, does not — its
+ *  notice goes (a wait that ended while the server was off is told by nobody). Just after a start, or while a desktop's terminal came back a
+ *  moment ago and its screen is not read yet, it is kept. */
+const SETTLING_MS = 120_000
+export async function stillWaiting(url, { up = process.uptime() * 1000, now = Date.now() } = {}) {
+  const id = RUN.exec(String(url || ''))?.[1]
+  const job = id ? await J.byId(id) : null
+  if (!job || job.state !== 'running') return false
+  const S = R.find(T(), job.kind === 'chat' ? 'chat' : 'step', job.id)
+  return S ? !!S.need || now - S.openedAt < SETTLING_MS : up < SETTLING_MS
 }
 /** a kind's hooks for relay.js: byId(ref) → the job · note(job, what) → its card said again · urlOf(job) → where its card is */
 export const hooks = ({ byId, note, urlOf }) => ({
   needs: async (S, need) => {
     const job = await byId(S.ref)
     if (!job) return
-    if (!need) await settle(job, await urlOf(job)).catch((e) => console.warn('[local-agents] notice', e.message))
+    if (!need) await settle(job).catch((e) => console.warn('[local-agents] notice', e.message))
     if (job.state === 'running') await note(job, 'needs')
   },
   needNotify: async (S, need) => {
     const job = await byId(S.ref)
     if (job && ['offered', 'running'].includes(job.state)) await notify(job, need, await urlOf(job))
     // (answered while the row was written: checked off at once)
-    if (job && S.need?.id !== need.id && !S.need) await settle(job, await urlOf(job))
+    if (job && S.need?.id !== need.id && !S.need) await settle(job)
   },
 })

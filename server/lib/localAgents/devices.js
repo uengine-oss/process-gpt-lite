@@ -208,7 +208,9 @@ export function capsOf(raw = {}) {
     handSteps: raw?.handSteps === true,
     // (browserPdf: its browser saves the page it is on as a PDF, as this server's own does — the next desktop after 0.2.13; an older one has no
     // such operation and the task goes another way: lib/browserRemote.js pdf — change browser-finish-across-pc)
-    browserPdf: raw?.browserPdf === true }
+    browserPdf: raw?.browserPdf === true,
+    // (autoKeys: it checks a key this server chose on a start-up screen before putting it in — 0.2.15, relay.js autoPress)
+    autoKeys: raw?.autoKeys === true }
 }
 // browser: 「브라우저 작업은 내 PC에서」 — this PC's own setting (desktop 0.2.3): 'own' (the person's own tasks, the default) · 'all' (also tasks
 // nobody watches) · 'off' (lib/browserRemote.js routeOf)

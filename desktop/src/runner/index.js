@@ -59,7 +59,10 @@ function createLocalRunner({ server, token, dataDir, device = {}, prefs, ask, lo
       liteTools: !!desk, liteFolders: !!(desk && folderStore),
       // (0.2.x — change local-agent-browser-mcp: a chat run's CLI may drive the person's browser through those tools — browser_open …; the
       // server runs the task, on this PC's browser by its 「브라우저 작업」 setting, and says so for the run: job.tools.browser)
-      liteBrowser: !!desk },
+      liteBrowser: !!desk,
+      // (0.2.15: a key the server chose on a start-up screen — pty-input `auto` — goes in only before the first message, with no question open:
+      // session.js press; the server sends one only to a desktop that says so — change local-agent-no-stall)
+      autoKeys: true },
     prefs: prefs(),
     active: runner.activeIds(),
   })

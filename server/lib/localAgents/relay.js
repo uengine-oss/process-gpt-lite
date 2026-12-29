@@ -251,8 +251,17 @@ function needChanged(S) {
     clearTimeout(S.needTimer)
     S.needTimer = null
     if (need && limits.needNotifyMs > 0) {
-      S.needTimer = setTimeout(() => { S.needTimer = null; if (S.need?.id === need.id && !S.exited && !S.detached && !(Date.now() - (S.inputAt || 0) < limits.needNotifyMs)) tell(S, 'needNotify', S.need) }, limits.needNotifyMs)
-      S.needTimer.unref?.()
+      // (its person is at it — a key in the last while: asked again later, not dropped — they may leave after one key)
+      const later = () => {
+        S.needTimer = setTimeout(() => {
+          S.needTimer = null
+          if (S.need?.id !== need.id || S.exited) return
+          if (S.detached || Date.now() - (S.inputAt || 0) < limits.needNotifyMs) return later()
+          tell(S, 'needNotify', S.need)
+        }, limits.needNotifyMs)
+        S.needTimer.unref?.()
+      }
+      later()
     }
   }
   tell(S, 'needs', need)
@@ -392,6 +401,8 @@ async function changed(S, was, ms) {
 // → {pressed} · {person, why} (the model left it to them) · {tried} (keys went in, the screen did not go on) · {} (not pressed: no budget, unsure,
 // no judge, the screen is not one whose highlight can be seen)
 async function autoPress(S, lines, hash) {
+  // (only a desktop that checks such a key itself — before the first message, no question open: hello caps.autoKeys, 0.2.15)
+  if (!S.link?.caps?.autoKeys) return {}
   if (!S.screen || !(limits.waitAutoMax > 0) || S.autoCount >= limits.waitAutoMax || S.asks.size) return {}
   // (the same screen again after a choice: it did not go on — the person's)
   if (S.autoDone.has(hash) || S.autoFailed) return { tried: true }
@@ -568,6 +579,7 @@ function drop(S) {
   sessions.delete(keyOf(S.tenant, S.sid))
   clearTimeout(S.quietTimer)
   clearTimeout(S.needTimer)
+  if (S.need) { S.need = null; tell(S, 'needs', null) }
   S.took = true
   for (const ws of S.viewers) try { ws.close(1000, 'ended') } catch { /* gone */ }
   S.viewers.clear()

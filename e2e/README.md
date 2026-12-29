@@ -6440,6 +6440,6 @@ cd e2e && npx playwright test --project=feature tests/feature/local-agent-no-sta
 | 단계도 「권한 확인」을 따르고 기본 자동, auto의 첫 확인이 뜨지 않음, 옛 CLI는 편집만 | 요청 12-29 | permissionMode · F-LNS-01 | 단위 · 화면 | ✅ |
 | 안내 화면은 화면의 항목에서 골라 표시를 확인한 뒤 Enter, 고른 것과 까닭이 대화에 | 요청 12-29 | localAgentNoStall · F-LNS-02 | 단위 · 화면 | ✅ |
 | 로그인 · 허락 · 낮은 확신 · 판정 실패 · 한도 · 넘어가지 않는 화면은 사람에게 | 요청 12-29 | localAgentNoStall · F-LNS-03 | 단위 · 화면 | ✅ |
-| 카드와 Home에 「답 기다림」과 까닭, 주인에게만 알림 하나, 답하면 사라짐, 보는 사람에게는 키 없음 | 요청 12-29 | localAgentNoStall · F-LNS-03 · 04 | 통합 · 화면 | ✅ |
+| 카드와 Home에 「답 기다림」과 까닭, 주인에게만 실행마다 알림 하나(끝난 기다림은 Home이 치움), 답하면 사라짐, 보는 사람에게는 키 없음 | 요청 12-29 | localAgentNoStall · F-LNS-03 · 04 | 통합 · 화면 | ✅ |
 | 일하는 중 훅 없이 멈춘 화면은 읽어 알리고 누르지 않음 | 설계 결정 4 | localAgentNoStall · F-LNS-05 | 단위 · 화면 | ✅ |
 | 새 판정 물음 둘을 실제 모델로 | 설계 「Risks」 | 없음 | 실제 모델 | 아직 |

@@ -164,7 +164,7 @@ test('F-LNS-03 로그인 화면: 아무것도 누르지 않는다 — 「답 기
   await desk.waitForTimeout(3000)
   let n = await notices()
   expect(n).toHaveLength(1)
-  expect([n[0].user_id, n[0].title, n[0].description, n[0].url]).toEqual([HY.id, 'Claude Code가 답을 기다려요', '「문의 분류하기」 · 터미널 화면을 보고 답해 주세요', `/routines/${inst.inst}`])
+  expect([n[0].user_id, n[0].title, n[0].description, n[0].url]).toEqual([HY.id, 'Claude Code가 답을 기다려요', '「문의 분류하기」 · 터미널 화면을 보고 답해 주세요', `/routines/${inst.inst}?run=${j.id}`])
   expect(cliLog().filter((x) => x.screen === 0 && x.picked && /account/i.test(x.picked))).toHaveLength(0)
   // her phone: the notice on Home, and from it to the card
   const phoneH = await page(browser, HY, PHONE)
