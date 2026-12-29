@@ -16,6 +16,8 @@ import TaskCard from './TaskCard.vue'
 import RunJournal from './RunJournal.vue'
 // 「더 높은 모델로」 under the last answer of a conversation (change raise-model-and-learn)
 import RaiseButton from './RaiseButton.vue'
+// 배워 두기 · 「배운 방식으로 했어요」 (change learn-from-raised-model)
+import LearnCard from './LearnCard.vue'
 import VaultCard from './VaultCard.vue'
 import PolicyCard from './PolicyCard.vue'
 import BriefCard from './BriefCard.vue'
@@ -234,6 +236,9 @@ const raisedLine = computed(() => {
   const name = (app.raise?.rungs || []).find((x) => x.key === r.rung)?.name || (isEnglish ? 'A higher model' : '더 높은 모델')
   return isEnglish ? `Done by ${name}${r.who ? ` · raised by ${r.who}` : ''}` : `「${name}」 등급이 했어요${r.who ? ` · ${r.who} 님이 올렸어요` : ''}`
 })
+// (only the person whose work it is sees what was learned from it, or that their own way did it)
+const learns = computed(() => props.msg.role === 'agent' && !!(c.value.learn || c.value.way || c.value.wayNotice) && !!app.me?.user?.id && String(c.value.way?.by || c.value.raise?.by) === String(app.me.user.id))
+const raiseEl = ref(null)
 const workWhere = (w) => [w.hosts?.join(', '), w.query && `「${w.query}」`, w.file].filter(Boolean).join(' · ')
 // the plan this answer worked to (server lib/turnPlan.js saved) and the interim notes: over the answer (components/PlanFold.vue)
 const planNotes = computed(() => (Array.isArray(c.value.notes) ? c.value.notes : []))
@@ -520,8 +525,9 @@ onMounted(async () => {
             <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
           </ol>
         </div>
-        <RaiseButton v-if="raisable" :msg="msg" />
+        <RaiseButton v-if="raisable" ref="raiseEl" :msg="msg" />
       </div>
+      <LearnCard v-if="learns" :msg="msg" :again="raisable" @again="raiseEl?.press()" />
       <div v-if="hasDetail" class="work taskdetail" :class="{ open: didOpen }" data-testid="task-detail">
         <button class="wl press" :aria-expanded="didOpen" data-testid="task-detail-toggle" @click="didOpen = !didOpen">자세히 · {{ did.length }}단계 <span class="car">{{ didOpen ? '▴' : '▾' }}</span></button>
         <div v-if="didOpen" class="tdbody" data-testid="task-detail-body">
@@ -878,8 +884,9 @@ onMounted(async () => {
           <li v-for="(w, i) in work" :key="i"><b>{{ w.phase || w.tool }}</b><template v-if="w.n > 1"> ×{{ w.n }}</template><small v-if="workWhere(w)">{{ workWhere(w) }}</small></li>
         </ol>
       </div>
-      <RaiseButton v-if="raisable" :msg="msg" />
+      <RaiseButton v-if="raisable" ref="raiseEl" :msg="msg" />
     </div>
+    <LearnCard v-if="learns && msg.kind === 'doc'" :msg="msg" :again="raisable" @again="raiseEl?.press()" />
     <p v-if="msg.kind === 'doc' && sharedTo" class="ashared" data-test="answer-shared"><Icon name="check" :size="12" /><span>{{ sharedLine }}</span>
       <button class="alink press" data-test="answer-shared-open" @click="openRoom(sharedTo.room)">방 열기</button></p>
     <!-- 「길게 누르면 …」 — once, on a phone (src/holdHint.js) -->

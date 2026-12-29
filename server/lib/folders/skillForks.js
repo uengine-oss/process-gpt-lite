@@ -15,6 +15,7 @@ import { emit } from '../bus.js'
 import { L, langOf } from '../lang.js'
 import * as G from './git.js'
 import * as S from './service.js'
+import { commitEntries, entryOf } from './pickCommit.js'
 
 const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
@@ -127,7 +128,10 @@ export async function inUse(user, { max = 10 } = {}) {
 export async function turnNote(user) {
   const SK = await import('./skills.js')
   const forks = []
+  // (nor the fork of a learned way: the note of the learned ways names it, or leaves it out — lib/learned/ways.js turnNote)
+  const ways = await SK.learnedOf(user?.id)
   for (const f of await inUse(user, { max: (await rules()).maxForksInTurn })) {
+    if (ways.all.has(f.skill)) continue
     const folder = await S.folderById(f.folder_id).catch(() => null)
     if (folder && await SK.runAccess(folder, user).catch(() => null)) forks.push(f)
   }
@@ -232,6 +236,31 @@ async function mergeMainIn(folder, v, main) {
     await q(`update pro_folder_variations set head_commit=$2, source = source - 'behind', updated_at=now() where id=$1`, [v.id, commit])
     return { merged: true, commit }
   })
+}
+// A section put at the end of the person's fork's SKILL.md (what raising taught about a company skill — lib/learned/ways.js), without a working
+// copy: under the variation's disk lease as syncMain, never while a run holds the fork's files. → the fork; 409 while it is busy
+// expect: the fork's text this section was tested with — another by now, and nothing is added
+export async function addSection(folder, user, text, { expect = null } = {}) {
+  const { v } = await forkFor(folder, user)
+  const busy = () => err(409, L('지금 이 스킬의 내 fork 를 고치는 중이에요. 잠시 뒤에 다시 저장해 주세요.', 'Your fork of this skill is being edited. Save again in a moment.'), 'busy')
+  const SE = await import('./seats.js')
+  return SE.onDisk(String(v.id), async () => {
+    const now = await S.variationById(v.id), repo = folder.repo_path
+    if (await SE.seatOf(v.id).catch(() => null) || now?.worktree_path || !LIVE.includes(now?.status)) throw busy()
+    const head = await G.head(repo, `refs/heads/${v.branch}`)
+    const at = (await G.lsTree(repo, head)).map((x) => x.path).find((p) => p.toLowerCase() === 'skill.md')
+    if (!at) throw err(404, L('스킬의 SKILL.md 를 찾지 못했어요.', "Couldn't find the skill's SKILL.md."))
+    const was = (await G.show(repo, head, at)).toString('utf8')
+    if (was.includes(text)) return now
+    if (expect !== null && was !== expect) throw err(409, L('그사이 이 스킬의 내 fork가 바뀌었어요. 다시 저장하면 바뀐 글로 한 번 더 확인해요.', 'Your fork of this skill changed meanwhile. Save again to test it with the changed text.'), 'changed')
+    const blob = (await G.git(repo, ['hash-object', '-w', '--stdin'], { input: `${was.trimEnd()}\n\n${text.trim()}\n` })).trim()
+    const commit = await commitEntries(repo, { parent: head, entries: [{ path: at, blob, mode: (await entryOf(repo, head, at))?.mode || '100644' }],
+      message: L('높은 모델이 해낸 방식을 더함', 'Add how a higher model did it'), who: { name: user.name, email: user.email } })
+    const moved = await G.git(repo, ['update-ref', `refs/heads/${v.branch}`, commit, head], { check: false }).then(() => false, () => true)
+    if (moved || (await G.head(repo, `refs/heads/${v.branch}`)) !== commit) throw busy()
+    await q('update pro_folder_variations set head_commit=$2, updated_at=now() where id=$1', [v.id, commit])
+    return now
+  }, { wait: SYNC_WAIT_MS }).catch((e) => { if (e?.why === 'busy') throw busy(); throw e })
 }
 export async function syncAll(folder) {
   if (folder?.kind !== 'skill' || !(await ready())) return []

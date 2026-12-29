@@ -136,10 +136,15 @@ export async function ensureSkillFolder(name, { fromDir, author, cards = true } 
 
 // a skill's name as its folder name is matched (case, '-' '_' and spaces aside)
 export const nameKey = (n) => String(n || '').normalize('NFC').toLowerCase().replace(/[\s_-]+/g, '-')
-// the skills a person can see in the folder screen: shared ones, and their own private ones
-export async function listSkills(user) {
+// the names installed for the company: the skill folders on disk and tenant_skills (a skill folder's row comes when it is first opened)
+async function companyNames() {
   const names = new Set((await fs.readdir(path.dirname(installedDir('x'))).catch(() => [])).filter((n) => !n.startsWith('.')))
   for (const r of await q('select skill_name from tenant_skills where tenant_id=$1', [T()])) names.add(r.skill_name)
+  return names
+}
+// the skills a person can see in the folder screen: shared ones, and their own private ones
+export async function listSkills(user) {
+  const names = await companyNames()
   const vis = await q('select * from pro_skill_visibility where tenant_id=$1', [T()])
   for (const v of vis) names.add(v.skill_name)
   const folders = new Map((await q(`select f.*, (select count(*) from pro_folder_variations v where v.folder_id=f.id and v.status in ('open','ready','conflicted'))::int as live
@@ -388,15 +393,39 @@ export async function keepPrivate(folder, user) {
   await q(`update pro_skill_visibility set asked_at=coalesce(asked_at, now()) where tenant_id=$1 and skill_name=$2 and author_id=$3`, [T(), folder.settings.skill_name, user.id])
 }
 
+// the learned ways of a person (lib/learned/ways.js · sql/106) → {all, off, resting}: off = put away, or every one while the company has
+// learning off; one shared with the company is a company skill, and none of these — handed to no run, however it is called; resting = handed only when called by name
+export async function learnedOf(userId) {
+  const rows = await q(`select w.skill, w.paused, w.removed_at from pro_learned_ways w join pro_skill_visibility v on v.tenant_id=w.tenant_id and v.skill_name=w.skill
+    and v.visibility='private' and v.author_id::text=w.user_id where w.tenant_id=$1 and w.user_id=$2`, [T(), String(userId)]).catch(() => [])
+  const on = rows.length > 0 && !!(await (await import('../raise/ladder.js')).raiseOn(T()).catch(() => null))?.learn
+  const names = (l) => new Set(l.map((r) => r.skill))
+  return { all: names(rows), off: names(rows.filter((r) => !on || r.removed_at)), resting: names(rows.filter((r) => r.paused)) }
+}
+// which of these names the text calls by `/<name>`, the longest first. `/견적서-정리` calls that skill, not 「견적서」: a name ends there (no
+// letter of a skill name goes on), and no other skill of the company with a longer name that starts the same is the one called
+export async function calledSkills(text, names) {
+  const t = String(text || ''), ends = (n) => { for (let i = t.indexOf(`/${n}`); i >= 0; i = t.indexOf(`/${n}`, i + 1)) if (!/[\w-]/.test(t[i + 1 + n.length] || '')) return true; return false }
+  const hit = names.filter(ends).sort((a, b) => b.length - a.length)
+  if (!hit.length) return []
+  const all = (await q(`select settings->>'skill_name' as n from pro_folders f where tenant_id=$1 and kind='skill' and strpos($2, '/' || (settings->>'skill_name')) > 0 and ${S.notTrashed('f')}`, [T(), t]).catch(() => [])).map((r) => r.n)
+  for (const n of await companyNames().catch(() => [])) if (t.includes(`/${n}`)) all.push(n)
+  return hit.filter((n) => ![...all, ...hit].some((x) => x !== n && x.startsWith(n)))
+}
 // a private skill the author names in chat ("/이름" or the name itself): where their run reads it
 export async function privateSkillFor(user, text) {
   const mine = await q(`select skill_name from pro_skill_visibility where tenant_id=$1 and author_id=$2 and visibility='private'`, [T(), user.id])
   const t = String(text || '')
-  const hit = mine.find((r) => t.includes(`/${r.skill_name}`) || (/스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' ')))))
-  if (!hit) return null
+  // (a way learned from a raise is offered to the model instead — lib/learned/ways.js: only its own `/<name>` call finds it here)
+  // (not one that is off — ways.js offCalled says so to the person)
+  const { all: learned, off } = mine.length ? await learnedOf(user.id) : { all: new Set(), off: new Set() }
+  // (the longest name first: `/정산-월말` is not `/정산`)
+  const called = await calledSkills(t, mine.map((r) => r.skill_name))
+  const hit = mine.find((r) => r.skill_name === called[0]) || mine.sort((a, b) => b.skill_name.length - a.skill_name.length).find((r) => !learned.has(r.skill_name) && /스킬|skill/i.test(t) && (t.includes(r.skill_name) || t.includes(r.skill_name.replace(/-/g, ' '))))
+  if (!hit || off.has(hit.skill_name)) return null
   const f = await skillFolder(hit.skill_name)
   if (f) await materialize(f)
-  return { name: hit.skill_name, path: `${privateContainer(user.id, hit.skill_name)}/SKILL.md`, folder: f }
+  return { name: hit.skill_name, path: `${privateContainer(user.id, hit.skill_name)}/SKILL.md`, folder: f, learned: learned.has(hit.skill_name) }
 }
 
 // ---------- 반영 요청 (resource_pull_requests) ----------
