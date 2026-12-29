@@ -16,6 +16,8 @@
 //   F-PGO-13 만족시켜야 할 사람: 인터뷰가 역할만 남김(이름 없음) → 주인이 이름을 적고 · 더하고 · 뺌, 함께하는 사람은 읽기만
 //   F-PGO-14 부르는 횟수를 넘으면 언제 다시 할 수 있는지 말함(바깥 찾기 · 인터뷰) · 근거의 메시지를 지우면 「근거가 지워졌어요」, 체크는 그대로
 //   F-PGO-15 저장이 테이블이 되기 전에 만든 프로젝트: 막지 않음 — 보기만 하면 아무것도 쓰지 않고, 목표를 정하면 옛 원칙 · 마일스톤이 그대로 남음(PC · 390)
+//   F-PGO-23 초안에서 말로 고치기(저장 전 아무것도 남지 않음) → 정하기 → 계획 고치기 → 되돌리기 · 방의 칩은 저장마다 하나(PC 밝은 · PC 어두운 · 휴대폰)
+//   F-PGO-24 방에서 말로 고치기: 카드로 먼저 보이고 → 「저장」을 눌러야 바뀜(PC · 휴대폰)
 // 자기 스택(lib/localStack.js: 회사 project-goals-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다.
 // 대역(진짜가 아닌 것): 모델(질문 · 초안 · 제안 · 순위의 답을 이 파일이 정함) · 판정 서버 · deepagents · 바깥 스킬 목록과 SKILL.md(lib/goalsOutside.mjs) ·
 // GitHub(server/test/fixtures/fakeGithub.mjs). 진짜: BFF · DB · Vite · 화면 · 폴더 가져오기(git). 사람 · 회사는 지어낸 이름이다.
@@ -30,7 +32,7 @@ import { partOf } from '../../../server/test/fixtures/goalsModel.mjs'
 import { startFakeGithub } from '../../../server/test/fixtures/fakeGithub.mjs'
 
 test.describe.configure({ mode: 'serial' })
-const expect = expectAt.configure({ timeout: 15_000 })
+const expect = expectAt.configure({ timeout: 45_000 })   // (a busy Mac: one save took 15 s at load 57)
 const SHOTS = path.join(REPO, 'openspec/specs/project-goals/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
@@ -86,7 +88,7 @@ const FIRST = { purpose: { text: '견적 회신을 하루 안에 끝낸다', fro
   goals: DRAFT.goals.map((g) => ({ title: g.title, from: g.from, quote: g.quote, kpi: g.kpi, success: { text: '', from: null, quote: '', question: '무엇을 보면 알 수 있나요?' } })),
   asks: QUESTIONS.questions.slice(1).map((q) => ({ id: q.id, answer: '', from: null, quote: '', question: q.text, hint: q.hint })) }
 const NEED = { need: '이득을 보여 줄 숫자와 사내에 설명할 자료가 없어요', query: 'one pager value proposition' }
-const calls = { interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [] }
+const calls = { interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [], say: [] }
 const fillFinds = new Set()      // project titles whose material holds goals
 const idOf = (text, words) => text.split('\n').find((l) => l.includes(words))?.split(' · ')[0]
 // (a draft is asked for in parts, each with the shape of its own: the whole one here, cut to it)
@@ -106,6 +108,12 @@ function goalsAnswer(sys, user, shape) {
       kpis: [{ id: idOf(user, '견적 회신 시간('), now: 1.8, from: m, quote: '지난주 평균이 1.8일이었어요', confidence: 0.9 }],
       reopen: [{ id: idOf(user, '정한 것을 지켜요'), from: m, quote: '정한 회의는 지난주에 못 했어요', confidence: 0.8 }] }
   }
+  // (said on the board: the first milestone wants one level less of the product)
+  if (sys.startsWith('프로젝트의 목표 보드와 사람이 한 말을 읽고')) {
+    const w = /^### (w\d+) "프로덕트/m.exec(user)?.[1], m = /^(m\d+) "시범 운영 시작"/m.exec(user)?.[1]
+    calls.say.push(user)
+    return { ops: [{ op: 'set_target', item: m, wire: w, level: 2, fields: [] }], asks: [], note: '시범 운영 시작을 프로덕트의 「보여 줄 수 있음」까지로 옮길게요.' }
+  }
   if (sys.includes('도움이 될 스킬(일하는 법')) { calls.need += 1; return NEED }
   if (sys.includes('후보 스킬이 얼마나 맞는지')) {
     calls.rank.push(user)
@@ -124,6 +132,9 @@ function answerLlm(b) {
   if (g) return { content: JSON.stringify(g) }
   // (the front step says the message holds something to keep: the goals are read again after the turn)
   if ((texts[0] || '').includes('what you understood and how the work will go')) return { content: JSON.stringify({ understood: '알려 주신 내용을 읽을게요.', steps: ['읽기'], tier: 'light', certainty: 'sure', memory: true, dates: false }) }
+  // (the front router: a change of the board, said in the room)
+  if (b.tools?.some((t) => t.function?.name === 'change_goals_board') && texts.at(-1)?.includes('프로덕트를 보여 줄 수 있으면'))
+    return { body: { choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'change_goals_board', arguments: JSON.stringify({ request: '시범 운영 시작은 프로덕트를 보여 줄 수 있으면 돼' }) } }] }, finish_reason: 'tool_calls' }] } }
   if (b.tools) return { content: 'DELEGATE' }
   return { content: b.response_format ? JSON.stringify({ add: [], change: [], remove: [], work: false, none: true }) : 'OK' }
 }
@@ -294,7 +305,7 @@ async function weeksOn({ mail = false } = {}) {
 const lum = (c) => { const l = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] }
 async function inkOn(p, loc) {
   // (as it stays: not while the sheet is still coming in)
-  await loc.waitFor(); await calm(p)
+  await loc.waitFor(); await loc.scrollIntoViewIfNeeded(); await calm(p)
   const m = (await loc.evaluate((e) => getComputedStyle(e).color)).match(/\d+(\.\d+)?/g).map(Number)
   const png = await p.screenshot({ clip: await loc.boundingBox() })
   const probe = await p.context().newPage()
@@ -339,13 +350,14 @@ test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패�
   expect(calls.draft.at(-1)).toContain('두 팀이 계속 쓰겠다고 하면 만족해요')
   expect(calls.draft.at(-1)).toContain('건너뜀')
   await expect(T(p, 'recap-goal')).toHaveCount(2)
-  await expect(T(p, 'recap-wire')).toHaveCount(7)
-  // what was found is said as what confirming would bring, not as reached — and where it goes
-  const rw = (name) => T(p, 'recap-wire').filter({ has: p.locator('dt', { hasText: new RegExp(`${name}$`) }) })
-  await expect(rw('이해관계자')).toContainText('첫 단계 전')
-  await expect(rw('이해관계자').locator('[data-test="recap-if"]')).toHaveText('✦ 확인하면 1단계 「누구인지 앎」')
-  await expect(rw('기회')).toContainText('확인할 것 1개')
-  await expect(rw('기회').locator('[data-test="recap-if"]')).toHaveCount(0)
+  // the board itself, before anything is kept: what was found is only to confirm, so no level is reached by it
+  await expect(T(p, 'project-board')).toBeVisible()
+  await expect(p.locator('[data-test="project-board"] [data-row]')).toHaveCount(7)
+  await expect(p.locator('[data-test="project-board"] [data-row]:not([data-level="0"])')).toHaveCount(0)
+  await card(p, '이해관계자', 1)
+  await expect(chk(p, '결정하는 사람이')).toHaveAttribute('data-state', 'proposed')
+  await expect(chk(p, '결정하는 사람이').locator('[data-test="board-source"]')).toContainText('결정은 구매팀장이 하고')
+  await T(p, 'board-level-close').click()
   await expect(T(p, 'recap-found')).toContainText('근거를 찾은 체크 4개는 정한 뒤 「확인할 것」으로 보여요')
   await shot(p, 'f-pgo-01-recap')
   // nothing is kept yet
@@ -355,6 +367,7 @@ test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패�
   await T(p, 'goal-form-save').click()
   await expect(T(p, 'recap-goal').first()).toContainText('견적 회신을 하루 안에 한다')
   await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
   await expect(T(p, 'project-board')).toBeVisible()
   const saved = await stored()
   expect(saved.goals.map((x) => [x.title, x.by, x.milestone])).toEqual([['견적 회신을 하루 안에 한다', 'person', M1], ['구매팀장이 시범 결과를 보고 넓힐지 정한다', 'assistant', M2]])
@@ -707,6 +720,7 @@ test('F-PGO-10 대화에서 찾은 초안은 사람이 정하기 전까지 초�
   const g2 = await panel(p, FOUND)
   await g2.locator('[data-test="goals-draft"]').click()
   await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
   await expect(T(p, 'project-board')).toBeVisible()
   expect((await stored(FOUND)).goals).toHaveLength(2)
   expect(p.errors).toEqual([])
@@ -863,6 +877,7 @@ for (const [name, size, title] of [['pc', DESK, '예전 견적 프로젝트'], [
     await T(p, 'goals-make').click()
     await expect(T(p, 'recap-goal')).toHaveCount(2)
     await T(p, 'goals-keep').click()
+    await expect(T(p, 'goals-interview')).toHaveCount(0)
     await expect(T(p, 'project-board')).toBeVisible()
     expect(await rowsOf(id)).toEqual([{ tenant_id: TENANT, principles: true, milestones: true }])
     await T(p, 'goals-sheet-close').click()
@@ -880,3 +895,76 @@ for (const [name, size, title] of [['pc', DESK, '예전 견적 프로젝트'], [
     expect(p.errors).toEqual([])
   })
 }
+
+for (const [name, view, theme] of [['pc', DESK, 'light'], ['night', DESK, 'dark'], ['phone', PHONE, 'light']]) test(`F-PGO-23 초안을 말로 고쳐 정하고 · 계획을 고치고 · 되돌린다 (${name})`, async ({ browser }) => {
+  await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT])
+  const id = await project(`새 시범 ${name}`, Object.values(SAID)), p = await open(browser, HY, view, { theme })
+  const pic = (n) => shot(p, `f-pgo-23-${name}-${n}`), press = (x) => (name === 'phone' ? x.tap() : x.click())
+  await press((await panel(p, id)).locator('[data-test="goals-start"]'))
+  for (let i = 0; i < 3; i++) await press(T(p, 'goals-next-q'))
+  await press(T(p, 'goals-skip'))
+  await expect(T(p, 'project-board')).toBeVisible()
+  await pic('1-draft')
+  // said while it is still a draft: shown on it, kept nowhere
+  const n = calls.say.length
+  await T(p, 'board-say-text').fill('시범 운영 시작은 프로덕트를 보여 줄 수 있으면 돼')
+  await press(T(p, 'board-say-send'))
+  await expect(T(p, 'board-say-note')).toContainText('보여 줄 수 있음')
+  expect(calls.say.length).toBe(n + 1)
+  await expect(T(p, 'board-changes-open')).toBeVisible()
+  expect((await stored(id)).goals).toEqual([])
+  await noSideScroll(p)
+  await pic('2-said')
+  await press(T(p, 'goals-keep'))
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
+  await expect(T(p, 'project-board')).toBeVisible()
+  const board = () => S.api(HY.token, `/threads/${id}/board`), target = async () => { const b = await board(), w = b.wires.find((x) => x.key === 'result'); return Object.values(b.targets).map((t) => t[w.id]) }
+  expect((await target())[0]).toBe(2)
+  await pic('3-set')
+  // the plan, by hand
+  await press(T(p, 'board-plan').first())
+  await card(p, '일', 1)
+  await press(chk(p, '맡은 사람을').locator('[data-test="board-check-edit"]'))
+  await T(p, 'board-check-text').fill('맡은 사람과 대신할 사람을 정했어요')
+  await press(T(p, 'board-check-done'))
+  await expect(chk(p, '대신할 사람')).toHaveCount(1)
+  await pic('4-plan')
+  await press(T(p, 'board-save'))
+  await expect(T(p, 'board-save')).toHaveCount(0)
+  const words = async () => JSON.stringify((await board()).wires)
+  expect(await words()).toContain('대신할 사람')
+  // … and taken back
+  await press(T(p, 'goals-history').locator('summary'))
+  await press(T(p, 'goals-history-item').first().locator('[data-test="goals-revert"]'))
+  await expect.poll(words).not.toContain('대신할 사람')
+  await expect(T(p, 'goals-history-item').first()).toContainText('되돌렸어요')
+  await T(p, 'goals-history').scrollIntoViewIfNeeded()
+  await noSideScroll(p)
+  await pic('5-undone')
+  expect(p.errors).toEqual([])
+})
+
+for (const [name, view, theme] of [['pc', DESK, 'light'], ['phone', PHONE, 'dark']]) test(`F-PGO-24 방에서 말로 고치면 카드로 먼저 보이고, 저장을 눌러야 바뀐다 (${name})`, async ({ browser }) => {
+  const id = await project(`방에서 고치기 ${name}`, Object.values(SAID))
+  const { wires } = JSON.parse(fs.readFileSync(path.join(REPO, 'skills/project-goals/rules.json'), 'utf8')), k = (w, n) => `${w.key.slice(0, 5)}-${n}`
+  const rows = wires.map((w) => ({ id: k(w, 0), key: w.key, title: w.ko, levels: w.levels.ko.map((name, n) => ({ id: k(w, n + 1), name, checks: LEVELS[w.key][n].map((text) => ({ text, state: 'open', by: 'assistant' })) })) }))
+  await S.api(HY.token, `/threads/${id}/goals`, { method: 'PUT', body: { baseId: null, doc: { goals: [{ title: '견적 회신을 하루 안에 한다', wire: rows.find((w) => w.key === 'result').id }], wires: rows, targets: {}, stakeholders: [] } } })
+  const board = () => S.api(HY.token, `/threads/${id}/board`), level = (b) => b.targets[b.milestones[0].id]?.[b.wires.find((w) => w.key === 'result').id]
+  const p = await open(browser, HY, view, { theme })
+  await p.goto(`/projects/${id}`)
+  const box = p.locator('[data-test="chat-composer"] textarea').last()
+  await box.fill('시범 운영 시작은 프로덕트를 보여 줄 수 있으면 돼')
+  await box.press('Enter')
+  const c = T(p, 'board-card').last()
+  await expect(c).toHaveAttribute('data-state', 'pending', { timeout: 60_000 })
+  await expect(T(p, 'board-card-lines').last()).toContainText('보여 줄 수 있음')
+  expect(level(await board())).not.toBe(2)
+  await noSideScroll(p)
+  await shot(p, `f-pgo-24-${name}-card`)
+  await c.locator('[data-test="board-card-save"]').click()
+  await expect(c).toHaveAttribute('data-state', 'saved')
+  const b = await board()
+  expect(level(b), JSON.stringify([b.targets, b.milestones])).toBe(2)
+  await shot(p, `f-pgo-24-${name}-saved`)
+  expect(p.errors).toEqual([])
+})

@@ -20,7 +20,7 @@ import { startStack, REPO, SERVER, freePort } from '../../lib/localStack.js'
 import { labelOf, limited, partOf } from '../../../server/test/fixtures/goalsModel.mjs'
 
 test.describe.configure({ mode: 'serial' })
-const expect = expectAt.configure({ timeout: 20_000 })
+const expect = expectAt.configure({ timeout: 45_000 })
 const SHOTS = process.env.GOALS_SHOTS || path.join(REPO, 'openspec/specs/project-goals/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
@@ -136,7 +136,12 @@ async function open(browser, opts, { theme = 'light', lang = 'ko' } = {}) {
 }
 const T = (p, name) => p.locator(`[data-test="${name}"]`)
 const shot = async (p, name) => { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, `${name}.png`), timeout: 60_000 }) }
-const noSideScroll = async (p) => expect(await p.evaluate(() => [...document.querySelectorAll('[role="dialog"], [role="dialog"] *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && e.getBoundingClientRect().width > 1).length + (document.scrollingElement.scrollWidth > window.innerWidth + 1 ? 1 : 0))).toBe(0)
+// (what reaches past the right edge, by name; inside a box that scrolls sideways by itself it is no fault)
+const noSideScroll = async (p) => expect(await p.evaluate(() => {
+  const own = (e) => { for (let x = e.parentElement; x && x.getAttribute('role') !== 'dialog'; x = x.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(x).overflowX) && x.scrollWidth > x.clientWidth) return true; return false }
+  return [...document.querySelectorAll('[role="dialog"], [role="dialog"] *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > window.innerWidth + 1 && r.width > 1 && !own(e) }).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className} ${e.dataset?.test || ''}`)
+    .concat(document.scrollingElement.scrollWidth > window.innerWidth + 1 ? ['page'] : [])
+})).toEqual([])
 async function panel(p, id) {
   await p.goto(`/projects/${id}`)
   await p.locator('[data-test="pile"], [data-testid="artifact-list"]').first().waitFor({ timeout: 90_000 })
@@ -148,6 +153,7 @@ async function panel(p, id) {
 }
 // the group again, in the same page (the pile's box puts itself away when the sheet opens)
 const group = async (p) => { await p.waitForTimeout(700); const g = p.locator('[data-test="project-goals"]:visible').first(); if (!(await g.count())) await T(p, 'pile').click({ force: true }); await g.waitFor(); return g }
+const rows = (p) => p.locator('[data-test="project-board"] [data-row]')
 const begin = async (g) => g.locator('[data-test="goals-start"]').click()
 const goals = async (id) => S.api(OWNER.token, `/threads/${id}/goals`)
 
@@ -159,7 +165,7 @@ test('F-PGO-16 모델이 오래 걸려도 근거가 붙은 첫 초안이 온다 
   await expect(p.locator('[data-test="goals-step"][data-state="now"]')).toContainText('근거를 붙여 초안 쓰기')
   await expect(T(p, 'goals-step').nth(1)).toContainText('산출물 9개를 읽었어요')
   await shot(p, 'f-pgo-16-reading')
-  await expect(T(p, 'goals-first')).toBeVisible({ timeout: 30_000 })
+  await expect(T(p, 'goals-first')).toBeVisible({ timeout: 40_000 })
   await expect(T(p, 'first-goal')).toHaveCount(3)
   await expect(T(p, 'first-purpose-text')).toHaveValue('고객이 견적을 기다리지 않게 한다')
   await expect(T(p, 'first-purpose').locator('[data-test="goals-source"]')).toContainText('대화에서“평균 3일이 걸려요”')
@@ -190,6 +196,7 @@ test('F-PGO-16 모델이 오래 걸려도 근거가 붙은 첫 초안이 온다 
   await T(p, 'goals-make').click()
   await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
   await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
   await expect(T(p, 'project-board')).toBeVisible()
   expect((await goals(id)).goals.map((g) => g.title)).toEqual(['견적을 하루 안에 회신한다', '단가 오류를 줄인다', '영업팀이 초안을 직접 고쳐 내보낸다'])
   expect((await S.api(OWNER.token, `/threads/${id}/goals/job`)).job).toBe(null)
@@ -262,7 +269,7 @@ test('F-PGO-18 창을 닫고 새로 고쳐도 이어진다', async ({ browser })
   // read again: asked anew
   await T(p, 'goals-reread').click()
   await expect(T(p, 'goals-wait')).toBeVisible()
-  await expect(T(p, 'goals-first')).toBeVisible({ timeout: 30_000 })
+  await expect(T(p, 'goals-first')).toBeVisible({ timeout: 40_000 })
   await expect(T(p, 'first-ask-text').last()).toHaveValue('')
   expect(model.calls.length - n).toBe(2)
   expect(p.errors).toEqual([])
@@ -300,10 +307,11 @@ test('F-PGO-19 휴대폰 · 밤 테마 · 영어', async ({ browser }) => {
   // put in order in English, looked over in Korean
   await T(en, 'goals-make').click()
   await expect(T(en, 'recap-goal')).toHaveCount(3)
-  expect((await T(en, 'recap-wire').locator('dt').allTextContents()).join()).not.toMatch(/[가-힣]/)
+  await expect(rows(en)).toHaveCount(7)
+  expect((await T(en, 'board-row').locator('b').allTextContents()).join()).not.toMatch(/[가-힣]/)
   await d.reload()
   await (await panel(d, id)).locator('[data-test="goals-job"]').click()
-  await expect(T(d, 'recap-wire').first().locator('dt')).toHaveText(/[가-힣]/)
+  await expect(T(d, 'board-row').first().locator('b')).toHaveText(/[가-힣]/)
   expect([...p.errors, ...d.errors, ...en.errors]).toEqual([])
 })
 
@@ -328,6 +336,7 @@ test('F-PGO-20 차례를 기다린다 · 그사이 바뀐 목적은 알린 뒤�
   expect((await goals(id)).goals || []).toEqual([])
   expect(await intent()).toBe('다른 화면에서 고친 목적')
   await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
   await expect(T(p, 'project-board')).toBeVisible()
   expect(await intent()).toBe('고객이 견적을 기다리지 않게 한다')
   expect(p.errors).toEqual([])
@@ -345,47 +354,48 @@ test('F-PGO-21 답이 한도에 닿아 끊겨도 초안이 오고, 못 받은 �
   await expect(p.locator('[data-test="goals-step"][data-state="now"]')).toContainText(/[1-7]\/7/)
   await shot(p, 'f-pgo-21-lines')
   await expect(T(p, 'recap-goal')).toHaveCount(3, { timeout: 30_000 })
-  await expect(T(p, 'recap-wire')).toHaveCount(7)
-  await expect(T(p, 'recap-missing')).toHaveCount(2)
+  await expect(rows(p)).toHaveCount(7)
   await expect(T(p, 'recap-lack')).toContainText('팀, 일하는 법')
   await shot(p, 'f-pgo-21-missing')
-  const wire = (n) => T(p, 'recap-wire').filter({ hasText: n })
-  // one of them, on its own; what is changed here meanwhile stays
+  // asked for again: one of them comes; what is changed here meanwhile stays
   broken = ['wire_way']; model.lines = []; model.lineMs = 3000
-  await wire('팀').locator('[data-test="recap-redo"]').click()
-  await expect(wire('팀').locator('[data-test="recap-redoing"]')).toBeVisible()
+  await T(p, 'recap-redo-all').click()
+  await expect(T(p, 'recap-redoing')).toBeVisible()
   await expect(T(p, 'goals-keep')).toBeEnabled()
   await T(p, 'recap-goal-remove').last().click()
   await shot(p, 'f-pgo-21-redoing')
-  await expect(T(p, 'recap-missing')).toHaveCount(1, { timeout: 20_000 })
-  expect(model.lines).toEqual(['team'])
+  await expect(T(p, 'recap-lack')).not.toContainText('팀,', { timeout: 30_000 })
+  await expect(T(p, 'recap-lack')).toContainText('일하는 법')
+  expect([...new Set(model.lines)].sort()).toEqual(['team', 'way'])
   await expect(T(p, 'recap-goal')).toHaveCount(2)
   // asked for again and the window closed; it does not come: said, and there is still the draft
-  model.lineMs = 2500
-  await T(p, 'recap-redo').click()
+  model.lineMs = 6000; model.lines = []
+  await T(p, 'recap-redo-all').click()
   await expect(T(p, 'recap-redoing')).toBeVisible()
   await p.keyboard.press('Escape')
   const job = (await group(p)).locator('[data-test="goals-job"]')
   await job.click()
   await expect(T(p, 'recap-redoing')).toBeVisible()
-  await expect(T(p, 'goals-save-error')).toBeVisible({ timeout: 20_000 })
-  await expect(T(p, 'recap-missing')).toHaveCount(1)
+  await expect(T(p, 'goals-save-error')).toBeVisible({ timeout: 40_000 })
+  await expect(T(p, 'recap-lack')).toContainText('일하는 법')
+  expect([...new Set(model.lines)]).toEqual(['way'])
   // on a phone, in another window: the same draft; the last line comes there
   const ph = await open(browser, PHONE)
   await (await panel(ph, id)).locator('[data-test="goals-job"]').click()
-  await expect(T(ph, 'recap-missing')).toHaveCount(1)
+  await expect(T(ph, 'recap-lack')).toContainText('일하는 법')
   await T(ph, 'recap-lack').scrollIntoViewIfNeeded()
   await noSideScroll(ph)
   await shot(ph, 'f-pgo-21-phone')
   const night = await open(browser, PHONE, { theme: 'dark' })
   await (await panel(night, id)).locator('[data-test="goals-job"]').click()
-  await T(night, 'recap-missing').scrollIntoViewIfNeeded()
+  await T(night, 'recap-lack').scrollIntoViewIfNeeded()
   await shot(night, 'f-pgo-21-night')
   await night.context().close()
   broken = []; model.lineMs = 0
-  await T(ph, 'recap-redo').tap()
+  await T(ph, 'recap-redo-all').tap()
   await expect(T(ph, 'recap-lack')).toHaveCount(0, { timeout: 20_000 })
   await T(ph, 'goals-keep').tap()
+  await expect(T(ph, 'goals-interview')).toHaveCount(0)
   await expect(T(ph, 'project-board')).toBeVisible()
   const kept = await goals(id)
   expect(kept.wires.every((w) => w.levels.every((l) => l.checks.length === 2))).toBe(true)
@@ -398,11 +408,12 @@ test('F-PGO-21 답이 한도에 닿아 끊겨도 초안이 오고, 못 받은 �
   await begin(await panel(en, id2))
   await expect(T(en, 'first-goal')).toHaveCount(3)
   await T(en, 'goals-make').click()
-  await expect(T(en, 'recap-missing')).toHaveCount(1, { timeout: 30_000 })
+  await expect(T(en, 'recap-lack')).toBeVisible({ timeout: 40_000 })
   await en.waitForTimeout(600)
-  expect((await T(en, 'recap-lack').innerText()) + (await T(en, 'recap-missing').innerText())).not.toMatch(/[가-힣]/)
+  expect(await T(en, 'recap-lack').innerText()).not.toMatch(/[가-힣]/)
   await shot(en, 'f-pgo-21-english')
   await T(en, 'goals-keep').click()
+  await expect(T(en, 'goals-interview')).toHaveCount(0)
   await expect(T(en, 'project-board')).toBeVisible()
   await S.api(OWNER.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
   expect([...p.errors, ...ph.errors, ...en.errors]).toEqual([])
@@ -433,6 +444,7 @@ test('F-PGO-22 줄마다 마일스톤의 날짜와 이를 단계에 맞춰 쓴�
   expect(model.asked.result).toContain(`l2 보여 줄 수 있음 — k1 · ${day(45)} · 중간 점검까지\nl3 쓸 수 있음 — k2 · ${day(75)} · 시범 결과 보고까지`)
   await shot(p, 'f-pgo-22-recap')
   await T(p, 'goals-keep').click()
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
   await expect(T(p, 'project-board')).toBeVisible()
   const kept = (await goals(id)).wires.find((w) => w.key === 'result').levels[0].checks.map((c) => c.text)
   expect(kept).toEqual(['중간 점검 전에 견적 초안의 틀을 정했어요', '시범할 부품 3종을 정했어요'])
