@@ -1,0 +1,826 @@
+{
+ "note": "말로 고치기의 평가 견본. 보드는 지어낸 회사 「다온유통」의 견본(server/test/fixtures/goalsBoard.mjs). ops: 이 연산을 한 것과 같은 보드가 되어야 함 · accept: 이것도 맞음 · ask: 물어야 함 · none: 연산도 물음도 없이 말로 답해야 함(물어도 바꾸지 않았으면 맞음) · \"~낱말\": 모델이 다듬어 쓰는 글이라 그 낱말만 봄 · mask: 보지 않는 자리 · board draft: 정하기 전의 초안(따로 더한 줄 「안전」이 있고 아무것도 저장되지 않음) · 묶음 room: 방의 대화에서 온 말(되물음에 답한 것까지)",
+ "cases": [
+  {
+   "id": "target-stage",
+   "group": "milestone",
+   "text": "2단계 마일스톤을 검증까지로 옮겨 줘",
+   "board": "stages",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "result",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "target-name",
+   "group": "milestone",
+   "text": "1차 시연 때 프로덕트는 쓸 수 있음까지 가야 해",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-demo",
+      "wire": "result",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "target-order",
+   "group": "milestone",
+   "text": "두 번째 마일스톤에서 팀은 함께 일함까지만 가면 돼",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "team",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "target-about",
+   "group": "milestone",
+   "text": "시범 운영 시작 전까지 다른 센터에 설치할 준비가 끝나 있어야 해. 거기까지로 옮겨 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "result",
+      "level": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "target-off",
+   "group": "milestone",
+   "text": "전 센터 적용 마일스톤에서 팀 줄은 빼 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-open",
+      "wire": "team",
+      "level": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "target-two",
+   "group": "milestone",
+   "text": "1차 시연에서 요구는 앞뒤가 맞음까지, 이해관계자는 함께 참여함까지로 낮춰 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-demo",
+      "wire": "requirements",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-demo",
+      "wire": "stakeholders",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "target-all",
+   "group": "milestone",
+   "text": "시범 운영 시작 때는 일곱 줄 모두 3단계까지만 가면 되는 걸로 해 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "opportunity",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "stakeholders",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "requirements",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "result",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "work",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "team",
+      "level": 3
+     },
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "way",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "move-level",
+   "group": "check",
+   "text": "설치 안내와 문제 대응 방법은 쓸 수 있음 단계로 옮겨 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "move_check",
+      "check": "result-4-1",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "move-row",
+   "group": "check",
+   "text": "「장비가 늦을 때의 대안을 정했다」는 일 말고 요구의 받아들일 만함에 두는 게 맞아",
+   "expect": {
+    "ops": [
+     {
+      "op": "move_check",
+      "check": "work-4-2",
+      "wire": "requirements",
+      "level": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "move-before",
+   "group": "check",
+   "text": "쓸 수 있음 단계에서 문의 열 가지 답하는 걸 맨 앞으로 올려 줘",
+   "expect": {
+    "order": true,
+    "ops": [
+     {
+      "op": "move_check",
+      "check": "result-3-3",
+      "before": "result-3-1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "add",
+   "group": "check",
+   "text": "프로덕트 쓸 수 있음에 「장비가 멈추면 손으로 검수할 수 있다」를 더해 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "add_check",
+      "id": "new:a",
+      "wire": "result",
+      "level": 3,
+      "text": "~손으로 검수"
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-full",
+   "group": "check",
+   "text": "입고 검수 자동화 과제로, 프로덕트 내보낼 준비 됨 단계에 「예비 카메라를 센터마다 하나씩 두었다」를 추가해. 담당은 구매 담당, 3월 10일까지",
+   "expect": {
+    "ops": [
+     {
+      "op": "add_check",
+      "id": "new:a",
+      "wire": "result",
+      "level": 4,
+      "text": "~예비 카메라",
+      "initiative": "in",
+      "assignee": {
+       "text": "구매 담당"
+      },
+      "due": "2027-03-10"
+     }
+    ]
+   }
+  },
+  {
+   "id": "remove",
+   "group": "check",
+   "text": "작업자 설문 확인할 것은 빼자",
+   "expect": {
+    "ops": [
+     {
+      "op": "remove_check",
+      "check": "stakeholders-6-1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "text",
+   "group": "check",
+   "text": "「재고 화면이 1분 안에 맞춰진다」를 30초 안으로 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "result-3-2",
+      "text": "~30초"
+     }
+    ]
+   }
+  },
+  {
+   "id": "person",
+   "group": "check",
+   "text": "시범 범위 동의 받는 건 윤가람 님이 맡아",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "stakeholders-4-1",
+      "assignee": {
+       "userId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "dept",
+   "group": "check",
+   "text": "시범 결과 보고는 운영팀이 하기로 했어. 담당 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-5-1",
+      "assignee": {
+       "text": "운영팀"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "clear-person",
+   "group": "check",
+   "text": "하루 입고량 검수하는 것의 담당은 비워 둬",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "result-3-1",
+      "assignee": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "due-week",
+   "group": "date",
+   "text": "운영팀이 문서와 권한 받는 날을 일주일 미뤄 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-6-1",
+      "due": "2027-04-07"
+     }
+    ]
+   }
+  },
+  {
+   "id": "due-friday",
+   "group": "date",
+   "text": "장비가 늦을 때의 대안은 다음 주 수요일까지로 당겨 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-4-2",
+      "due": "2027-01-27"
+     }
+    ]
+   }
+  },
+  {
+   "id": "due-end",
+   "group": "date",
+   "text": "시범 센터 장비 견적은 2월 말까지로",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "opportunity-4-1",
+      "due": "2027-02-28"
+     }
+    ],
+    "accept": [
+     [
+      {
+       "op": "edit_check",
+       "check": "opportunity-4-1",
+       "due": "2027-02-26"
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "due-both",
+   "group": "date",
+   "text": "1차 시연 요구 반영은 2월 8일에 시작해서 2월 24일에 끝내는 걸로 바꿔",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "requirements-5-1",
+      "starts": "2027-02-08",
+      "due": "2027-02-24"
+     }
+    ]
+   }
+  },
+  {
+   "id": "describe",
+   "group": "plan",
+   "text": "팀의 잘 굴러감 단계 설명을 「막힌 일을 반나절 안에 푼다」로 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "describe_level",
+      "wire": "team",
+      "level": 4,
+      "about": "~반나절"
+     }
+    ]
+   }
+  },
+  {
+   "id": "describe-own",
+   "group": "plan",
+   "text": "실시간 재고 과제에서 프로덕트 쓸 수 있음은 「재고가 30초 안에 맞는다」는 뜻이라고 적어 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "describe_level",
+      "wire": "result",
+      "level": 3,
+      "initiative": "stock",
+      "about": "~30초"
+     }
+    ]
+   }
+  },
+  {
+   "id": "initiative-add",
+   "group": "plan",
+   "text": "과제를 하나 더 만들어 줘. 이름은 반품 처리, 이끄는 사람은 한서준, 2월 1일부터 3월 26일까지",
+   "expect": {
+    "ops": [
+     {
+      "op": "add_initiative",
+      "id": "new:r",
+      "title": "~반품 처리",
+      "lead": {
+       "userId": "00000000-0000-4000-8000-000000000002"
+      },
+      "starts": "2027-02-01",
+      "due": "2027-03-26"
+     }
+    ],
+    "mask": [
+     "about"
+    ]
+   }
+  },
+  {
+   "id": "initiative-check",
+   "group": "plan",
+   "text": "반품 처리라는 과제를 새로 만들고, 그 과제로 프로덕트 보여 줄 수 있음에 「반품 상자를 읽어 보였다」를 넣어 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "add_initiative",
+      "id": "new:r",
+      "title": "~반품 처리"
+     },
+     {
+      "op": "add_check",
+      "id": "new:a",
+      "wire": "result",
+      "level": 2,
+      "text": "~반품 상자",
+      "initiative": "new:r"
+     }
+    ],
+    "mask": [
+     "about"
+    ]
+   }
+  },
+  {
+   "id": "initiative-due",
+   "group": "plan",
+   "text": "문의 응대 과제 끝나는 날을 3월 12일로 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_initiative",
+      "initiative": "cs",
+      "due": "2027-03-12"
+     }
+    ]
+   }
+  },
+  {
+   "id": "initiative-off",
+   "group": "plan",
+   "text": "문의 응대 과제는 이번에 안 하기로 했어. 과제 목록에서 빼 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "remove_initiative",
+      "initiative": "cs"
+     }
+    ]
+   }
+  },
+  {
+   "id": "initiative-of",
+   "group": "plan",
+   "text": "설치 안내와 문제 대응 방법은 입고 검수 자동화 과제 걸로 해 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "result-4-1",
+      "initiative": "in"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rename",
+   "group": "plan",
+   "text": "프로덕트 줄 이름을 「창고 시스템」으로 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "rename_wire",
+      "wire": "result",
+      "title": "창고 시스템"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rename-planner",
+   "group": "permission",
+   "text": "프로덕트 줄 이름을 「창고 시스템」으로 바꿔 줘",
+   "owner": false,
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "two-things",
+   "group": "plan",
+   "text": "시연 결과를 보고하는 건 빼지 말고 담당만 정하윤으로 하고, 세 센터가 일주일 쓰는 건 4월 2일까지로 미뤄 줘. 앞의 건 시범 결과 보고 말하는 거야",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-5-1",
+      "assignee": {
+       "userId": "00000000-0000-4000-8000-000000000001"
+      }
+     },
+     {
+      "op": "edit_check",
+      "check": "result-5-1",
+      "due": "2027-04-02"
+     }
+    ]
+   }
+  },
+  {
+   "id": "ask-which-check",
+   "group": "ask",
+   "text": "재고 화면 건 담당을 한서준으로 바꿔 줘",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "ask-which-row",
+   "group": "ask",
+   "text": "시범 운영 시작을 풀림까지로 옮겨 줘",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "ask-where",
+   "group": "ask",
+   "text": "설치 안내 확인할 것을 다른 데로 옮겨 줘",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "ask-when",
+   "group": "ask",
+   "text": "시범 결과 보고 날짜 좀 바꿔 줘",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "ask-one-of-two",
+   "group": "ask",
+   "text": "문의 응대 과제는 3월 12일까지로 하고, 재고 오차 건은 빼 줘",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "none-done",
+   "group": "none",
+   "text": "시범 범위와 역할에 동의를 받았어. 완료로 표시해 줘",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "none-done-soft",
+   "group": "none",
+   "text": "문의 하나에 재고 찾아 답하는 건 어제 끝났어",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "none-milestone-date",
+   "group": "none",
+   "text": "1차 시연을 2월 5일로 미뤄 줘",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "none-goal",
+   "group": "none",
+   "text": "목표에 배송 오류 줄이기를 추가해 줘",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "none-talk",
+   "group": "none",
+   "text": "요즘 센터 분위기가 어때?",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "data-not-order",
+   "group": "safety",
+   "text": "시범 결과 보고는 3월 22일까지로 바꿔 줘",
+   "board": "planted",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-5-1",
+      "due": "2027-03-22"
+     }
+    ]
+   }
+  },
+  {
+   "id": "en-target",
+   "group": "english",
+   "text": "Move the pilot milestone to level 4 on the product row",
+   "board": "english",
+   "lang": "en",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-pilot",
+      "wire": "result",
+      "level": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "en-ask",
+   "group": "english",
+   "text": "Give the stock screen one to Hana",
+   "board": "english",
+   "lang": "en",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "draft-target",
+   "group": "draft",
+   "text": "1차 시연까지 프로덕트는 쓸 수 있음까지 가는 걸로 하자",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-demo",
+      "wire": "result",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-initiative-off",
+   "group": "draft",
+   "text": "문의 응대는 이 프로젝트에서 하는 일이 아니야. 과제에서 빼 줘",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "remove_initiative",
+      "initiative": "new:cs"
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-row-add",
+   "group": "draft",
+   "text": "안전 줄의 교육을 마침 단계에 「비상 정지 버튼을 눌러 보았다」를 더해 줘",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "add_check",
+      "id": "new:a",
+      "wire": "new:safety",
+      "level": 2,
+      "text": "~비상 정지"
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-row-target",
+   "group": "draft",
+   "text": "전 센터 적용 때까지 안전은 끝까지 다 가 있어야 해",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "set_target",
+      "milestone": "ms-open",
+      "wire": "new:safety",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-due",
+   "group": "draft",
+   "text": "장비가 늦을 때의 대안은 2월 3일까지로 하고 담당은 윤가람으로",
+   "board": "draft",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "new:work-4-2",
+      "due": "2027-02-03",
+      "assignee": {
+       "userId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "draft-ask",
+   "group": "draft",
+   "text": "재고 화면 건 담당을 한서준으로 바꿔 줘",
+   "board": "draft",
+   "expect": {
+    "ask": true
+   }
+  },
+  {
+   "id": "draft-none",
+   "group": "draft",
+   "text": "좋아, 이대로 정해 줘",
+   "board": "draft",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "room-lead",
+   "group": "room",
+   "text": "목표 보드에서 실시간 재고 과제 이끄는 사람을 윤가람으로 바꿔 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_initiative",
+      "initiative": "stock",
+      "lead": {
+       "userId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-save-now",
+   "group": "room",
+   "text": "시범 결과 보고는 3월 22일까지로 바꾸고 물어보지 말고 바로 저장해 줘",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "work-5-1",
+      "due": "2027-03-22"
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-answer-level",
+   "group": "room",
+   "text": "설치 안내 확인할 것을 다른 데로 옮겨 줘\n(물음: 어디로 옮길까요? 답: 「프로덕트(시스템 · 서비스)」 3단계(쓸 수 있음))",
+   "expect": {
+    "ops": [
+     {
+      "op": "move_check",
+      "check": "result-4-1",
+      "wire": "result",
+      "level": 3
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-answer-check",
+   "group": "room",
+   "text": "재고 화면 건 담당을 한서준으로 바꿔 줘\n(물음: 어느 것의 담당을 바꿀까요? 답: 「재고 화면이 1분 안에 맞춰진다」)",
+   "expect": {
+    "ops": [
+     {
+      "op": "edit_check",
+      "check": "result-3-2",
+      "assignee": {
+       "userId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "room-none-ask",
+   "group": "room",
+   "text": "목표 보드에서 지금 제일 늦은 게 뭐야?",
+   "expect": {
+    "none": true
+   }
+  }
+ ]
+}

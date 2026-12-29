@@ -13,9 +13,10 @@
 //   · a desktop older than 0.2.6 (no caps.browserGuard — its browser neither keeps off the Lite app nor marks its requests): this server
 //   · the person chose this server (2026-12-02): for every task (their default — lib/browserWhere.js, 'person'), or for this one (their
 //     words for it, or 「서버에서 이어서」 on its card — 'asked'). A choice of theirs never sends a task to a PC whose setting keeps it off.
-// Else this server, as before (phones only, an older desktop). Decided when a task gets the browser; a task never moves by itself after
-// that — a PC that goes off pauses it and the person chooses (lib/browser.js whenOffline), and the person may move a task working on
-// their PC to this server (lib/browser.js moveToServer).
+// Else this server, as before (phones only, an older desktop). Decided when a task gets the browser. After that it goes from the PC to this
+// server only by the person's choice (a PC that goes off pauses it — lib/browser.js whenOffline; 「서버에서 이어서」 — moveToServer): the
+// PC's sign-ins are not here. From this server to the PC it goes by itself once, when a sign-in or a check stops it here and that PC takes
+// the person's tasks — never when they chose the server (lib/browserWays.js whyNotPc; change browser-finish-across-pc).
 //
 // Secrets: a vault value goes to the desktop only for one fill, only over the link this task runs on — which is the task's own
 // person's (checked at open and at each fill) — and the desktop types it into the field without keeping or logging it. What the
@@ -40,6 +41,8 @@ export const MIN_DESKTOP = '0.2.6'
 export const browsesHere = (link) => !!link?.caps?.browser && !!link?.caps?.browserGuard
 // how long the card's picture waits on a desktop before 0.2.13 (its strict picture — RemoteDriver.frameShot): its own frameShot waited 2 s
 export const OLD_SHOT_MS = 2500
+// how long a page's PDF is waited for: the print's own end on the PC (60 s — desktop protocol.js PDF_LIMIT_MS) and its bytes over the link
+export const PDF_WAIT_MS = 150_000
 
 // ---- where a task runs ----
 // links: the person's desktops' links now · own: the person's own task (asked for in their own chat), not one nobody watches
@@ -263,6 +266,25 @@ export class RemoteDriver {
     }
     const b64 = await this.quiet('frameShot', {}, { timeoutMs: STEP.shotMs + 2000 }, null)
     return typeof b64 === 'string' && b64 ? b64 : null
+  }
+  // The page as a PDF, as ServerDriver.pdf: printed on the PC, its bytes over the link. noPdf: this PC's app has no such operation (no
+  // caps.browserPdf — told by what it can do, never by its version): the task goes another way (lib/browser.js pagePdf). A print that does
+  // not come fails with a code: pdf-timeout · pdf-too-large · pdf-failed (the PC's), or the link's own end
+  get noPdf() { return !this.link.caps?.browserPdf }
+  async pdf({ signal } = {}) {
+    if (this.noPdf) throw Object.assign(new Error('this PC\'s app cannot save a page as PDF'), { code: 'pdf-unsupported' })
+    try {
+      const r = await this.call('pdf', {}, { timeoutMs: PDF_WAIT_MS, signal })
+      const buf = Buffer.from(String(r?.data || ''), 'base64')
+      if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') throw Object.assign(new Error('what came back is not a PDF'), { code: 'pdf-failed' })
+      return buf
+    } catch (e) {
+      if (e.lost || e.stopped) throw e
+      if (!e.code) e.code = e.timeout ? 'pdf-timeout' : 'pdf-failed'
+      // (a page that holds its print up may hold everything after it too: a tab that answers, before the next look)
+      if (e.code === 'pdf-timeout') await this.healthy().catch(() => {})
+      throw e
+    }
   }
   words() { return this.quiet('words', {}, { timeoutMs: 5000 }, null) }
   async text() { return String(await this.quiet('text', {}, { timeoutMs: STEP.snapMs }, '') || '') }

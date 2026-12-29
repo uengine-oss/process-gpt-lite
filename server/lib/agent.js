@@ -102,6 +102,8 @@ import * as ASK from './askPerson.js'
 import * as AT from './askTeammate.js'
 // the agent's own judgment of a principle while it works: project_principle_add → the room's principles (lib/projectPrinciple.js, 2026-12-06)
 import * as PP from './projectPrinciple.js'
+// the project's goals board, changed by words said in its room (change goals-board)
+import * as BC from './projectBoardChat.js'
 // 대화를 프로젝트로: 「이 내용으로 프로젝트 만들자」 → the confirm card (lib/chatProject.js)
 import * as CP from './chatProject.js'
 // 프로젝트에서 한 일 → 프로세스 마이닝 · 「프로세스 지도로 보내」 (lib/projectMining.js)
@@ -360,6 +362,8 @@ const ROUTER_TOOLS = [
   },
   // 「이 프로젝트 내용을 프로세스 지도로 보내」 (lib/projectMining.js sendByWords)
   PM.ROUTER_TOOL,
+  // 「1차 시연을 쓸 수 있음까지로 옮겨 줘」 in a project whose goals are set (lib/projectBoardChat.js): a card first, saved when the person says so
+  BC.ROUTER_TOOL,
   // 짧은 대화는 여기서 답한다 (change router-short-answers — 2026-12-12: 「안녕?」에 딥에이전트의 계획 카드와 7초, 「짧은 이러한 질문에는 기본
   // 라우터에서 간단히 답하고 끝내도됨」). Whether a message is only conversation is this model's reading of it, never words matched here; unsure
   // is DELEGATE. Offered only for the person's own typed words with nothing handed over (replyOffered)
@@ -388,7 +392,7 @@ const ARG_EN = {
 // send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
 // (my_pc only with the person's PC line — a desktop app linked that runs a CLI, the person's own typed words: lib/localAgents/handoff.js)
 // (reply only for words that may be only conversation — replyOffered)
-export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false, reply = false, inCase = false } = {}) => (t) => {
+export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false, reply = false, inCase = false, board = false } = {}) => (t) => {
   const name = t.function.name
   if (name === 'who_can') return !!inCase
   if (name === 'my_pc') return !!pc
@@ -396,6 +400,7 @@ export const routerToolOffered = ({ appHint = '', scenarios = false, inProject =
   if (name === 'panel_record') return !!appHint
   if (name === 'send_mail') return !!scenarios
   if (name === PM.ROUTER_TOOL.function.name) return !!inProject
+  if (name === BC.ROUTER_TOOL.function.name) return !!board
   return true
 }
 function routerTools(list) {
@@ -1514,7 +1519,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   const talkRead = replyOn ? SA.readTalk({ text: typed, recent: hist.slice(-5, -1), materials: roomMats }) : null
   const { about, routed: routed0 } = await TP.aboutOrRoute({
     about: () => followsResult(threadId, said.id, text).catch(() => null).then((a) => a || craftBeside()),
-    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project, inCase: roomOf?.kind === 'process' && !!roomOf.ref,
+    route: (signal) => TP.taskCards(threadId).then((tasks) => routeTurn({ user, session, hist, now, tasks, plan: planText, signal, attachments: files.length, inProject: project, board: project ? () => BC.boardOn(threadId) : null, inCase: roomOf?.kind === 'process' && !!roomOf.ref,
       // (the person's ways from their other projects — lib/personWays.js, a project room only: change person-habits-across-projects)
       ways: project ? () => PW.forTurn(userId, threadId, { project: true }).then((r) => PW.waysNote(r)) : '',
       // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
@@ -1602,7 +1607,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // gets none, lib/guardrailChat.js offer)
   // (a short conversation's answer says it was answered here — content.front — for the log and the tests: nothing on the page reads it)
   // (nor a change of a notice level that settled on no task: its message says what happened — settleAlarmTool)
-  const ack = ['change_guardrail', 'my_pc', 'who_can'].includes(call.function.name) || (call.function.name === 'set_schedule_alarm' && !routed.target) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
+  const ack = ['change_guardrail', 'change_goals_board', 'my_pc', 'who_can'].includes(call.function.name) || (call.function.name === 'set_schedule_alarm' && !routed.target) ? null : await addMessage(userId, threadId, 'agent', 'text', { text: args.ack, ...ackTag, ...(short ? { front: true } : {}) })
   if (ack) onDelta?.(args.ack)
 
   switch (call.function.name) {
@@ -1794,6 +1799,18 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
       onDelta?.(String(card?.content?.text || ''))
       return card
     }
+    case 'change_goals_board': {
+      // what would change, on a card: nothing is saved before 「저장」 (lib/projectBoardChat.js)
+      TP.handler(store?.turn, { kind: 'action', label: L('목표 보드', 'Goals board') })
+      const GC = await import('./guardrailChat.js')
+      const own = GC.ownWords({ typed, text, composed, habitId, handback, again, againTyped: !!said?.typedBy, accepted: !!store?.accepted })
+      const card = await BC.offer(user, { threadId, said: typed, args, own, tag: ackTag }).catch(async (e) => {
+        console.warn('[board] chat', e.message)
+        return addMessage(userId, threadId, 'agent', 'text', { text: L('보드를 고치는 카드를 만들지 못했어요. 목표의 「전체 보기」에서 고칠 수 있어요.', "I couldn't prepare the change to the board. You can make it in the goals' full view."), ...ackTag })
+      })
+      onDelta?.(String(card?.content?.text || ''))
+      return card
+    }
     case 'send_to_process_map': {
       // a suggested process from this project's work (lib/projectMining.js): only on the person's own typed words — the same test as above
       const GC = await import('./guardrailChat.js')
@@ -1870,8 +1887,8 @@ export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, bad
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
 export const TOOL_OPTIONS = () => [
-  { key: 'tool', label: L('지금 도구가 할 일이다: 예약(정해진 때 · 되풀이해 할 일, 그 결과를 어떻게 받을지 — 알림 없이 목록에만 두기까지 — 함께 말해도) · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
-    'A tool must do it now: a schedule or reminder (work to do at a time or repeatedly, even with how to be told about it — or no alert at all), notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
+  { key: 'tool', label: L('지금 도구가 할 일이다: 예약(정해진 때 · 되풀이해 할 일, 그 결과를 어떻게 받을지 — 알림 없이 목록에만 두기까지 — 함께 말해도) · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 프로젝트의 목표 보드 고치기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
+    'A tool must do it now: a schedule or reminder (work to do at a time or repeatedly, even with how to be told about it — or no alert at all), notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, changing the project\'s goals board, work on the person\'s own computer (its device details, files, command output, installing)') },
   { key: 'agent', label: L('에이전트가 할 일이다: 답 · 조사 · 요약 · 문서나 파일 작성', 'Work for the agent: an answer, research, a summary, writing a document or file') },
 ]
 // does this message need one of the router's tools? → {want, via: 'odds'|'structure', p?}
@@ -1887,6 +1904,7 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // attachments: how many files the message carries
 // plan: the project's plan as text (lib/projectNote.js noteText — '' outside a project): background; the message decides (design §4.3)
 // inProject: the turn is in a project thread (send_to_process_map is offered only there)
+// board: () => whether this project has a goals board to change (lib/projectBoardChat.js boardOn) — change_goals_board only with one
 // pc: () => the person's PC line (lib/localAgents/handoff.js routerHint), or null — my_pc is offered only with a line (change my-pc-handoff)
 // reply: the router may answer the message itself when it is only conversation (replyOffered — never with files: change router-short-answers)
 // only: the names of the only tools this reading may pick (settleAlarmTool's second reading) — none of the others, no reply
@@ -1894,10 +1912,10 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // ways: the person's ways from their other projects (lib/personWays.js waysNote — text, or () => a promise of it; '' outside a project): data in a
 // user message beside the plan's — a new project's 「학습 노트북 만들어 줘」 goes the way their other projects made theirs (change
 // person-habits-across-projects); this project's plan wins where it differs
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', ways = '', signal, attachments = 0, inProject = false, inCase = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', ways = '', signal, attachments = 0, inProject = false, inCase = false, board = null, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
   const userId = user.id
   const t0 = Date.now()
-  const [skillList, processHint, teamHint, appHint, schedHint, pcHint, waysData] = await Promise.all([
+  const [skillList, processHint, teamHint, appHint, schedHint, pcHint, waysData, boardHere] = await Promise.all([
     capped(skillsOf(userId, session.access_token), HINT_MS, []),
     capped(processCatalogHint(), HINT_MS, ''),
     capped(teamCatalogHint(userId), HINT_MS, ''),
@@ -1905,6 +1923,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
     capped(scheduleCatalogHint(userId), HINT_MS, ''),
     pc ? capped(Promise.resolve().then(pc), HINT_MS, '') : '',
     typeof ways === 'function' ? capped(Promise.resolve().then(ways), HINT_MS, '') : String(ways || ''),
+    board ? capped(Promise.resolve().then(board), HINT_MS, false) : false,
   ])
   const skillHint = skillList.length ? `\n${L('사용 가능한 스킬(주기 작업에 쓸 수 있음)', 'Available skills (usable for recurring tasks)')}: ${skillList.map((k) => `${k.name} — ${k.description.slice(0, 80)}`).join(' / ')}` : ''
   // the browser skills, the same way: name and description only (lib/browserSkills.js — a body is read when a task uses it)
@@ -1940,7 +1959,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       maxTokens: tokens, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, inCase, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, inCase, board: !!boardHere, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
       messages: [
         { role: 'system', content: system },
         // (the plan and the person's ways as data, just before the message now — never in this system message: review PR #105 #8)

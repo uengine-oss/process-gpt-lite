@@ -15,7 +15,7 @@ import { useGoals } from './ctx.js'
 import { trySkill, githubUrl, repoOf, daysStill, msDay } from '../../goals.js'
 
 const props = defineProps({ row: { type: Object, required: true } })
-const { app, router, id, en, s, canEdit, close } = useGoals()
+const { app, router, id, en, s, canEdit, close, leave } = useGoals()
 const stuck = computed(() => props.row.status === 'stuck')
 const step = ref('ask')          // ask → company → words → results
 const busy = ref('')
@@ -35,7 +35,8 @@ async function find() {
   busy.value = 'company'; err.value = ''
   try { got.value = await app.goalSkills(id, props.row.id); words.value = got.value.query || ''; step.value = 'company' } catch (e) { err.value = e.message || '스킬을 찾지 못했어요. 잠시 뒤 다시 해 주세요.' } finally { busy.value = '' }
 }
-async function use(c) {
+const use = (c) => leave(() => useNow(c))
+async function useNow(c) {
   if (canEdit.value) app.goalPractice(id, props.row.id, { origin: 'company', skill: c.name })
   const text = trySkill(c, got.value?.need, en)
   close()
@@ -90,7 +91,7 @@ async function take() {
     ask.value = null
   } catch (e) { importErr.value = e.message || '가져오지 못했어요' } finally { busy.value = '' }
 }
-function openSkill(slug) { close(); router.push(`/folders/${slug}`) }
+const openSkill = (slug) => leave(() => { close(); router.push(`/folders/${slug}`) })
 </script>
 
 <template>

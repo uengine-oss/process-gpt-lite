@@ -152,16 +152,16 @@ export const changeById = async (threadId, id, run = q) => (await changesByIds(t
 
 // ---------- 근거 ----------
 // Where something was said (tx: withProject's) → the pro_project_evidence row. Exactly one source: { messageId } — a message of this very room ·
-// { mail: { owner, id } } · { file: path } · { instance: proc_inst_id }. quote: one line, 160 characters. at: when it was said (default now)
-export async function addEvidence(tx, { messageId = null, mail = null, file = null, instance = null, quote = null, at = null }) {
+// { mail: { owner, id } } · { file: 'folder:<slug>:<path>' } · { instance: proc_inst_id }. quote: one line, 160 characters. at: when it was said (default now)
+export async function addEvidence(tx, { messageId = null, mail = null, file = null, instance = null, quote = null, at = null, name = null, place = null }) {
   const kinds = [messageId && 'message', mail && 'mail', file && 'file', instance && 'instance'].filter(Boolean)
   if (kinds.length !== 1) throw fail(400, L('근거는 한 곳을 가리켜야 해요.', 'Evidence has to point at one source.'), 'evidence')
   if (messageId && !(isUuid(messageId) && (await tx.q('select 1 from pro_messages where id = $1 and thread_id = $2', [messageId, tx.threadId])).length)) {
     throw fail(400, L('이 프로젝트의 메시지만 근거가 될 수 있어요.', "Only this project's messages can be evidence."), 'evidence')
   }
-  const [row] = await tx.q(`insert into pro_project_evidence(tenant_id, project_id, source_kind, message_id, mail_owner, mail_id, file_ref, proc_inst_id, quote, at)
-    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, now())) returning *`,
-  [tx.tenantId, tx.threadId, kinds[0], messageId, mail?.owner ?? null, mail?.id ?? null, file, instance, quote ? clip(quote, 160) : null, at])
+  const [row] = await tx.q(`insert into pro_project_evidence(tenant_id, project_id, source_kind, message_id, mail_owner, mail_id, file_ref, proc_inst_id, quote, at, name, place)
+    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, now()), $11, $12) returning *`,
+  [tx.tenantId, tx.threadId, kinds[0], messageId, mail?.owner ?? null, mail?.id ?? null, file, instance, quote ? clip(quote, 160) : null, at, name ? clip(name, 120) : null, place ? clip(place, 80) : null])
   return row
 }
 

@@ -1,12 +1,12 @@
 // 프로젝트 목표 — what the panel and its sheet compute from GET /threads/:id/goals (server lib/projectGoals.js keeps the goals, the wires' levels
 // and their checkpoints; ProjectGoals.vue · ProjectGoalsSheet.vue show them — change project-goals-alignment). Pure: a wire's level and beads,
 // where each wire stands against the next milestone (갖춤 · 남음 · 멈춤 — stuck first), the counts' words, a KPI's numbers, the document an edit
-// sends back. A level is a name, never a percentage: nothing here divides.
+// sends back, and a first draft laid on the empty board (the board's own rules: server/shared/boardOps.js). A level is a name, never a percentage: nothing here divides.
 import { dayLabel, badgeOf, localDay } from './milestones.js'
-import { josa } from './josa.js'
+import { applyOps, BoardError, LIMITS } from '../server/shared/boardOps.js'
 
 export const VIEWS = ['customer', 'solution', 'work']
-const VIEW_NAME = { customer: ['고객', 'Customer'], solution: ['해결책', 'Solution'], work: ['일하는 방식', 'Way of working'] }
+const VIEW_NAME = { customer: ['고객', 'Customer'], solution: ['솔루션', 'Solution'], work: ['일하는 방식', 'Way of working'] }
 export const viewName = (key, en = false) => VIEW_NAME[key]?.[en ? 1 : 0] || ''
 const list = (x) => (Array.isArray(x) ? x : [])
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -24,10 +24,6 @@ export function ifConfirmed(w, en = false) {
   const n = foundLevel(w)
   return n > levelOf(w) ? (en ? `Level ${n}, “${levelName(w, n)}”, once confirmed` : `확인하면 ${n}단계 「${levelName(w, n)}」`) : ''
 }
-export const nextOf = (w) => list(w?.levels)[levelOf(w)] || null
-// the checkpoints below the next level (already climbed), and those above it that hold an AI proposal already
-export const pastChecks = (w) => list(w?.levels).slice(0, levelOf(w)).flatMap((l) => list(l.checks))
-export const aheadChecks = (w) => list(w?.levels).slice(levelOf(w) + 1).flatMap((l) => list(l.checks)).filter(asksOne)
 // a checkpoint waiting for the owner's word: found by the AI, or found to no longer hold
 export function asksOne(c) { return c?.state === 'proposed' || (c?.state === 'done' && isObj(c.reopen)) }
 export const asksOf = (w) => list(w?.levels).flatMap((l) => list(l.checks)).filter(asksOne).length
@@ -36,7 +32,7 @@ export const asksCount = (s) => list(s?.wires).reduce((n, w) => n + asksOf(w), 0
 
 // ---------- against the next milestone ----------
 const wantOf = (s, id) => list(s?.next?.wires).find((x) => x.id === id) || null
-// every wire as the panel and the abacus show it, in the viewpoints' order
+// every wire as the panel shows it, in the viewpoints' order
 //   beads  [{n, name, on: reached, want: the level the next milestone wants}]
 //   status met · left · stuck · none (no level wanted by the next milestone)      gap  how many levels are left to it
 export function rowsOf(s) {
@@ -50,8 +46,6 @@ export function rowsOf(s) {
       beads: list(w.levels).map((l, i) => ({ n: i + 1, name: l.name, on: i < level, want: i + 1 === want })) }
   })
 }
-// the abacus' blocks: one per viewpoint that has wires
-export const blocksOf = (rows) => VIEWS.map((view) => ({ view, rows: rows.filter((r) => r.view === view) })).filter((b) => b.rows.length)
 const ORDER = { stuck: 0, left: 1, none: 2, met: 3 }
 // what is still to be reached, the stuck ones first (each group in the viewpoints' order)
 export const todoRows = (rows) => rows.filter((r) => r.status === 'stuck' || r.status === 'left').sort((a, b) => ORDER[a.status] - ORDER[b.status])
@@ -68,8 +62,6 @@ export function countsText({ met = 0, left = 0, stuck = 0 } = {}, { en = false, 
 }
 // a row's last word in the panel
 export const rowWord = (r, en = false) => (r.status === 'stuck' ? (en ? 'Stuck' : '멈춤') : r.status === 'met' ? (en ? 'Reached' : '갖춤') : r.gap ? (en ? `${r.gap} level${r.gap > 1 ? 's' : ''} to go` : `${r.gap}단계 남음`) : '')
-// where the sheet opens when nothing was pressed: what waits for the owner's word, else what is stuck, else what is left, else the first
-export const firstRow = (rows) => rows.find((r) => r.asks) || todoRows(rows)[0] || rows[0] || null
 // the whole of a row for a screen reader: 「기회, 6단계 가운데 2단계 해결책이 필요함, 멈춤, 가치를 확인함까지 필요」
 export function rowLabel(r, en = false) {
   const n = r.beads.length
@@ -78,19 +70,7 @@ export function rowLabel(r, en = false) {
     : [r.title, r.level ? `${n}단계 가운데 ${r.level}단계 ${r.levelName}` : `${n}단계 가운데 아직 첫 단계 전`, r.status === 'stuck' && '멈춤', r.want && r.status !== 'met' && `「${r.wantName}」까지 필요`, r.asks && `확인할 것 ${r.asks}개`]
   return bits.filter(Boolean).join(', ')
 }
-export const nowText = (w, en = false) => { const n = levelOf(w); return n ? (en ? `Level ${n}, “${levelName(w, n)}”` : `${n}단계 「${levelName(w, n)}」`) : (en ? 'Not at the first level yet' : '아직 첫 단계 전') }
-export const nextHead = (name, en = false) => (en ? `To reach “${name}”` : `다음 단계 「${name}」${josa(name)} 되려면`)
 export const leveledText = (title, name, up, en = false) => (en ? `${title} is ${up ? 'now at' : 'back to'} “${name}”` : `${title}: ${up ? '이제' : '다시'} 「${name}」 단계예요`)
-// the arrow keys over the rows (Home · End too); null: not a key that moves
-export function moveRow(ids, now, key) {
-  const i = ids.indexOf(now)
-  if (!ids.length) return null
-  if (key === 'ArrowDown') return ids[Math.min(ids.length - 1, i + 1)]
-  if (key === 'ArrowUp') return ids[Math.max(0, i - 1)]
-  if (key === 'Home') return ids[0]
-  if (key === 'End') return ids.at(-1)
-  return null
-}
 // days since a wire last moved (a moment → whole days), null when it never did
 export const daysStill = (w, now = Date.now()) => { const t = Date.parse(w?.lastChangeAt || ''); return Number.isNaN(t) ? null : Math.max(0, Math.floor((now - t) / 86400000)) }
 
@@ -124,6 +104,81 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undef
 export const docOf = (s) => ({ goals: list(s?.goals), wires: list(s?.wires).map((w) => pick(w, ['id', 'key', 'view', 'title', 'about', 'parent', 'levels'])), targets: isObj(s?.targets) ? s.targets : {}, ...(list(s?.stakeholders).length ? { stakeholders: s.stakeholders } : {}) })
 export const withGoal = (doc, g) => ({ ...doc, goals: doc.goals.some((x) => x.id === g.id) ? doc.goals.map((x) => (x.id === g.id ? g : x)) : [...doc.goals, g] })
 export const withoutGoal = (doc, id) => ({ ...doc, goals: doc.goals.filter((g) => g.id !== id) })
+// ---------- evidence ----------
+// a document in one of the app's folders, as evidence names it (folder:<slug>:<path>) → { slug, path }, null when it is none
+export function folderFile(file) { const m = /^folder:([^:\s]+):(.+)$/s.exec(String(file || '')); return m && { slug: m[1], path: m[2] } }
+// evidence this person may not open: whose it is, never its name or words (the server leaves those out — ownerOnly). '' when it is open to them
+export function shutText(ev, en = false) {
+  if (!ev?.ownerOnly) return ''
+  if (ev.mail) return en ? 'Found in a mail. Only the owner can open it.' : '메일에서 찾은 근거예요. 주인만 열 수 있어요.'
+  if (ev.file) return en ? 'Found in a document. Only people who can open it see what it says.' : '문서에서 찾은 근거예요. 그 문서를 열 수 있는 사람만 내용을 볼 수 있어요.'
+  return en ? 'Found in a message only the owner can see.' : '주인에게만 보이는 메시지에서 찾은 근거예요.'
+}
+
+// ---------- 말로 고치기 ----------
+// what goes back with the answers to what it asked: the first words, then each question with its answer
+export const answeredText = (first, asks, en = false) => [first, ...list(asks).map((a) => (en ? `(Asked: ${a.text} Answer: ${a.answer.trim()})` : `(물음: ${a.text} 답: ${a.answer.trim()})`))].join('\n')
+
+// ---------- the first draft, on the board (server lib/projectGoalJobs.js result.ops) ----------
+// bare: the empty board as it is read → { board, ops: those that hold, dropped: how many do not any more (a milestone gone since) }
+export function layDraft(bare, ops, rev = 'draft') {
+  const left = [...list(ops)]
+  let dropped = 0
+  while (left.length) {
+    try { return { board: { ...applyOps(bare, left, { owner: true, max: Infinity }).board, rev }, ops: left, dropped } } catch (e) {
+      if (!(e instanceof BoardError) || !Number.isInteger(e.at)) throw e
+      left.splice(e.at, 1); dropped += 1
+    }
+  }
+  return { board: { ...bare, rev }, ops: [], dropped }
+}
+// a row that came with nothing to confirm (the AI's answer for it did not come) gets one a level, as it always did — unless the person put some in (mine)
+export const fillOps = (board, mine = [], en = false) => list(board?.wires).filter((w) => w.levels.every((l) => !l.checks.length) && !list(mine).some((o) => ['add_check', 'move_check'].includes(o.op) && [w.id, w.key].includes(o.wire)))
+  .flatMap((w) => w.levels.map((l) => ({ op: 'add_check', id: `new:fill-${w.key === 'custom' ? w.id.replace(/^new:/, '') : w.key}-${l.n}`, wire: w.id, level: l.n, text: en ? `“${l.name}” was confirmed` : `「${l.name}」에 이르렀는지 확인했어요`, by: 'assistant' })))
+// what 「이대로 정하기」 sends of the draft beside the board: the goals and the stakeholders, their row by its key — one of the project's own by
+// what the draft's changes call it (server lib/projectReadOps.js add_wire)
+export function draftDoc(d) {
+  const key = (id) => { const w = list(d?.wires).find((x) => x.id === id || x.key === id); return !w ? null : w.key === 'custom' ? `new:${w.id}` : w.key }
+  return { goals: list(d?.goals).map((g) => ({ ...g, wire: key(g.wire) })), stakeholders: list(d?.stakeholders).map((h) => ({ ...h, wire: key(h.wire) })) }
+}
+export const START_OPS = LIMITS.startOps
+const WHY = { limit: ['너무 길거나 많아서 다 읽지 못했어요', 'too long to read all of it'], open: ['열지 못했어요', "couldn't be opened"], kind: ['읽을 수 없는 형식이에요', "a format that can't be read"], picture: ['그림 속 글을 읽지 못했어요', "the words in its pictures couldn't be read"], time: ['시간 안에 읽지 못했어요', 'there was no time to read it'], skip: ['목표와 관련이 없어 보여 건너뛰었어요', 'passed over: it looked unrelated to the goals'] }
+// a document that was not read, or not all of it: { name, why, place? } → its name and place, and why
+export const unreadText = (u, en = false) => ({ name: [u?.name, u?.place].filter(Boolean).join(' · '), why: (WHY[u?.why] || WHY.open)[en ? 1 : 0] })
+// What a reading brought beside the changes, for the person to know: { read, unread, conflicts: [{ title, id?, now?, dates: [{ starts?, due?, from? }] }] — the
+// material gives other days —, unplaced: [{ text, lead?, starts?, due?, from? }] — nothing on the board took it }
+export const foundOf = (r) => ({ read: r?.read || null, unread: list(r?.unread), conflicts: list(r?.conflicts), unplaced: list(r?.unplaced) })
+// A reading's changes onto a board that may have moved on since (it was read minutes, or a day, ago): what is on it already is left out — the same words, a
+// day or a person that was filled in meanwhile. Only the very same; whether two different sentences mean one thing was the reading's to judge
+export function stillNew(board, ops) {
+  const checks = list(board?.wires).flatMap((w) => w.levels.flatMap((l) => l.checks)), there = new Map()
+  return list(ops).flatMap((o) => {
+    const op = there.has(o.initiative) ? { ...o, initiative: there.get(o.initiative) } : o
+    if (op.op === 'add_initiative') { const i = board.initiatives.find((x) => x.title === op.title); if (i) { there.set(op.id, i.id); return [] } }
+    if (op.op === 'add_check' && checks.some((c) => c.text === op.text)) return []
+    if (op.op !== 'edit_check' && op.op !== 'edit_initiative') return [op]
+    const was = op.op === 'edit_check' ? checks.find((c) => c.id === op.check) : board.initiatives.find((i) => i.id === op.initiative)
+    const { op: kind, check, initiative, ...fields } = op, empty = Object.fromEntries(Object.entries(fields).filter(([k]) => was && !was[k]))
+    return Object.keys(empty).length ? [{ op: kind, ...(kind === 'edit_check' ? { check } : { initiative }), ...empty }] : []
+  })
+}
+// what 다시 읽기 found, looked at and done with: on this device, until it is read again
+const SEEN = (id) => `pgl-goals-reread:${id}`
+export const rereadSeen = (id) => { try { return localStorage.getItem(SEEN(id)) || '' } catch { return '' } }
+export const setRereadSeen = (id, job) => { try { localStorage.setItem(SEEN(id), job || '') } catch { /* a private window */ } }
+// which of them one is, whatever else of the list has gone since
+export const foundKey = (o) => o.id || `${o.op}:${o.check || o.initiative || ''}`
+// those chosen of them (keys) → [{ key, op }]: a checkpoint whose initiative was not chosen comes as everyone's
+export function chosenOf(ops, keys) {
+  const picked = new Set(keys), out = new Set(ops.filter((o) => o.op === 'add_initiative' && !picked.has(foundKey(o))).map((o) => o.id))
+  return ops.filter((o) => picked.has(foundKey(o))).map((o) => ({ key: foundKey(o), op: out.has(o.initiative) ? { ...o, initiative: null } : o }))
+}
+// 「대화 420개와 문서 14개를 읽었어요」
+export function readText(r, en = false) {
+  const m = Number(r?.messages) || 0, f = Number(r?.files) || 0
+  if (!m && !f) return ''
+  return en ? `Read ${[m && `${m} message${m > 1 ? 's' : ''}`, f && `${f} document${f > 1 ? 's' : ''}`].filter(Boolean).join(' and ')}.` : `${[m && `대화 ${m}개`, f && `문서 ${f}개`].filter(Boolean).join('와 ')}를 읽었어요.`
+}
 export const isEmpty = (s) => !s || !!s.empty || (!list(s.goals).length && !list(s.wires).length)
 
 // ---------- a skill ----------
@@ -157,19 +212,30 @@ export function backToForm(first, input) {
   for (const a of f.asks) a.text = list(input.answers).find((x) => x.id === a.id)?.a || ''
   return f
 }
-// what stays with a goal once it is set: the room's messages and files, and the mail (the others are shown here only)
-export const staysWith = (e) => !!(e?.messageId || e?.mail)
+// what stays with a goal once it is set: the room's messages and files, a document of the project's folder, and the mail (the others are shown here only)
+export const staysWith = (e) => !!(e?.messageId || e?.mail || folderFile(e?.file))
 const FROM = { message: ['대화에서', 'From the chat'], file: ['파일에서', 'From a file'], mail: ['받은 메일에서', 'From a received mail'], principles: ['프로젝트 원칙에서', "From the project's principles"], topic: ['대화 주제 요약에서', "From a topic's summary"], milestone: ['마일스톤에서', 'From a milestone'], card: ['시작 카드에서', 'From the start card'] }
 export const sourceText = (e, en = false) => `${(FROM[e?.kind] || ['프로젝트 자료에서', "From the project's material"])[en ? 1 : 0]}${e?.name ? ` · ${e.name}` : ''}`
-// what is being read, a line a step: done · now · next
+// where one was found: the document and its place in it, the conversation, or the mail
+export const placeText = (e, en = false) => (e?.name ? [e.name, e.place].filter(Boolean).join(' · ') : e?.mail ? FROM.mail[en ? 1 : 0] : e?.messageId ? FROM.message[en ? 1 : 0] : e?.place || '')
+// how long it has been, once that is worth saying — a reading may take minutes
+export const sinceText = (job, en = false) => { const m = Math.floor((Number(job?.seconds) || 0) / 60); return m < 1 ? '' : en ? `${m} min so far` : `시작한 지 ${m}분 됐어요` }
+// how long it may take (about: seconds, once the server knows how much there is to read) — and once it took longer than that, so
+export const aboutText = (job, en = false) => {
+  const about = Number(job?.about) || 0, m = Math.max(1, Math.round(about / 60))
+  if (!about) return ''
+  if ((Number(job.seconds) || 0) > about) return en ? 'It is taking longer than expected' : '예상보다 오래 걸리고 있어요'
+  return en ? `About ${m} min in all` : `전체 ${m}분쯤 걸려요`
+}
+// what is being read, a line a step: done · now · next (file 0: no document of its own — choosing what to read, putting together what was read: name says so)
 export function readingSteps(job, en = false) {
   const p = job?.progress || {}, at = { chat: 0, files: 1, write: 2, lines: 3 }[p.step] ?? 0
-  const read = at > 1
+  const read = at > 1, part = p.chunks > 1 ? ` (${p.chunk}/${p.chunks})` : ''
   if (job?.status === 'queued') return [{ text: en ? 'Waiting for its turn — others are being read' : '차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요', state: 'now' }]
   const lines = [
-    read ? (en ? `Read ${p.messages} messages${p.topics ? ` · ${p.topics} topic summaries` : ''}` : `대화 ${p.messages}개${p.topics ? ` · 주제 요약 ${p.topics}개` : ''}를 읽었어요`) : (en ? 'Reading the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽고 있어요'),
-    read ? (en ? (p.files ? `Read ${p.files} files` : 'No files to read') : p.files ? `산출물 ${p.files}개를 읽었어요` : '읽을 산출물은 없어요') : p.step === 'files' ? (en ? `Reading files ${p.file}/${p.files} · ${p.name}` : `산출물 ${p.file}/${p.files} · ${p.name}`) : (en ? 'Files' : '산출물 읽기'),
-    ...(job?.kind === 'draft' ? [en ? 'Putting the goals in order' : '확인한 목표 정리하기', (en ? 'Writing the levels and what to confirm' : '단계마다 확인할 것 쓰기') + (p.step === 'lines' ? ` ${p.done}/${p.total}` : '')] : [en ? 'Writing a draft with its sources' : '근거를 붙여 초안 쓰기']),
+    read ? (en ? `Read ${p.messages} messages${p.topics ? ` · ${p.topics} topic summaries` : ''}` : `대화 ${p.messages}개${p.topics ? ` · 주제 요약 ${p.topics}개` : ''}를 읽었어요`) : at === 1 ? (en ? 'Read the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽었어요') : `${en ? 'Reading the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽고 있어요'}${p.step === 'chat' ? part : ''}`,
+    read ? (en ? (p.files ? `Read ${p.files} files` : 'No files to read') : p.files ? `산출물 ${p.files}개를 읽었어요` : '읽을 산출물은 없어요') : p.step === 'files' && !p.file && p.name ? `${p.name}${part}` : p.step === 'files' ? (en ? `Reading files ${p.file}/${p.files} · ${p.name}${part}` : `산출물 ${p.file}/${p.files} · ${p.name}${part}`) : (en ? 'Files' : '산출물 읽기'),
+    ...(job?.kind === 'draft' ? [en ? 'Putting the goals in order' : '확인한 목표 정리하기', (en ? 'Writing the levels and what to confirm' : '단계마다 확인할 것 쓰기') + (p.step === 'lines' ? ` ${p.done}/${p.total}` : '')] : job?.kind === 'reread' ? [en ? 'Comparing with the board' : '지금 보드와 비교하기'] : [en ? 'Writing a draft with its sources' : '근거를 붙여 초안 쓰기']),
   ]
   return lines.map((text, i) => ({ text, state: i < at ? 'done' : i === at ? 'now' : 'next' }))
 }

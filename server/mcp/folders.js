@@ -19,6 +19,7 @@ import * as CR from '../lib/chatFileRead.js'
 import { picturePdf } from '../lib/pdfPages.js'
 import { readPdfPagesQueued, unreadNote } from '../lib/pdfPageJobs.js'
 import { conversationOf } from './mail.js'
+import * as GA from '../lib/projectGoalAgent.js'
 
 const TOOLS = [
   {
@@ -254,10 +255,12 @@ export async function callTool(user, name, args = {}, ctx = {}) {
 
 function buildServer(user, ctx = {}) {
   const server = new Server({ name: 'pgpt-folders', version: '1.0.0' }, { capabilities: { tools: {} } })
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
+  // (and, in the conversation of a goals work under way, that work's own tools — lib/projectGoalAgent.js: no other conversation is shown them)
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...TOOLS, ...await GA.toolsFor(user, ctx.conv).catch(() => [])] }))
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     if (!user) return { isError: true, ...text('unauthorized: call with the user JWT (Authorization: Bearer {{user_jwt}})') }
     try {
+      if (GA.isGoalsTool(params.name)) return await asUser(user.id, () => GA.callGoals(user, params.name, params.arguments || {}, ctx), jobOf('goals_draft'))
       console.log(`[mcp] folders.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language (lib/lang.js)
       return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}, ctx), jobOf('agent_tool', { feature: 'knowledge' }))

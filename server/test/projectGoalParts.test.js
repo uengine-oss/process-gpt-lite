@@ -23,7 +23,7 @@ test('PG-S-01 스키마는 규칙에서 나오고 strict 의 제약을 지킨다
   const own = { ...R, wires: [{ key: 'contract', view: 'work', ko: '계약', en: 'Contract', levels: { ko: ['초안', '검토', '체결'], en: ['Drafted', 'Reviewed', 'Signed'] } }] }
   for (const rules of [R, own]) {
     const [def] = P.linesOf({ wires: {} }, rules)
-    for (const s of [P.startSchema(rules), P.startSchema(rules, ['asks']), P.interviewSchema(rules), P.frameSchema(rules, { ms: ['k1'], found: true }), P.frameSchema(rules, { confirmed: 2 }), P.wireSchema(def), P.wireSchema(def, 2, 3)]) for (const x of each(s)) {
+    for (const s of [P.startSchema(rules), P.startSchema(rules, ['asks']), P.interviewSchema(rules), P.frameSchema(rules, { ms: ['k1'], found: true }), P.frameSchema(rules, { confirmed: 2 }), P.wireSchema(def), P.wireSchema(def, 2, 3), P.frameSchema(rules, { ms: ['k1'], items: ['s1', 'p1'] }), P.wireSchema(def, 1, 3, null, { initiatives: [], items: ['s1'] }), P.wireSchema(def, 1, 3, [['k1'], [], ['k1']], { initiatives: ['i1'], items: [] })]) for (const x of each(s)) {
       if (x.type === 'object') assert.deepEqual([x.additionalProperties, x.required], [false, Object.keys(x.properties)])
       assert.ok(!['minItems', 'maxItems', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern'].some((k) => k in x))
       if (x.enum) assert.ok(x.enum.length)
@@ -57,7 +57,7 @@ test('PG-S-03 뼈대의 답', () => {
 })
 
 test('PG-S-04 모양은 한곳에만', () => {
-  for (const f of ['start', 'interview', 'frame', 'wire', 'fill'].flatMap((x) => [`${x}.md`, `${x}-en.md`])) assert.ok(!fs.readFileSync(new URL(`prompts/${f}`, DIR), 'utf8').includes('{"'), f)
+  for (const f of ['start', 'interview', 'frame', 'wire', 'fill', 'read', 'merge', 'merge-new', 'read-picture'].flatMap((x) => [`${x}.md`, `${x}-en.md`])) assert.ok(!fs.readFileSync(new URL(`prompts/${f}`, DIR), 'utf8').includes('{"'), f)
 })
 
 test('PG-S-05 단계의 날짜와 어긋나는 마일스톤', () => {

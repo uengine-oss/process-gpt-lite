@@ -1,0 +1,409 @@
+{
+  "about": "목표 보드의 초안과 다시 읽기는 딥에이전트가 스킬의 차례대로 도구를 부르며 한다. 말로 고치기는 서버가 모델을 한 번 부른다.",
+  "features": [
+    {
+      "name": "목표 정하기 · 다시 읽기",
+      "note": "프로젝트의 대화와 문서를 끝까지 읽어 목적과 과제, 날짜를 찾고 보드의 초안을 만든다. 저장은 사람이 확인한 뒤에 한다.",
+      "steps": [
+        {
+          "id": "picture",
+          "name": "문서 속 그림 옮기기",
+          "after": [],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/read-picture.md",
+              "seen": "1e7f058b68"
+            },
+            {
+              "path": "skills/project-goals/prompts/read-picture-en.md",
+              "role": "영어",
+              "seen": "e271361a5f"
+            }
+          ],
+          "in": [
+            {
+              "what": "문서 안의 그림",
+              "limit": "한 번에 60장까지, 모두 300초까지"
+            }
+          ],
+          "out": {
+            "what": "그림에 적힌 일정과 글"
+          },
+          "called": {
+            "path": "server/lib/projectRead.js",
+            "name": "picturesPrompt"
+          },
+          "model": "회사 그림 모델",
+          "when": "문서에 충분히 큰 그림이 있을 때"
+        },
+        {
+          "id": "ask",
+          "name": "일 맡기기",
+          "after": [
+            "picture"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/agent.md",
+              "seen": "bc26ba223c"
+            },
+            {
+              "path": "skills/project-goals/prompts/agent-en.md",
+              "role": "영어",
+              "seen": "088312622d"
+            }
+          ],
+          "in": [
+            {
+              "what": "맡은 일과 지금 할 절차"
+            },
+            {
+              "what": "지금 절차의 쓰는 법과 재료",
+              "limit": "읽을 글은 24,000자 안일 때만 함께"
+            }
+          ],
+          "out": {
+            "what": "도구 부름"
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "work"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "retry": "연결하지 못하면 5초 · 15초 · 30초 뒤 다시"
+        },
+        {
+          "id": "ask-more",
+          "name": "이어 시키기",
+          "after": [
+            "ask"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/agent-more.md",
+              "seen": "7f823a149e"
+            },
+            {
+              "path": "skills/project-goals/prompts/agent-more-en.md",
+              "role": "영어",
+              "seen": "2fd19c48ab"
+            }
+          ],
+          "in": [
+            {
+              "what": "남은 일의 목록"
+            }
+          ],
+          "out": {
+            "what": "도구 부름"
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "work"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "when": "할 일이 남았는데 에이전트의 답이 끝났을 때",
+          "retry": "다섯 번까지"
+        },
+        {
+          "id": "read",
+          "name": "조각마다 읽기",
+          "after": [
+            "ask"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/read.md",
+              "seen": "ee4a31803c"
+            },
+            {
+              "path": "skills/project-goals/prompts/read-en.md",
+              "role": "영어",
+              "seen": "0b67166911"
+            }
+          ],
+          "in": [
+            {
+              "what": "자료 한 조각",
+              "limit": "10,000자까지, 한 번에 80조각까지"
+            }
+          ],
+          "out": {
+            "what": "목적 · 할 일 · 날짜 · 역할 · 이룬 것과 옮긴 구절",
+            "schema": {
+              "path": "server/lib/projectRead.js",
+              "name": "readSchema"
+            }
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "stepText"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "when": "첫 초안과 다시 읽기. 이미 읽은 조각은 빼고",
+          "retry": "옮긴 구절이 조각에 없으면 그 줄만 돌려준다"
+        },
+        {
+          "id": "sort",
+          "name": "찾은 것 정리",
+          "after": [
+            "read"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/merge.md",
+              "seen": "55bbadb653"
+            },
+            {
+              "path": "skills/project-goals/prompts/merge-en.md",
+              "role": "영어",
+              "seen": "549e1b4629"
+            }
+          ],
+          "in": [
+            {
+              "what": "조각에서 찾은 것 모두"
+            },
+            {
+              "what": "프로젝트 이름과 원칙의 목적"
+            }
+          ],
+          "out": {
+            "what": "이루려는 것, 준비하는 일, 과제, 할 일",
+            "schema": {
+              "path": "server/lib/projectReadMerge.js",
+              "name": "mergeSchema"
+            }
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "stepText"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "retry": "빠진 조각이나 날짜가 있으면 한 번 되묻는다"
+        },
+        {
+          "id": "first",
+          "name": "첫 초안",
+          "after": [
+            "sort"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/start.md",
+              "seen": "cd40e1d9fa"
+            },
+            {
+              "path": "skills/project-goals/prompts/start-en.md",
+              "role": "영어",
+              "seen": "56ba7d28b7"
+            }
+          ],
+          "in": [
+            {
+              "what": "정리한 것과 근거"
+            },
+            {
+              "what": "원칙, 시작 카드, 메일, 마일스톤"
+            },
+            {
+              "what": "물을 것 네 가지"
+            }
+          ],
+          "out": {
+            "what": "목적, 목표, 성공 기준과 근거",
+            "schema": {
+              "path": "server/lib/projectGoalParts.js",
+              "name": "startSchema"
+            }
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "stepText"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "when": "처음 정할 때",
+          "retry": "근거가 맞지 않으면 한 번 되묻는다"
+        },
+        {
+          "id": "confirm",
+          "name": "사람이 보고 고침",
+          "kind": "person",
+          "after": [
+            "first"
+          ],
+          "note": "프로젝트 주인이 목적과 목표를 고치고 빈 물음에 답한다."
+        },
+        {
+          "id": "frame",
+          "name": "뼈대",
+          "after": [
+            "confirm"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/frame.md",
+              "seen": "032f1a2200"
+            },
+            {
+              "path": "skills/project-goals/prompts/frame-en.md",
+              "role": "영어",
+              "seen": "99ddc03db7"
+            }
+          ],
+          "in": [
+            {
+              "what": "정리한 것과 근거"
+            },
+            {
+              "what": "주인이 확인한 목적 · 목표 · 답"
+            }
+          ],
+          "out": {
+            "what": "목표가 이어질 줄, 마일스톤마다 이를 단계, 할 일의 자리"
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "stepText"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "retry": "빠진 것이 있으면 한 번 되묻는다"
+        },
+        {
+          "id": "row",
+          "name": "줄마다 단계와 체크 포인트",
+          "after": [
+            "frame"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/wire.md",
+              "seen": "a67fb457aa"
+            },
+            {
+              "path": "skills/project-goals/prompts/wire-en.md",
+              "role": "영어",
+              "seen": "c8d0b19b9f"
+            }
+          ],
+          "in": [
+            {
+              "what": "뼈대"
+            },
+            {
+              "what": "그 줄에 놓을 할 일과 근거",
+              "limit": "근거 8개, 4,000자까지"
+            }
+          ],
+          "out": {
+            "what": "단계의 서술, 체크 포인트, 근거"
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "stepText"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "retry": "줄마다 한 번 되묻고, 못 받은 줄은 화면에서 다시 만든다"
+        },
+        {
+          "id": "board",
+          "name": "보드에서 확인",
+          "kind": "person",
+          "after": [
+            "row"
+          ],
+          "note": "채워진 보드를 고치고 「이대로 정하기」를 누른다. 이때 처음 저장한다."
+        },
+        {
+          "id": "match",
+          "name": "보드와 견주기",
+          "after": [
+            "sort"
+          ],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/merge-new.md",
+              "seen": "16fa0c1ed4"
+            },
+            {
+              "path": "skills/project-goals/prompts/merge-new-en.md",
+              "role": "영어",
+              "seen": "cd9884216b"
+            }
+          ],
+          "in": [
+            {
+              "what": "다시 읽어 정리한 것"
+            },
+            {
+              "what": "지금 보드"
+            }
+          ],
+          "out": {
+            "what": "이미 있는 것과 새것의 자리"
+          },
+          "called": {
+            "path": "server/lib/projectGoalAgent.js",
+            "name": "stepText"
+          },
+          "model": "딥에이전트에 정해 둔 회사 모델",
+          "when": "정한 뒤 다시 읽을 때",
+          "retry": "없는 번호가 있으면 한 번 되묻는다"
+        }
+      ]
+    },
+    {
+      "name": "말로 고치기",
+      "note": "사람의 말을 보드에서 바꿀 내용으로 옮긴다. 저장하지 않고 먼저 보여 준다.",
+      "steps": [
+        {
+          "id": "say",
+          "name": "말을 바꿀 내용으로",
+          "after": [],
+          "prompts": [
+            {
+              "path": "skills/project-goals/prompts/board-say.md",
+              "seen": "624e1caa70"
+            },
+            {
+              "path": "skills/project-goals/prompts/board-say-en.md",
+              "role": "영어",
+              "seen": "b62528013a"
+            }
+          ],
+          "in": [
+            {
+              "what": "지금 보드와 저장하지 않은 것"
+            },
+            {
+              "what": "사람이 한 말"
+            }
+          ],
+          "out": {
+            "what": "바꿀 내용이나 되물음",
+            "schema": {
+              "path": "server/lib/projectBoardSay.js",
+              "name": "SCHEMA"
+            }
+          },
+          "called": {
+            "path": "server/lib/projectBoardSay.js",
+            "name": "plan"
+          },
+          "model": "빠른 앞단 모델",
+          "temperature": 0,
+          "retry": "읽을 수 없는 답이면 두 번까지 더"
+        },
+        {
+          "id": "say-ok",
+          "name": "사람이 확인",
+          "kind": "person",
+          "after": [
+            "say"
+          ],
+          "note": "바꿀 것을 보고 저장하거나 취소한다."
+        }
+      ]
+    }
+  ]
+}
