@@ -73,6 +73,9 @@ export async function list(user) {
 }
 const seen = async (user, procs) => { const c = await pool.connect(); try { return (await O.casesOf(c, user, procs, { limit: 1 })).length } finally { c.release() } }
 
+// how many cases of a process this person sees
+export const count = async (user, p) => { const c = await pool.connect(); try { return (await O.casesOf(c, user, [p], { limit: 1 }))[0]?.total || 0 } finally { c.release() } }
+
 // ---------- making one ----------
 // (one row a case, of one process, and nothing counted)
 function checked(cat, plan) {
@@ -146,13 +149,18 @@ export async function taken(user, id) {
 export async function back(user, id, caseId) {
   const v = await open(user, id)
   if (!keepsAll(v.w, v.procs)) forbid('다시 넣는 것은 관리하는 사람만 할 수 있어요.', 'Only the managers can put it back.')
-  if (!(await rowsOut(user, v)).some((r) => r.case_id === String(caseId))) throw AC.denied()
+  const taken = (await rowsOut(user, v)).find((r) => r.case_id === String(caseId))
+  if (!taken) throw AC.denied()
   await G.write(user, v.home.conn, async (c) => {
     const { rows: l } = await c.query(`select id::text as id from ${quoted(DB.sysOf(v.home.conn))}.grown_values where origin = 'person' and state in ('row_out', 'out') and view_id = $1 and case_id = $2`, [v.row.id, String(caseId)])
     await G.drop(c, v.home.conn, l.map((r) => r.id))
   })
+  await said(user, v.home.conn, L(`「${v.name}」 표에 「${taken.seen.name || L('(이름 없음)', '(no name)')}」 건을 다시 넣음`, `Put the case "${taken.seen.name || '(no name)'}" back into "${v.name}"`), v.procs)
   return { ok: true }
 }
+
+// a line in 「바뀐 기록」 of what was done to rows, for the ones who manage the processes they come from
+const said = (user, conn, done, procs) => q(`insert into pro_sor_changes (tenant_id, connection_id, state, kind, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,'applied','row','[]','{}',$3,$4,$4,now())`, [T(), conn.id, JSON.stringify({ done: [done], of: procs.map((p) => ({ kind: p.kind, key: p.key })) }), user.id])
 
 // ---------- one value of it ----------
 // → {v, c: the field's column, conn, now: {st, v, at} as this person sees it, mine: what was said of it, link: {t, c, row} when it is kept in a company table}

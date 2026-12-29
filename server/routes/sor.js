@@ -47,6 +47,15 @@ export function sorRoutes(auth) {
   r.post('/data/processes', auth, h((q) => S.confirm(me(q), b(q))))
   r.get('/data/processes/:id', auth, h((q) => S.binding(me(q), q.params.id)))
   r.put('/data/processes/:id/state', auth, h((q) => S.setState(me(q), q.params.id, b(q))))
+  // where a table's columns come from, and changing that
+  r.get('/data/tables/:t/source', auth, h((q) => S.source.of(me(q), q.params.t)))
+  r.get('/data/tables/:t/moved', auth, h((q) => S.source.moved(me(q), q.params.t)))
+  r.post('/data/source/preview', auth, h((q) => S.source.preview(me(q), b(q))))
+  r.post('/data/source', auth, h((q) => S.source.change(me(q), b(q))))
+  r.post('/data/source/suggest', auth, h((q) => S.source.suggest(me(q), b(q))))
+  // the rows people took out of it
+  r.get('/data/tables/:t/taken', auth, h((q) => S.putback.taken(me(q), q.params.t)))
+  r.post('/data/tables/:t/back', auth, h((q) => S.putback.back(me(q), q.params.t, b(q).row)))
   r.put('/data/tables/:t/owner', auth, h((q) => S.setOwner(me(q), q.params.t, b(q))))
   // rows
   r.get('/data/tables/:t/rows', auth, h((q) => S.rows.list(me(q), c(q), q.params.t, { search: String(q.query.search || ''), page: q.query.page, sort: q.query.sort, dir: q.query.dir, by: q.query.by, row: q.query.row, open: q.query.open === '1' })))

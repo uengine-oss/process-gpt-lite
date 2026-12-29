@@ -25,6 +25,8 @@ import * as SRC from './sources.js'
 import * as SNAP from './snapshots.js'
 import * as GA from './gather.js'
 import * as RD from './reading.js'
+import * as SO from './source.js'
+import * as PB from './putback.js'
 import { read, tableOf, columnOf, own, titleOf, at } from './catalog.js'
 import { ensureHome, upgrade } from './provision.js'
 import { compile } from './plan.js'
@@ -111,7 +113,14 @@ export async function recordChange(user, conn, ops, { token = null, said = null,
   await q(`insert into pro_sor_changes (id, tenant_id, connection_id, state, said, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied',$4,$5,$6,$7,$8,$9,now())`, [r.id, conn.tenant_id, conn.id, said ? String(said).slice(0, 2000) : null, JSON.stringify(CH.forRecord(ops)), r.tables, JSON.stringify(r.result), asked || user.id, user.id])
   // a table that is gone has no main process, and a new one of the same name does not inherit it
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, r.after.tables.map((t) => t.id)])
+  await loosened(ops, r.tables)
   return r
+}
+// (a column that need not be filled any more: the cases that waited for it go in now)
+async function loosened(ops, tables) {
+  if (!ops.some((o) => o.op === 'set_required' && o.required === false)) return
+  const l = await q(`update pro_sor_outbox set state='wait' where tenant_id=$1 and state='held' and tables && $2::text[] returning process_id`, [T(), tables])
+  if (l.length) await q('update pro_sor_processes set next_run_at=now() where id = any($1::uuid[])', [[...new Set(l.map((x) => x.process_id))]])
 }
 export async function apply(user, { connection, ops, token = null, said = null }) {
   const conn = connection ? await homeFor(connection) : await ensureHome(user), w = await AC.who(user), cat = await read(conn)
@@ -138,9 +147,9 @@ export async function changes(user, { state = null } = {}, given = {}) {
   const known = (x, about) => w.admin || [].concat(about || []).every((id) => { if (id.far) return !!x.point(id).far; const t = x.cat && tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).sees !== 'none' })
   for (const r of rows) {
     if (!cats.has(r.connection_id)) { const conn = await DB.connection(r.connection_id), cat = await read(conn).catch(() => null), owns = await AC.owners(conn); cats.set(r.connection_id, { conn, cat, owns, point: cat && !w.admin ? await AC.pointers(w, cat, owns, { far: true }) : () => ({}), kept: new Set((await CH.backups(conn).catch(() => [])).map((b) => b.change_id)) }) }
-    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || (TK.mayChange(w, x.cat, x.owns, r.ops) && (r.result?.about || []).every((to) => known(x, to)))))
+    const x = cats.get(r.connection_id), may = !!x.cat && ((w.admin || (r.kind === 'row' ? (r.result?.of || []).length > 0 && r.result.of.every((o) => AC.keeps(w, o.kind, o.key)) : r.tables.length > 0 && r.tables.every((id) => { const t = tableOf(x.cat, id); return !!t && AC.over(w, t, x.owns.get(id)).manage }))) && (r.state !== 'asked' || (TK.mayChange(w, x.cat, x.owns, r.ops) && (r.result?.about || []).every((to) => known(x, to)))))
     if (!may && r.asked_by !== user.id) continue
-    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: w.admin || r.asked_by === user.id || (r.state === 'asked' && may) ? r.said : null, done: (r.result?.done || []).map((line, i) => (known(x, r.result?.about?.[i]) ? line : L('다른 테이블과 이어요', 'Link it to another table'))), losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && r.kind === 'change' && (x.kept.has(r.id) || !r.result?.backups?.length) })
+    out.push({ id: r.id, connection: r.connection_id, state: r.state, kind: r.kind, said: w.admin || r.asked_by === user.id || (r.state === 'asked' && may) ? r.said : null, done: (r.result?.done || []).map((line, i) => (known(x, r.result?.about?.[i]) ? line : L('다른 테이블과 이어요', 'Link it to another table'))), losses: may ? r.result?.losses || [] : [], notes: r.result?.notes || [], by: names[r.asked_by] || null, decided: names[r.decided_by] || null, at: r.decided_at || r.created_at, may, undo: may && r.state === 'applied' && (r.kind === 'links' ? await SO.undoable(r) : r.kind === 'change') && (r.kind === 'links' || x.kept.has(r.id) || !r.result?.backups?.length) })
   }
   return out
 }
@@ -156,6 +165,7 @@ export async function change(user, id) {
   const one = (await changes(user)).find((c) => c.id === id)
   if (!one) throw AC.denied()
   const [r] = await q('select ops, connection_id from pro_sor_changes where id=$1', [id])
+  if (one.state === 'asked' && one.kind === 'links') return { ...one, source: await SO.preview(user, r.ops[0]).catch((e) => { if (!e.status) throw e; return { blocks: [e.message], done: [], examples: [], notes: [] } }) }
   return { ...one, ...(one.state === 'asked' ? { ops: r.ops, ...(await TK.view(user, await DB.connection(r.connection_id), r.ops).catch((e) => ({ blocks: [e.message], done: [], losses: [] }))) } : {}) }
 }
 export async function decide(user, id, { yes, token = null }) {
@@ -163,15 +173,18 @@ export async function decide(user, id, { yes, token = null }) {
   if (!one?.may) throw AC.denied()
   const [r] = await q('select * from pro_sor_changes where id=$1', [id])
   if (!yes) { await q(`update pro_sor_changes set state='refused', decided_by=$2, decided_at=now(), ops=$3 where id=$1 and state='asked'`, [id, user.id, JSON.stringify(CH.forRecord(r.ops))]); return { ok: true } }
+  if (r.kind === 'links') { const x = await SO.change(user, { ...r.ops[0], token }, { asked: r.asked_by, id }); return { ok: true, n: x.n, losses: [], backups: [] } }
   const conn = await DB.connection(r.connection_id), done = await applied(user, conn, r.ops, { token, id })
   await q(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, tables=$4, ops=$5 where id=$1`, [id, user.id, JSON.stringify(done.result), done.tables, JSON.stringify(CH.forRecord(r.ops))])
   await q('delete from pro_sor_owners where connection_id=$1 and not (table_id = any($2))', [conn.id, done.after.tables.map((t) => t.id)])
+  await loosened(r.ops, done.tables)
   return { ok: true, losses: done.result.losses, backups: done.result.backups }
 }
 export async function undo(user, id, { values = false, token = null, dry = false } = {}) {
   const one = (await changes(user)).find((c) => c.id === id)
   if (!one?.may) throw AC.denied()
   if (!one.undo) throw err(410, L('이 변경은 되돌릴 수 없어요. 이미 되돌렸거나 백업의 보관 기한이 지났어요.', "This change can't be undone: it was already, or its backup is past its keeping."), 'gone')
+  if (one.kind === 'links') { const [r] = await q('select * from pro_sor_changes where id=$1', [id]); return SO.undo(user, r, { dry }) }
   // (a gathered table made a company table goes back to being one: what people did in it is kept — gather.js)
   if (await GA.raisedBy(id)) return GA.unraise(user, id, { token, dry })
   const conn = await DB.connection(one.connection), had = await q('select * from pro_sor_owners where connection_id=$1', [conn.id])
@@ -292,4 +305,4 @@ export async function madeBy(user, { case: caseId, table }) {
   const row = (await DB.tx(a.conn, { readOnly: true }, (c) => c.query(`select row_id::text as id from ${quoted(DB.sysOf(a.conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [String(caseId), a.t.id]))).rows[0]
   return row ? { row: (await R.pick(user, null, table, { ids: [row.id] }, { w: a.w, cat: a.cat })).rows[0] || null } : { row: null }
 }
-export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, GA as gather, RD as reading, SH as sheet, CH as change_, DB as db }
+export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, GA as gather, RD as reading, SO as source, PB as putback, SH as sheet, CH as change_, DB as db }

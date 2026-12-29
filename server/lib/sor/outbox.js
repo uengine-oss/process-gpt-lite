@@ -161,13 +161,17 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   const binding = await bindingOf(p, item.version), owns = await owners(conn)
   const told = [], parts = split(item, binding), slotOf = (t, x) => (binding.tables?.[t]?.rows === 'step' ? x.todo_id : '')
   const say = (kind, table, column, detail, row = null) => told.push({ tenant: p.tenant_id, process: p.id, case: item.case_id, kind, table, row, key: `${item.key}:${table}:${column || kind}`, detail: { column, step: item.step_name, step_id: item.step_id, at: item.ended_at, by: item.actor, ...detail } })
+  // (a column whose source a person set since (source.js) takes no value of another field, also when an earlier linking sends its step again)
+  const set = item.version === p.binding_version ? binding : await bindingOf(p) || binding, movedOf = (t, k) => set.tables?.[t]?.moved?.[k]
+  const held_ = (m, t) => { for (const [k, v] of [...m]) { const to = v.source && movedOf(t, k); if (to?.length && !to.some((x) => x.step === v.step && x.source === v.source)) m.delete(k) } return m }
+  for (const [t, m] of [...parts]) if (held_(m, t).size === 0) parts.delete(t)
   // parents before the tables that point to them
   const order = [...parts.keys()].sort((a, b) => ([...parts.get(b).values()].some((v) => v.parent === a) ? -1 : [...parts.get(a).values()].some((v) => v.parent === b) ? 1 : 0))
   // (and what waited under a linking since moved into this one: its 「요청 접수」, by the links it was read with, for the columns that are linked still)
   const early = await q(`select o.* from pro_sor_outbox o join pro_sor_processes m on m.id = o.process_id where o.case_id=$2 and o.state='held' and o.seq < $3 and (o.process_id=$1 or ($4 and m.tenant_id=$5 and m.proc_kind='def' and m.state='off' and m.binding_version=0)) order by o.seq`, [p.id, item.case_id, item.seq, p.proc_kind === 'map' && UUID.test(item.case_id), p.tenant_id])
   const partsOf = new Map()
   for (const e of early) {
-    if (e.step_id !== 'intake') { partsOf.set(e, split(e, binding)); continue }
+    if (e.step_id !== 'intake') { partsOf.set(e, new Map([...split(e, binding)].map(([t, m]) => [t, held_(m, t)]))); continue }
     const was = await bindingOf({ id: e.process_id }, e.version), on = new Set(binding.links.map((l) => `${l.table} ${l.column}`))
     partsOf.set(e, new Map([...(was ? split(e, was) : [])].map(([t, m]) => [t, new Map([...m].filter(([c]) => on.has(`${t} ${c}`)))]).filter(([, m]) => m.size)))
   }
@@ -253,6 +257,8 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
           const src = parts.get(tid).get(col.id)?.source, from = was && cur !== null ? src : null
           // (filled in by a person because it was missing: a link added since, or the case's name, does not write over it)
           if (cur !== null && byHand.has(`${tid} ${col.id}`) && (item.payload?.only || src === SRC.CASE)) { vals.delete(col); continue }
+          // (the source of this column was changed: what a person had corrected stays, and nobody is asked about it)
+          if (item.payload?.only && movedOf(tid, col.id) && w && HAND.has(w.via) && cur !== null) { vals.delete(col); continue }
           if (from && asked(tid, col.id, from)) { if (from !== SRC.CASE && String(v).trim() !== was.text) say('two', tid, col.id, { name: col.label, sent: v, now: cur, sensitive: col.sensitive }, row); vals.delete(col); continue }
           if (src === SRC.CASE && item.payload?.only && w && HAND.has(w.via) && cur !== null) { vals.delete(col); continue } // (a case named later asks nobody about a title a person wrote)
           // what a person wrote after this step began is not written over: both values are shown and somebody chooses

@@ -28,9 +28,9 @@ alter table pro_sor_queries add column if not exists gathered      boolean not n
 alter table pro_sor_queries add column if not exists raised_to     text;
 alter table pro_sor_queries add column if not exists raised_change uuid;
 
--- 바뀐 기록에 이음(자료가 온 곳)을 바꾼 것도 남긴다. ops 에 바꾸기 앞과 뒤의 이음의 판이 있다
+-- 바뀐 기록에 자료가 온 곳을 바꾼 것(links)과 뺀 행을 다시 넣은 것(row)도 남긴다. links 의 ops 에 바꾸기 앞과 뒤의 단계와 칸이 있다
 alter table pro_sor_changes drop constraint if exists pro_sor_changes_kind_check;
-alter table pro_sor_changes add constraint pro_sor_changes_kind_check check (kind in ('change', 'undo', 'restore', 'links'));
+alter table pro_sor_changes add constraint pro_sor_changes_kind_check check (kind in ('change', 'undo', 'restore', 'links', 'row'));
 
 -- 이어지지 않은 칸은 더 묻지 않는다: 값은 단계의 산출물에 있고 물으면 거기서 답한다. 열려 있던 물음은 닫는다
 update pro_sor_issues set state = 'done', answered_at = now(), answer = '{"take":"none"}' where kind = 'loose' and state = 'open';
