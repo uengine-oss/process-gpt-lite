@@ -12,7 +12,7 @@ import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import { isEnglish as en } from '../i18n/lang.js'
 import { foldedOf } from '../panelFolds.js'
-import { rowsOf, todoRows, metRows, segments, countsText, countsOf, rowWord, rowLabel, asksCount, isEmpty, rereadSeen, msDay, msBadge } from '../goals.js'
+import { rowsOf, todoRows, metRows, segments, countsText, countsOf, rowWord, rowLabel, asksCount, isEmpty, rereadSeen, aboutText, msDay, msBadge } from '../goals.js'
 import '../styles/goals.css'
 
 const props = defineProps({ thread: { type: Object, default: null }, place: { type: String, default: 'list' } })
@@ -35,6 +35,9 @@ const today = computed(() => s.value?.today)
 const jobNow = computed(() => ({ queued: 'going', running: 'going', done: 'done', failed: 'failed' })[s.value?.job?.status] || '')
 // (the goals are set and the material is being read again — or was, and what it found was not looked at yet)
 const again = computed(() => (owner.value && !empty.value && s.value?.job?.kind === 'reread' && jobNow.value !== '' && !(jobNow.value !== 'going' && s.value.job.id === rereadSeen(id.value)) ? jobNow.value : ''))
+// (stopped by the person: said as that, not as something that went wrong)
+const halted = computed(() => s.value?.job?.status === 'failed' && s.value.job.error === 'stopped')
+const about = computed(() => aboutText(s.value?.job, en))
 const day = computed(() => msDay(next.value, { today: today.value, en }))
 const badge = computed(() => msBadge(next.value, { today: today.value, en }))
 const folded = computed(() => foldedOf('goals', { chosen: app.panelFolds.chosen, auto: props.place === 'list' ? app.panelAuto : [] }))
@@ -59,7 +62,7 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
       <!-- nothing set yet -->
       <template v-if="empty">
         <!-- 「목표 정하기」 goes on behind, also with its window closed (server lib/projectGoalJobs.js) -->
-        <button v-if="owner && jobNow && !(jobNow === 'failed' && s.draft)" class="found press" aria-haspopup="dialog" data-test="goals-job" :data-status="s.job.status" @click="show({ view: 'interview' })"><span v-if="jobNow === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="jobNow === 'failed'" name="alert" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status">{{ { going: '목표 초안을 준비하고 있어요…', failed: '목표 초안을 만들지 못했어요', done: '목표 초안이 준비됐어요' }[jobNow] }}</span><b>{{ { going: '보기', failed: '까닭 보기', done: '살펴보기' }[jobNow] }}</b></button>
+        <button v-if="owner && jobNow && !(jobNow === 'failed' && s.draft)" class="found press" aria-haspopup="dialog" data-test="goals-job" :data-status="s.job.status" @click="show({ view: 'interview' })"><span v-if="jobNow === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="jobNow === 'failed'" :name="halted ? 'pause' : 'alert'" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status"><span>{{ { going: '목표 초안을 준비하고 있어요…', failed: halted ? '목표 초안 만들기를 멈췄어요' : '목표 초안을 만들지 못했어요', done: '목표 초안이 준비됐어요' }[jobNow] }}</span><small v-if="jobNow === 'going' && about" data-no-i18n data-test="goals-job-about">{{ about }}</small></span><b>{{ { going: '보기', failed: halted ? '보기' : '까닭 보기', done: '살펴보기' }[jobNow] }}</b></button>
         <template v-else-if="owner && s.draft">
           <button class="found press" aria-haspopup="dialog" data-test="goals-draft" @click="show({ view: typeof s.draft === 'object' ? 'draft' : 'interview' })"><span class="spark" aria-hidden="true">✦</span><span class="ft">대화에서 목표 초안을 찾았어요</span><b>살펴보기</b></button>
           <button class="ln own" aria-haspopup="dialog" data-test="goals-start" @click="show({ view: 'interview' })">처음부터 정하기</button>
@@ -85,7 +88,7 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
           <button v-for="r in rows" :key="r.id" class="nr press" aria-haspopup="dialog" :aria-label="rowLabel(r, en)" data-test="goals-row" :data-status="r.status" :data-wire="r.id" data-no-i18n @click="show({ wire: r.id })"><span class="nm"><b>{{ r.title }}</b></span><em>{{ r.levelName || (en ? 'Not started' : '첫 단계 전') }}</em></button>
         </template>
       </div>
-      <button v-if="again" class="found press" aria-haspopup="dialog" data-test="goals-again-job" :data-status="s.job.status" @click="show()"><span v-if="again === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="again === 'failed'" name="alert" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status">{{ { going: '자료를 다시 읽고 있어요…', failed: '자료를 다시 읽지 못했어요', done: '자료를 다시 읽었어요' }[again] }}</span><b>{{ { going: '보기', failed: '까닭 보기', done: '찾은 것 보기' }[again] }}</b></button>
+      <button v-if="again" class="found press" aria-haspopup="dialog" data-test="goals-again-job" :data-status="s.job.status" @click="show()"><span v-if="again === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="again === 'failed'" :name="halted ? 'pause' : 'alert'" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status"><span>{{ { going: '자료를 다시 읽고 있어요…', failed: halted ? '자료 다시 읽기를 멈췄어요' : '자료를 다시 읽지 못했어요', done: '자료를 다시 읽었어요' }[again] }}</span><small v-if="again === 'going' && about" data-no-i18n data-test="goals-job-about">{{ about }}</small></span><b>{{ { going: '보기', failed: halted ? '보기' : '까닭 보기', done: '찾은 것 보기' }[again] }}</b></button>
       <button v-if="!empty && asks" class="ask press" aria-haspopup="dialog" data-test="goals-asks" @click="show()"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `${asks} to confirm` : `확인할 것 ${asks}개` }}</span><small v-if="!owner">주인이 확인해요</small><Icon name="chevron" :size="12" class="go2" /></button>
     </div>
   </section>
@@ -137,6 +140,7 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
 .found { font-weight: 500; line-height: 1.4; color: var(--text-primary); padding: 9px 12px; }
 .found .spark, .found b { flex: none; color: var(--g-ai); }
 .found .ft { flex: 1; min-width: 0; }
+.found .ft small { display: block; font-size: 12px; color: var(--g-soft); }
 .own { align-self: flex-start; margin: 0 8px; font-size: 12.5px; }
 @media (max-width: 760px) { .ftog, .pb { height: 34px; border-radius: 17px; } .nr { min-height: 46px; } .ask { min-height: 40px; border-radius: 20px; } }
 </style>

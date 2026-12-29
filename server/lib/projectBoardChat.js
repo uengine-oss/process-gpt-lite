@@ -4,7 +4,7 @@
 //   · 뜻은 보드의 「말로 고치기」와 같은 것이 읽는다(lib/projectBoardSay.js say): 권한 · 한도 · 되물음이 모두 같다. 저장도 보드의 저장(projectBoard.js save)이라
 //     바뀐 기록 하나 · 방의 칩 하나 · 되돌리기 하나로 남는다.
 //   · 카드(content.boardSay)는 방의 메시지라 어느 서버에서 눌러도 같다: { said, words, rev, ops, lines, asks?, state, by, tenant }
-//     state: asking(되물음) · pending(저장을 기다림) · saving · saved · cancelled · stale(그사이 보드가 바뀜 — 같은 말로 다시 볼 수 있다)
+//     state: asking(되물음) · pending(저장을 기다림) · saving(since · until · was: 맡은 때 · 다시 누를 수 있는 때 · 그 앞의 상태) · saved · cancelled · stale(그사이 보드가 바뀜 — 같은 말로 다시 볼 수 있다)
 import { config } from '../config.js'
 import { q } from './supa.js'
 import { L, isEn } from './lang.js'
@@ -65,38 +65,46 @@ async function cardOf(userId, threadId, messageId) {
   return m
 }
 const FROM = { save: 'pending', answer: 'asking', again: 'stale' }
-// from: the state it must still be in (two presses at once: the second finds it gone)
-async function put(userId, m, content, from) {
-  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->'boardSay'->>'state' = $3 returning *`, [m.id, JSON.stringify(content), from])
+// how long a card stays 「saving」 before it may be pressed again: the server that took it is gone by then (a save is quick; words read again wait for the model)
+export const HELD = { save: 2 * 60_000, answer: 12 * 60_000, again: 12 * 60_000 }
+// from: the state it must still be in, and whose taking (since) — two presses at once: the second finds it gone
+async function put(userId, m, content, from, since = null) {
+  const [u] = await q(`update pro_messages set content = content || $2::jsonb where id=$1 and content->'boardSay'->>'state' = $3 and content->'boardSay'->>'since' is not distinct from $4 returning *`, [m.id, JSON.stringify(content), from, since])
   if (u) await emitToRoom(userId, u.thread_id, 'message', u).catch(() => emit(userId, 'message', u))
   return u || null
 }
 // 「저장」 · 「취소」 · an answer to what it asked · 「다시 보기」 → { message, board? }
 export async function settle(user, threadId, { messageId, choice, answers } = {}, deps) {
-  const m = await cardOf(user.id, threadId, messageId), c = m.content.boardSay, now = c.state
+  const m = await cardOf(user.id, threadId, messageId), { since: taken = null, until, was, ...held } = m.content.boardSay
+  // (left in the middle by a server that stopped: as it was before. A save that did go through has moved the board on, so this one is refused as stale)
+  const left = held.state === 'saving' && !!was && Date.parse(until) < Date.now(), at = held.state, now = left ? was.state : at, c = { ...held, state: now }
   const answered = () => fail(409, L('이미 답한 카드예요.', 'This card was already answered.'), 'already')
   if (choice === 'cancel') {
-    if (!['pending', 'asking', 'stale'].includes(now)) throw answered()
-    const u = await put(user.id, m, { boardSay: { ...c, state: 'cancelled' } }, now)
+    // (one left in the middle: whether it was saved is not known, so it is not called undone)
+    if (!['pending', 'asking', 'stale'].includes(at)) throw answered()
+    const u = await put(user.id, m, { boardSay: { ...c, state: 'cancelled' } }, at)
     if (!u) throw answered()
     return { message: u }
   }
   if (!FROM[choice]) throw fail(400, 'choice: save | cancel | answer | again')
   if (now !== FROM[choice]) throw answered()
-  if (!await put(user.id, m, { boardSay: { ...c, state: 'saving' } }, now)) throw answered()
+  const since = new Date().toISOString(), end = (content) => put(user.id, m, content, 'saving', since)
+  if (!await put(user.id, m, { boardSay: { ...c, state: 'saving', since, until: new Date(Date.now() + HELD[choice]).toISOString(), was: { state: now, choice } } }, at, taken)) throw answered()
   try {
     if (choice === 'save') {
       const [B] = await lib(), after = await B.save(user.id, threadId, { rev: c.rev, ops: c.ops, via: 'words' })
-      return { message: await put(user.id, m, { boardSay: { ...c, state: 'saved', changeId: after.saved.change } }, 'saving'), board: after }
+      // (what was saved is on the board and in its history — no copy of it stays in the message)
+      const { ops: _, lines: __, ...rest } = c
+      return { message: await end({ boardSay: { ...rest, state: 'saved', changeId: after.saved.change } }), board: after }
     }
     const said = arr(answers).map((x) => cap(x, 200)), asks = arr(c.asks)
     if (choice === 'answer' && (said.length !== asks.length || said.some((x) => !x))) throw fail(400, L('답을 적어 주세요.', 'Write an answer.'), 'no_answer')
     const words = choice === 'answer' ? [c.words, ...asks.map((a, i) => L(`(물음: ${a.text} 답: ${said[i]})`, `(Asked: ${a.text} Answer: ${said[i]})`))].join('\n') : c.words
     const { boardSay, text } = await read(user, threadId, { said: c.said, words }, deps)
-    return { message: await put(user.id, m, { text, boardSay: boardSay || { ...c, ops: [], asks: [], state: 'cancelled' } }, 'saving') }
+    return { message: await end({ text, boardSay: boardSay || { ...c, ops: [], asks: [], state: 'cancelled' } }) }
   } catch (e) {
     const moved = choice === 'save' && e.code === 'stale'
-    const u = await put(user.id, m, { boardSay: { ...c, state: moved ? 'stale' : now } }, 'saving')
+    const u = await end({ boardSay: { ...c, state: moved ? 'stale' : now } })
     if (moved) return { message: u }
     throw e
   }

@@ -123,9 +123,15 @@ export function labelOf(o, board, refs, en = isEn()) {
 // What a sentence means on this board → { ops, note, asks? }. Reads and writes nothing; what cannot be done is said, not half done
 export async function plan({ board, text, sk, call, owner = false, today = board.today }) {
   const R = { ...SAY, ...(isObj(sk.rules.say) ? sk.rules.say : {}) }, { text: about, refs } = material(board, { owner, today })
-  const j = await call(promptOf(sk, 'board-say'), `${about}\n\n## ${L('사람이 한 말', 'What the person said')}\n${text}`,
-    { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: R.tokens, effort: 'low', timeoutMs: R.timeoutMs, schema: SCHEMA })
-  if (!isObj(j) || !Array.isArray(j.ops)) throw Object.assign(new Error('the model gave no usable answer'), { llm: 'unread' })
+  const ask = async () => {
+    const x = await call(promptOf(sk, 'board-say'), `${about}\n\n## ${L('사람이 한 말', 'What the person said')}\n${text}`,
+      { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: R.tokens, effort: 'low', timeoutMs: R.timeoutMs, schema: SCHEMA })
+    if (!isObj(x) || !Array.isArray(x.ops)) throw Object.assign(new Error('the model gave no usable answer'), { llm: 'unread' })
+    return x
+  }
+  // (an answer that cannot be read is asked for again, a set number of times — as the goals' other direct calls: parts.unread)
+  let j
+  for (let left = sk.rules.parts?.unread ?? 2; !j; left--) try { j = await ask() } catch (e) { if (e.llm !== 'unread' || left <= 0) throw e }
   const note = clean(j.note, 300)
   const asks = arr(j.asks).map((a) => ({ text: clean(a?.text, 200), options: [...new Set(arr(a?.options).map((x) => labelOf(x, board, refs)).filter(Boolean))].slice(0, R.options) })).filter((a) => a.text).slice(0, R.asks)
   if (asks.length) return { ops: [], note, asks }

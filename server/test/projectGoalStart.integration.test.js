@@ -125,8 +125,8 @@ test('PG-J-01 느린 모델이어도 요청은 곧바로 끝나고, 채워진 �
   let j
   for (let i = 0; i < 200; i++) { j = await look(me, tid); if (j.progress?.step === 'write') break; await new Promise((x) => setTimeout(x, 25)) }
   assert.deepEqual([j.status, j.progress.step, j.progress.files, j.progress.messages > 5], ['running', 'write', 1, true], '무엇을 읽었는지 보인다')
-  const { id: jobId, ...brief } = (await http(me, 'GET', `${tid}/goals`)).body.job
-  assert.deepEqual([typeof jobId, brief], ['string', { kind: 'start', status: 'running' }], '패널에도')
+  const { id: jobId, seconds, about, ...brief } = (await http(me, 'GET', `${tid}/goals`)).body.job
+  assert.deepEqual([typeof jobId, seconds < 60, about > 100, brief], ['string', true, true, { kind: 'start', status: 'running' }], '패널에도 — 얼마나 걸릴지까지')
   go()
   const { result } = await over(me, tid)
   assert.equal(result.mode, 'first')

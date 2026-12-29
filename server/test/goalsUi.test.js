@@ -182,6 +182,7 @@ test('GBS-V-01 다시 읽어 찾은 것: 보드에 이미 있는 것은 빼고, 
   assert.deepEqual(G.foundOf(null), { read: null, unread: [], conflicts: [], unplaced: [] })
   const going = G.readingSteps({ kind: 'reread', status: 'running', progress: { step: 'files', files: 9, file: 3, name: '계획.docx', chunk: 4, chunks: 40 } })
   assert.deepEqual(going.map((x) => [x.text, x.state]), [['대화 · 원칙 · 마일스톤을 읽었어요', 'done'], ['산출물 3/9 · 계획.docx (4/40)', 'now'], ['지금 보드와 비교하기', 'next']])
+  assert.deepEqual([G.aboutText({ about: 176, seconds: 10 }), G.aboutText({ about: 930, seconds: 600 }), G.aboutText({ about: 176, seconds: 177 }), G.aboutText({ seconds: 5 }), G.aboutText(null), G.aboutText({ about: 930 }, true)], ['전체 3분쯤 걸려요', '전체 16분쯤 걸려요', '예상보다 오래 걸리고 있어요', '', '', 'About 16 min in all'])
   assert.deepEqual([G.sinceText({ seconds: 59 }), G.sinceText({ seconds: 185 })], ['', '시작한 지 3분 됐어요'])
   assert.deepEqual([G.placeText({ name: 'a.docx', place: '표 2' }), G.placeText({ messageId: 'm' }), G.placeText({ mail: 'm' }), G.placeText(null)], ['a.docx · 표 2', '대화에서', '받은 메일에서', ''])
 })

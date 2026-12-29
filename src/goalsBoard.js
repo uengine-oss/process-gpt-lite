@@ -204,3 +204,5 @@ export const opFailText = (code, en = false) => wordOf(code, en)
 export const newBoardText = (n, en = false) => (en ? `The board changed meanwhile. ${n ? `Your ${n} change${n > 1 ? 's are' : ' is'} on the new one.` : ''}`.trim() : `그사이 보드가 바뀌었어요.${n ? ` 고친 것 ${n}개를 새 보드에 다시 적용했어요.` : ''}`)
 export const tooMany = (n, b) => n > (b.limits?.ops || LIMITS.ops)
 export { isTemp }
+// said where nothing is changed yet
+export const dragHint = (en) => (en ? 'Drag a checkpoint or a line to move it' : '확인할 것이나 선을 끌어 옮겨요')

@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import Icon from '../Icon.vue'
 import ReadNotes from './ReadNotes.vue'
 import { useGoals } from './ctx.js'
-import { readingSteps, sinceText, foundOf, stillNew, chosenOf, foundKey, rereadSeen, setRereadSeen, placeText } from '../../goals.js'
+import { readingSteps, aboutText, sinceText, foundOf, stillNew, chosenOf, foundKey, rereadSeen, setRereadSeen, placeText } from '../../goals.js'
 import { layOps } from '../../goalsBoard.js'
 
 const props = defineProps({ board: { type: Object, required: true }, held: { type: Array, default: () => [] }, busy: Boolean, lay: { type: Function, required: true } })
@@ -22,6 +22,7 @@ function putAway() { seen.value = job.value?.id || ''; looking.value = false; se
 
 const live = computed(() => ['queued', 'running'].includes(job.value?.status))
 const steps = computed(() => readingSteps(job.value, en))
+const waited = computed(() => [aboutText(job.value, en), sinceText(job.value, en)].filter(Boolean).join(' · '))
 const ready = computed(() => job.value?.status === 'done' && job.value.id !== seen.value)
 const found = computed(() => foundOf(job.value?.result))
 // (once on the board they are held against the board they were laid on: what is saved of them is no reason to say the rest are new)
@@ -59,7 +60,7 @@ defineExpose({ saved: () => { if (looking.value) putAway() } })
 <template>
   <section class="rr" :class="{ rbx: job && (live || ready || job.status === 'failed') }" aria-label="자료 다시 읽기" data-test="goals-reread-box" :data-status="job?.status || ''">
     <template v-if="live">
-      <p class="rhd" role="status"><span class="spin" aria-hidden="true" /><b>자료를 다시 읽고 있어요</b><small v-if="sinceText(job, en)" data-no-i18n>{{ sinceText(job, en) }}</small></p>
+      <p class="rhd" role="status"><span class="spin" aria-hidden="true" /><b>자료를 다시 읽고 있어요</b><small v-if="waited" data-no-i18n data-test="reread-since">{{ waited }}</small></p>
       <ol><li v-for="(x, n) in steps" :key="n" :class="x.state" data-test="reread-step" :data-state="x.state"><Icon v-if="x.state === 'done'" name="check" :size="13" /><i v-else aria-hidden="true" /><span data-no-i18n>{{ x.text }}</span></li></ol>
       <p class="rstp"><small>창을 닫아도 계속 읽어요. 다시 열면 이어서 볼 수 있어요.</small><button type="button" class="b press" :disabled="job.stopping" data-test="reread-halt" @click="halt">{{ job.stopping ? '멈추는 중이에요…' : '멈추기' }}</button></p>
     </template>

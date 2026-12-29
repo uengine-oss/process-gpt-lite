@@ -6,6 +6,7 @@
 //   GBS-U-05 말하지 않은 것은 고치지 않고, 비우라고 한 것만 비운다 · 이미 그런 것은 바꿀 것이 없다
 //   GBS-U-07 되물음의 고를 답: 모델은 가리키기만 하고 이름은 보드의 것 · 사람이 읽는 글에 안쪽 이름이 있으면 채점이 잡는다
 //   GBS-U-08 정하기 전 초안: 아직 id 가 없는 것(new:…)도 가리켜 고치고, 답의 연산은 받은 연산 뒤에 그대로 얹힌다
+//   GBS-U-09 읽을 수 없는 답은 정한 만큼(rules parts.unread)만 다시 묻고, 시간을 넘긴 것은 다시 묻지 않는다
 //   GBS-U-06 프롬프트는 두 말 모두 있고, 연산의 이름을 다 말한다
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -83,6 +84,15 @@ test('GBS-U-04 어긋난 답은 하나도 하지 않는다', async () => {
   assert.deepEqual(asked, { ops: [], note: '바꿀게요.', asks: [{ text: '어느 것인가요?', options: ['가', '나'] }] })
   await assert.rejects(saying({ ops: null }), { llm: 'unread' })
   assert.ok((await saying({ ops: [], note: '' })).note.length > 10, '아무 말 없는 답은 없다')
+})
+
+test('GBS-U-09 읽을 수 없는 답은 정한 만큼만 다시 묻는다', async () => {
+  const good = { ops: [op({ op: 'edit_check', item: ref('check', 'work-5-1'), fields: f({ due: '2027-03-22' }) })], asks: [], note: '바꿀게요.' }
+  const run = async (list) => { let n = 0; const r = await saying({}, { call: async () => { const x = list[Math.min(n++, list.length - 1)]; if (x instanceof Error) throw x; return x } }).catch((e) => e.llm || e.message); return [n, r.ops?.length ?? r] }
+  assert.deepEqual(await run([null, good]), [2, 1])
+  assert.deepEqual(await run([Object.assign(new Error('x'), { llm: 'unread' }), { ops: null }, good]), [3, 1])
+  assert.deepEqual(await run([null]), [1 + sk.rules.parts.unread, 'unread'])
+  assert.deepEqual(await run([Object.assign(new Error('x'), { llm: 'timeout' }), good]), [1, 'timeout'], '시간을 넘긴 것은 다시 묻지 않는다')
 })
 
 test('GBS-U-05 말한 것만 고친다', async () => {

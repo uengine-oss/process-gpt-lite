@@ -515,6 +515,19 @@ test('GBS-S-14 방의 카드', { skip }, async () => {
   await until(async () => await T(a, 'board-card').getAttribute('data-state') === 'cancelled', '취소')
   assert.equal(await target(), 4)
   await done(a)
+  // a server stopped while it saved: soon after there is nothing to press; later the same button is back, and it does not say it was undone
+  answers = [move(3)]
+  const m = await offer(), leave = async (ms) => (await q(`update pro_messages set content = jsonb_set(content, '{boardSay}', content->'boardSay' || $2::jsonb) where id=$1 returning *`, [m.id, JSON.stringify({ state: 'saving', since: new Date(Date.now() - ms).toISOString(), until: new Date(Date.now() - ms + BC.HELD.save).toISOString(), was: { state: 'pending', choice: 'save' } })]))[0]
+  const soon = await open(owner, tid, { me: owner.id, card: await leave(5000) })
+  assert.deepEqual([await T(soon, 'board-card-done').count(), await T(soon, 'board-card-save').count()], [1, 0])
+  await done(soon)
+  const late = await open(owner, tid, { me: owner.id, card: await leave(BC.HELD.save + 5000) })
+  assert.deepEqual([await T(late, 'board-card-left').count(), await T(late, 'board-card-cancel').count()], [1, 0])
+  await shot(late, 'card-left')
+  await T(late, 'board-card-save').click()
+  await until(async () => await T(late, 'board-card').getAttribute('data-state') === 'saved', '다시 눌러 저장')
+  assert.equal(await target(), 3)
+  await done(late)
 })
 
 test('GBS-S-11 휴대폰 · 영어 · 밤', { skip }, async () => {

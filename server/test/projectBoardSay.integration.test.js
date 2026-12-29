@@ -8,6 +8,7 @@
 //   GBS-I-07 초안이 더한 줄: 정하면 그 줄과 줄에 놓인 목표가 남고, 통째로 되돌린다 · 확인할 것이 없는 줄은 거절
 //   GBS-I-08 저장 한 번에 칩 하나 — 무엇이 몇 개 들었든. 말 · 다시 읽기 · 화면이 같다. 바뀐 것이 없으면 칩도 없다
 //   GBS-I-09 방의 대화에서: 카드가 먼저, 「저장」해야 저장된다 · 되물음 · 취소 · 두 번 누름 · 그사이 바뀜 → 다시 보기 · 남의 카드는 404
+//   GBS-I-11 저장하던 서버가 멈춘 카드: 2분 안에는 409, 뒤에는 다시 눌러 저장 · 이미 저장됐으면 그사이 바뀜 · 취소했다고 하지 않는다
 //   GBS-I-10 그 도구는 목표를 정한 프로젝트에서만 라우터에 있다
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=180000 test/projectBoardSay.integration.test.js
 import test, { after } from 'node:test'
@@ -256,6 +257,7 @@ test('GBS-I-09 방의 대화에서 말로 고치기', { skip }, async () => {
   assert.deepEqual([(await card(owner, { messageId: m.id, choice: 'save' })).status, (await card(member, { messageId: m.id, choice: 'save' })).status, (await card(planner, { messageId: m.id, choice: 'what' })).status], [404, 404, 400])
   const n = (await chips(tid)).length, both = await Promise.all([1, 2].map(() => card(planner, { messageId: m.id, choice: 'save' }))), ok = both.find((r) => r.status === 200)
   assert.deepEqual([both.map((r) => r.status).sort(), ok.message.content.boardSay.state, ok.board.wires.find((w) => w.key === 'work').levels[0].checks[0].text, (await chips(tid)).length], [[200, 409], 'saved', '방에서 고친 글', n + 1])
+  assert.deepEqual([ok.message.content.boardSay.ops, ok.message.content.boardSay.lines, !!ok.message.content.boardSay.changeId], [undefined, undefined, true], '저장한 값의 사본을 메시지에 남기지 않는다')
   assert.deepEqual(sees(await card(planner, { messageId: m.id, choice: 'cancel' })), [409, 'already'])
   // it asks: the answer goes with the words said before
   answer = { ops: [], asks: [{ text: '어느 것인가요?', options: [{ text: '', wire: 'w5', level: 1, item: null }, { text: '', wire: 'w5', level: 2, item: null }] }], note: '' }
@@ -284,6 +286,28 @@ test('GBS-I-09 방의 대화에서 말로 고치기', { skip }, async () => {
   const late = await offer(planner, '바꿔 줘')
   await call(owner, 'PUT', `${tid}/board/planners`, { userIds: [] })
   assert.deepEqual([sees(await card(planner, { messageId: late.id, choice: 'save' })), (await cardOf(late.id)).boardSay.state, (await card(planner, { messageId: late.id, choice: 'cancel' })).status], [[403, 'not_planner'], 'pending', 200])
+})
+
+test('GBS-I-11 저장하던 서버가 멈춘 카드', { skip }, async () => {
+  const BC = await import('../lib/projectBoardChat.js'), { owner, tid, board } = await team(), first = board.wires.find((w) => w.key === 'work').levels[0].checks[0]
+  const at = [...material(board).refs].find(([, r]) => r.id === first.id)[0], card = (b) => call(owner, 'POST', `${tid}/board/card`, b)
+  const text = async () => (await call(owner, 'GET', `${tid}/board`)).wires.find((w) => w.key === 'work').levels[0].checks[0].text
+  const offer = async (t) => { answer = { ops: [op({ op: 'edit_check', item: at, fields: [{ name: 'text', value: t }] })], asks: [], note: '바꿀게요.' }; return BC.offer(owner, { threadId: tid, said: t, args: { request: t }, own: true }) }
+  // (as a server that stopped leaves it, that long ago)
+  const leave = (m, ms) => q(`update pro_messages set content = jsonb_set(content, '{boardSay}', content->'boardSay' || $2::jsonb) where id=$1`, [m.id, JSON.stringify({ state: 'saving', since: new Date(Date.now() - ms).toISOString(), until: new Date(Date.now() - ms + BC.HELD.save).toISOString(), was: { state: 'pending', choice: 'save' } })])
+  const m = await offer('멈춘 뒤 저장한 글')
+  await leave(m, BC.HELD.save - 20_000)
+  assert.deepEqual([sees(await card({ messageId: m.id, choice: 'save' })), await text()], [[409, 'already'], first.text])
+  await leave(m, BC.HELD.save + 1000)
+  assert.deepEqual(sees(await card({ messageId: m.id, choice: 'cancel' })), [409, 'already'])
+  const both = await Promise.all([1, 2].map(() => card({ messageId: m.id, choice: 'save' }))), done = both.find((r) => r.status === 200).message.content.boardSay
+  assert.deepEqual([both.map((r) => r.status).sort(), done.state, done.until, done.was, await text()], [[200, 409], 'saved', undefined, undefined, '멈춘 뒤 저장한 글'])
+  // it had been saved when the server stopped: said to have moved on, not saved twice
+  const two = await offer('두 번째 글'), c = two.content.boardSay
+  assert.equal((await call(owner, 'POST', `${tid}/board/ops`, { rev: c.rev, ops: c.ops, via: 'words' })).status, 200)
+  await leave(two, BC.HELD.save + 1000)
+  const n = (await chips(tid)).length, late = await card({ messageId: two.id, choice: 'save' })
+  assert.deepEqual([late.message.content.boardSay.state, await text(), (await chips(tid)).length], ['stale', '두 번째 글', n])
 })
 
 test('GBS-I-10 라우터의 도구', async () => {

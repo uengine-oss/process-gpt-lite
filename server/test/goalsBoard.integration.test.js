@@ -213,6 +213,11 @@ test('GB-I-05 누가 고치나', { skip }, async () => {
 test('GB-I-06 다른 회사 · 다른 프로젝트', { skip }, async () => {
   const u = await person('정하윤'), a = await goaled(u), z = await goaled(u)
   await withTenant(OTHER, async () => { assert.deepEqual(await refused(B.readFor(u.id, a.tid)), [404, undefined]); assert.deepEqual(await refused(save(u, a.tid, null, { op: 'rename_wire', wire: 'work', title: 'x' })), [404, undefined]) })
+  // (going back, the plan's keepers, words, and a card of the room: all as if it were not there)
+  const [{ say }, { settle }, now] = [await import('../lib/projectBoardSay.js'), await import('../lib/projectBoardChat.js'), await B.readFor(u.id, a.tid)], [m] = await q(`insert into pro_messages(thread_id, role, kind, content) values ($1,'agent','text',$2) returning id`, [a.tid, { text: 'x', boardSay: { by: u.id, tenant: TENANT, state: 'pending', rev: now.rev, ops: [], words: 'x', said: 'x' } }])
+  await withTenant(OTHER, async () => {
+    for (const p of [() => B.revert(u.id, a.tid, { changeId: now.rev }), () => B.setPlanners(u.id, a.tid, { userIds: [] }), () => say(u, a.tid, { text: '옮겨 줘', rev: now.rev }), () => settle(u, a.tid, { messageId: m.id, choice: 'cancel' })]) assert.equal((await refused(p()))[0], 404)
+  })
   const b = await B.readFor(u.id, a.tid), other = await B.readFor(u.id, z.tid), theirs = W(other, 'work')
   const zi = (await save(u, z.tid, other.rev, { op: 'add_initiative', id: 'new:i', title: '남의 과제' })).saved.ids['new:i']
   const before = await B.readFor(u.id, z.tid)

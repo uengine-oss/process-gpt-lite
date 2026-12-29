@@ -17,7 +17,7 @@ import { provideBoard } from './ctx.js'
 import { useDragCheck } from './dragCheck.js'
 import { isEnglish as en } from '../../../i18n/lang.js'
 import { BoardError, boardOf, findCheck } from '../../../../server/shared/boardOps.js'
-import { addOp, dayOf, dropOp, firstShown, hasLine, layOps, leftFor, levelName, lookOf, newBoardText, newLine, opFailText, renamed, sortedMilestones, warnText } from '../../../goalsBoard.js'
+import { addOp, dayOf, dragHint, dropOp, firstShown, hasLine, layOps, leftFor, levelName, lookOf, newBoardText, newLine, opFailText, renamed, sortedMilestones, warnText } from '../../../goalsBoard.js'
 import '../../../styles/goals.css'
 import '../../../styles/goals-board.css'
 
@@ -36,6 +36,8 @@ const tell = (t) => { said.value = ''; nextTick(() => { said.value = t }) }
 // ---- the person's ops ----
 const ops = shallowRef([])
 const laid = computed(() => layOps(props.board, ops.value, { owner: owner.value }))
+// (on a draft the bar lies over the board only once it has something to say: the buttons are the screen's around it)
+const barred = computed(() => plan.value && (!draft.value || laid.value.changes.length > 0 || !!props.failed))
 const whole = computed(() => laid.value.board)
 const text = (c) => (en ? c.en : c.ko)
 watch(() => ops.value.length > 0, (d) => emit('dirty', d))
@@ -184,12 +186,12 @@ provideBoard({ b, whole, en, plan, draft, owner, narrow, busy: computed(() => pr
     <BoardGrid ref="grid" :shown="shown" :chips="plan && chips">
       <template #default="{ wire, n }"><BoardLevel v-if="n && wireNow(wire.id)?.levels[n - 1]" :wire="wire" :level="wire.levels[n - 1]" /><BoardRow v-else :wire="wire" /></template>
     </BoardGrid>
-    <p class="lg"><span class="k"><i class="mk on"><Icon name="check" :size="11" /></i><span>이룬 단계</span></span><span class="k"><i class="mk nw" /><span>진행 중인 단계</span></span><span v-if="whole.initiatives.length && !of" class="k"><i class="bdg" :style="{ '--c': COLORS[0] }">1</i><span>그 과제가 지금 있는 단계</span></span><span v-if="b.wires.some((w) => w.asks)" class="k"><i class="ai">✦</i><span>근거를 찾음 · 주인이 확인</span></span></p>
+    <p class="lg"><span class="k"><i class="mk on"><Icon name="check" :size="11" /></i><span>이룬 단계</span></span><span class="k"><i class="mk nw" /><span>진행 중인 단계</span></span><span v-if="whole.initiatives.length && !of" class="k"><i class="bdg" :style="{ '--c': COLORS[0] }">1</i><span>그 과제가 지금 있는 단계</span></span><span v-if="b.wires.some((w) => w.asks)" class="k"><i class="ai">✦</i><span>근거를 찾음 · 주인이 확인</span></span><span v-if="plan && !barred" data-no-i18n data-test="board-hint">{{ dragHint(en) }}</span></p>
 
     <details v-if="warnings.length" class="wl" data-test="board-warnings"><summary><Icon name="alert" :size="14" /><span data-no-i18n>{{ en ? `${warnings.length} to look at` : `살펴볼 것 ${warnings.length}가지` }}</span></summary>
       <ul data-no-i18n><li v-for="(x, i) in warnings" :key="i"><button type="button" class="ln" data-test="board-warning" @click="show(x.wire, x.n, { focus: true })">{{ x.at }}</button><span><template v-if="x.text">{{ x.text }} — </template>{{ warnText(x.x, whole, en) }}</span></li></ul></details>
 
-    <PlanBar v-if="plan" :changes="laid.changes" :leveled="laid.leveled" :failed="failed" @save="save" @cancel="cancel" @drop="drop" />
+    <PlanBar v-if="barred" :changes="laid.changes" :leveled="laid.leveled" :failed="failed" @save="save" @cancel="cancel" @drop="drop" />
     <div v-if="$slots.people || $slots.history" class="more"><slot name="people" /><slot name="history" /></div>
     <Teleport to="body"><div v-if="drag" class="pgl-goals pgb-ghost" aria-hidden="true" data-no-i18n :style="{ left: `${drag.x}px`, top: `${drag.y}px` }"><b v-if="dragTo">{{ dragTo }}</b>{{ drag.text }}</div></Teleport>
   </div>

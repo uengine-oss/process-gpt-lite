@@ -23,7 +23,7 @@ import ProjectBoard from './board/ProjectBoard.vue'
 import BoardSay from './BoardSay.vue'
 import ReadNotes from './ReadNotes.vue'
 import { useGoals } from './ctx.js'
-import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, staysWith, readingSteps, layDraft, fillOps, draftDoc, foundOf, sinceText, START_OPS } from '../../goals.js'
+import { VIEWS, viewName, ifConfirmed, levelName, asksOf, withGoal, withoutGoal, docOf, field, firstForm, backToForm, confirmedForm, sourceNow, staysWith, readingSteps, layDraft, fillOps, draftDoc, foundOf, aboutText, sinceText, START_OPS } from '../../goals.js'
 
 const props = defineProps({ draft: { type: Object, default: null } })
 const emit = defineEmits(['done', 'close'])
@@ -47,6 +47,7 @@ const focusText = () => nextTick(() => body.value?.querySelector('textarea')?.fo
 
 // ---- the work at the server ----
 const steps = computed(() => readingSteps(job.value, en))
+const waited = computed(() => [aboutText(job.value, en), sinceText(job.value, en)].filter(Boolean).join(' · '))
 const POLL = 1500
 let timer = null, gone = false, misses = 0
 const fail = (kind, words) => { failed.value = kind; err.value = words; at.value = 'fail' }
@@ -94,7 +95,7 @@ function show(j) {
     if (same) return came(j, live)
     lacks.value = j.result.missing || []; asking.value = live ? j.result.redo || [] : []
   }
-  if (live && !j.result?.draft) { at.value = j.kind === 'draft' ? 'make' : 'load'; clearTimeout(timer); timer = setTimeout(look, POLL); return }
+  if (live && !j.result?.draft) { at.value = j.kind === 'draft' ? 'make' : 'load'; clearTimeout(timer); timer = setTimeout(look, (j.seconds || 0) > 60 ? POLL * 2 : POLL); return }
   if (j.status === 'failed') return fail(j.kind === 'draft' ? 'make' : 'start', j.error?.text || '초안을 만들지 못했어요. 다시 해 주세요.')
   const mine = kept.get(id)
   // (changed again after it was put in order, and closed: those words are what the person comes back to)
@@ -216,10 +217,10 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
     <div ref="body" :data-at="at" data-test="goals-interview-body">
       <div v-if="at === 'load' || at === 'make'" class="wait" data-test="goals-wait">
         <ol role="status"><li v-for="(x, n) in steps" :key="n" :class="x.state" data-test="goals-step" :data-state="x.state"><span v-if="x.state === 'now'" class="spin" aria-hidden="true" /><Icon v-else-if="x.state === 'done'" name="check" :size="14" /><i v-else aria-hidden="true" /><span data-no-i18n>{{ x.text }}</span></li></ol>
-        <p class="note"><span>창을 닫아도 계속 준비해요. 다시 열면 이어서 볼 수 있어요.</span> <span v-if="sinceText(job, en)" data-no-i18n data-test="goals-since">{{ sinceText(job, en) }}</span></p>
+        <p class="note"><span>창을 닫아도 계속 준비해요. 다시 열면 이어서 볼 수 있어요.</span> <span v-if="waited" data-no-i18n data-test="goals-since">{{ waited }}</span></p>
         <p v-if="haltErr" class="bad" role="alert">{{ haltErr }}</p>
       </div>
-      <p v-else-if="at === 'fail'" class="bad" role="alert" data-test="goals-fail">{{ err }}</p>
+      <p v-else-if="at === 'fail'" :class="job?.error?.code === 'stopped' ? 'note' : 'bad'" role="alert" data-test="goals-fail">{{ err }}</p>
       <div v-else-if="at === 'q'" :key="q.id" class="qa" data-test="goals-question">
         <span class="dots" aria-hidden="true"><i v-for="(x, n) in qs" :key="x.id" :class="{ on: n <= i }" /></span>
         <label class="ql" :for="`gq-${q.id}`" data-no-i18n data-test="goals-question-text">{{ q.text }}</label>
@@ -251,17 +252,19 @@ const title = computed(() => (at.value === 'recap' ? '이렇게 이해했어요'
           <textarea :id="`gf-${a.id}`" v-model="a.text" rows="2" maxlength="600" :placeholder="a.was ? '' : a.hint" data-no-i18n data-test="first-ask-text" /><SourceLine :ev="sourceNow(a)" /></section>
       </div>
       <template v-else-if="at === 'recap' && draft">
-        <h4><span>이루려는 것</span> <small>{{ draft.goals?.length || 0 }}</small></h4>
+        <div :class="{ tight: drawn }">
+        <h4 class="gh"><span>이루려는 것</span> <small>{{ draft.goals?.length || 0 }}</small></h4>
         <p v-if="!draft.goals?.length" class="note">아직 목표가 없어요. 하나 더해 주세요.</p>
-        <template v-for="g in draft.goals" :key="g.id">
+        <div class="gls"><template v-for="g in draft.goals" :key="g.id">
           <GoalForm v-if="editing === g.id" :goal="g" :milestones="milestones" ok="고치기" @save="saveGoal" @cancel="editing = null" @remove="removeGoal" />
           <div v-else class="gr" data-test="recap-goal"><GoalLine :goal="g" :milestones="milestones" /><span class="ga"><button class="ln" data-test="recap-goal-edit" @click="editing = g.id"><span>고치기</span><span class="sr" data-no-i18n>{{ g.title }}</span></button><button class="ln" data-test="recap-goal-remove" @click="removeGoal(g)"><span>빼기</span><span class="sr" data-no-i18n>{{ g.title }}</span></button></span></div>
-        </template>
+        </template></div>
         <GoalForm v-if="editing === 'new'" :milestones="milestones" ok="더하기" @save="saveGoal" @cancel="editing = null" />
         <button v-else-if="(draft.goals?.length || 0) < max" class="b press add" data-test="recap-goal-add" @click="editing = 'new'"><Icon name="plus" :size="13" />목표 더하기</button>
         <p v-if="shownOnly" class="note" data-test="recap-shown-only">정한 뒤에는 대화 · 메일 · 문서에서 찾은 근거만 목표와 함께 남아요.</p>
-        <template v-if="draft.stakeholders?.length"><h4>만족시켜야 할 사람</h4>
-          <p class="note" data-test="recap-stakeholders"><span data-no-i18n>{{ draft.stakeholders.map((h) => `${h.role}${h.key ? (en ? ' (decides)' : '(핵심)') : ''}`).join(', ') }}</span></p></template>
+        <div v-if="draft.stakeholders?.length" class="who"><h4>만족시켜야 할 사람</h4>
+          <p class="note" data-test="recap-stakeholders"><span data-no-i18n>{{ draft.stakeholders.map((h) => `${h.role}${h.key ? (en ? ' (decides)' : '(핵심)') : ''}`).join(', ') }}</span></p></div>
+        </div>
         <h4>{{ drawn ? '단계와 마일스톤' : '지금 어디까지 왔나요' }}</h4>
         <p v-if="found" class="note" data-test="recap-found"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `Evidence found: ${found}. Each shows as “to confirm” once you set the goals, and a level moves only when you confirm.` : `근거를 찾은 체크 ${found}개는 정한 뒤 「확인할 것」으로 보여요. 하나씩 확인해야 단계가 올라가요.` }}</span></p>
         <div v-if="lacks.length" class="lack" data-test="recap-lack"><p><span data-no-i18n>{{ en ? `Not all of the AI's answer came through, so there is nothing to confirm yet for: ${lackNames}. Set as it is, each level gets one standard check, and it can't be made again after that.` : `AI의 답을 다 받지 못해 ${lackNames}만 확인할 것이 비어 있어요. 이대로 정하면 단계마다 기본 확인할 것이 하나씩 들어가고, 정한 뒤에는 다시 만들 수 없어요.` }}</span></p>
@@ -340,5 +343,19 @@ h4 small { font-weight: 400; color: var(--g-soft); }
 .lack .b { flex: none; }
 .sp { flex: 1; }
 footer .bad, .bad { flex-basis: 100%; }
+/* (with the board under them: on a computer the goals side by side and their button beside their name, so that the board is seen at once) */
+@media (min-width: 761px) {
+  .tight { position: relative; }
+  .tight .gls { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 28px; }
+  .tight .gls > :not(.gr) { grid-column: 1 / -1; }
+  .tight .gr { padding: 8px 2px; }
+  .tight .add { position: absolute; top: -5px; right: 0; margin: 0; }
+  .tight .gh { margin-bottom: 10px; }
+  .tight .who { display: flex; align-items: baseline; gap: 12px; padding-top: 8px; border-top: 1px solid var(--hairline); }
+  .tight .who h4, .tight .who p { margin: 0; }
+  .tight .who h4 { flex: none; }
+  .tight + h4 { margin-top: 14px; }
+}
+@media (max-width: 760px) { .tight .who { margin-top: 16px; } }
 @media (max-width: 560px) { .ws { grid-template-columns: minmax(0, 1fr); } .lack { flex-direction: column; align-items: stretch; } }
 </style>

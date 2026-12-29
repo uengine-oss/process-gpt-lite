@@ -50,6 +50,11 @@ test('GB-U-03 끌어 옮기기', () => {
   // an open one goes from the next level to a later one: the row goes up, and that is told before anything is saved
   const up = does(b, { op: 'move_check', check: 'result-2-3', level: 3 })
   assert.deepEqual(up.leveled, [{ wire: 'result', initiative: null, from: 1, to: 2 }, { wire: 'result', initiative: 'cs', from: 1, to: 2 }])
+  // taking it out raises the row the same way, told before anything is saved; undone, the check and the level are both back
+  const out = does(b, { op: 'remove_check', check: 'result-2-3' })
+  assert.deepEqual(out.leveled, up.leveled)
+  const back = O.undoOn(out.board, JSON.parse(JSON.stringify(O.diffOf(b, out.board, out.touched))), new Map([['result-2-3', O.findCheck(b, 'result-2-3').check]])).board
+  assert.deepEqual([O.findCheck(back, 'result-2-3').level.n, O.levelOf(W(out.board, 'result')), O.levelOf(W(back, 'result'))], [2, 2, 1])
   const down = does(b, { op: 'move_check', check: 'work-4-2', level: 1 })
   assert.deepEqual(down.leveled.find((l) => !l.initiative), { wire: 'work', initiative: null, from: 3, to: 0 })
   assert.match(up.changes[0].ko, /옮김: 프로덕트\(시스템 · 서비스\) 보여 줄 수 있음 → 프로덕트\(시스템 · 서비스\) 쓸 수 있음/)

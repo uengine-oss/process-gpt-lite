@@ -146,9 +146,14 @@ test('GB-A-03 멈추기', { skip }, async () => {
   await J.enqueue(x.u.id, x.tid, { kind: 'start' })
   await hold.here
   await wait(async () => (await notes(x)) >= 4, 'notes')
+  // how long it may take, by how many pieces there are to read
+  const [going, short] = [await look(x), await J.brief(x.tid)], { base, piece } = R.agent.about
+  assert.deepEqual([going.about, short.about, Object.keys(short)], [base + piece * going.progress.chunks, going.about, ['id', 'kind', 'status', 'about', 'seconds']])
   assert.equal((await stop()).job.kind, 'start')
   let j = await over(x)
   hold.go()
+  // (the panel is told that it was stopped, not that it failed)
+  assert.deepEqual(await J.brief(x.tid), { id: j.id, kind: 'start', status: 'failed', error: 'stopped' })
   const kept = await notes(x)
   assert.deepEqual([j.status, j.error.code, kept >= 4, j.progress.chunk > 0], ['failed', 'stopped', true, true])
   n = -100

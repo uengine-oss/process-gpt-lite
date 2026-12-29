@@ -220,6 +220,13 @@ export const sourceText = (e, en = false) => `${(FROM[e?.kind] || ['프로젝트
 export const placeText = (e, en = false) => (e?.name ? [e.name, e.place].filter(Boolean).join(' · ') : e?.mail ? FROM.mail[en ? 1 : 0] : e?.messageId ? FROM.message[en ? 1 : 0] : e?.place || '')
 // how long it has been, once that is worth saying — a reading may take minutes
 export const sinceText = (job, en = false) => { const m = Math.floor((Number(job?.seconds) || 0) / 60); return m < 1 ? '' : en ? `${m} min so far` : `시작한 지 ${m}분 됐어요` }
+// how long it may take (about: seconds, once the server knows how much there is to read) — and once it took longer than that, so
+export const aboutText = (job, en = false) => {
+  const about = Number(job?.about) || 0, m = Math.max(1, Math.round(about / 60))
+  if (!about) return ''
+  if ((Number(job.seconds) || 0) > about) return en ? 'It is taking longer than expected' : '예상보다 오래 걸리고 있어요'
+  return en ? `About ${m} min in all` : `전체 ${m}분쯤 걸려요`
+}
 // what is being read, a line a step: done · now · next (file 0: no document of its own — choosing what to read, putting together what was read: name says so)
 export function readingSteps(job, en = false) {
   const p = job?.progress || {}, at = { chat: 0, files: 1, write: 2, lines: 3 }[p.step] ?? 0

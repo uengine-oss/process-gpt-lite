@@ -28,6 +28,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { startStack, REPO, freePort } from '../../lib/localStack.js'
+import { rowIn, startGoalsAgent } from '../../lib/goalsAgent.js'
 import { partOf } from '../../../server/test/fixtures/goalsModel.mjs'
 import { startFakeGithub } from '../../../server/test/fixtures/fakeGithub.mjs'
 
@@ -97,8 +98,6 @@ const part = (x, shape) => { whole = x; return partOf(x, shape.name, shape.schem
 function goalsAnswer(sys, user, shape) {
   if (sys.includes('줄 하나의 단계마다')) return partOf(whole, shape.name, shape.schema)
   if (sys.includes('프로젝트 주인에게 물을 질문')) { calls.interview += 1; return QUESTIONS }
-  if (sys.includes('한 프로젝트에 쌓인 자료를 읽고')) { calls.interview += 1; return FIRST }
-  if (sys.includes('목표 초안의 뼈대를 JSON')) { calls.draft.push(user); return part(DRAFT, shape) }
   if (sys.includes('목표가 자료에 분명히 나와 있는지')) { calls.fill += 1; return [...fillFinds].some((t) => user.includes(t)) ? part({ found: true, ...DRAFT, targets: [], evidence: [] }, shape) : { found: false } }
   if (sys.includes('사람에게 확인을 부탁할 것을')) {
     calls.update.push(user)
@@ -183,21 +182,16 @@ test.beforeAll(async ({ browser }) => {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify(r.body || { choices: [{ message: { role: 'assistant', content: r.content }, finish_reason: 'stop' }] }))
   }))
-  const agentPort = await listen(http.createServer(async (req, res) => {
-    const b = await bodyOf(req)
-    if (!req.url.startsWith('/chat/stream')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(req.url.startsWith('/chat/stop') ? '{"stopped":false}' : '[]') }
-    res.writeHead(200, { 'content-type': 'text/event-stream' })
-    if (b.conversation_id) res.write(`event: metadata\ndata: ${JSON.stringify({ conversation_id: b.conversation_id })}\n\n`)
-    await sleep(200)
-    res.write(`data: ${JSON.stringify({ type: 'done', content: '알려 주셔서 고마워요. 정리해 둘게요.' })}\n\n`)
-    res.end()
-  }))
+  // (the reading and the draft: the skill's steps through the real tools — what it hands in is FIRST and DRAFT)
+  const agent = await startGoalsAgent({ tools: () => `http://127.0.0.1:${S.apiPort}/mcp/folders`, other: () => '알려 주셔서 고마워요. 정리해 둘게요.', quotes: () => Object.values(SAID).flatMap((t) => t.split(/(?<=\.) /)),
+    first: () => { calls.interview += 1; return FIRST }, frame: (text) => { calls.draft.push(text); return DRAFT }, line: (row) => rowIn(DRAFT, row) })
+  servers.push(agent.server)
   GH = await startFakeGithub({ port: freePort(8975, 10) })
   GH.repo(REPO_OUT, { description: 'a sample skill', files: { 'README.md': '# value-one-pager\n', LICENSE: 'MIT License\n', 'SKILL.md': SKILL_MD, 'template.md': '# 한 장 자료\n' } })
   S = await startStack({ tenant: TENANT, apiFrom: PORTS[0], webFrom: PORTS[1], env: {
     PRO_LLM_BASE_URL: `http://127.0.0.1:${llmPort}/v1`, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off',
     PRO_LLM_MODEL: 'main-fake', PRO_LLM_FAST_MODEL: 'fast-fake', PRO_LLM_FRONT_MODEL: 'front-fake', PRO_LLM_ODDS_MODEL: 'fast-fake',
-    PRO_DEEPAGENTS_URL: `http://127.0.0.1:${agentPort}`, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE,
+    PRO_DEEPAGENTS_URL: agent.url, PRO_CONTEXT_ROUTER_URL: '', PRO_COMPLETION_URL: NOWHERE, PRO_MCP_HUB_URL: NOWHERE,
     PRO_JUDGE_URL: `http://127.0.0.1:${judgePort}/judge`, PRO_JUDGE_LLM: '0', PRO_EMBED_URL: '', PRO_TZ: 'Asia/Seoul',
     PRO_FOLDERS_GITHUB_STANDIN: GH.url, PRO_GOALS_OUTSIDE: '1',
     NODE_OPTIONS: `--import=${path.join(REPO, 'e2e/lib/goalsOutside.mjs')}`, GOALS_OUTSIDE_FILE: path.join(TMP, 'outside.json'), GOALS_OUTSIDE_LOG: path.join(TMP, 'out.log'),

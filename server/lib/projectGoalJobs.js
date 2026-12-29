@@ -75,11 +75,15 @@ async function stillThere(job, threadId) {
   return job
 }
 const kindOf = (j) => (j.input?.reread ? 'reread' : j.kind)
+// how long it may take in all, in seconds — told once it is known how many pieces there are to read (rules agent.about: what a reading took when it was measured) · null: not known
+const aboutOf = (j, R) => { const p = j.result?.parts, a = R.agent?.about; return a && isLive(j) && j.kind === 'start' && Array.isArray(p?.pieces) ? Math.round(a.base + a.piece * Math.max(0, p.pieces.length - (p.before?.length || 0))) : null }
+const since = (j) => Math.max(0, Math.round((Date.now() - new Date(j.created_at)) / 1000))
 const view = async (j) => {
   if (!j) return null
   const { stop, ...input } = j.input || {}
   const { rules: R } = await PG.goalsSkill(), { fails: _, ...progress } = j.progress || {}
-  return { id: j.id, kind: kindOf(j), status: j.status, progress, ...(stop && isLive(j) ? { stopping: true } : {}), seconds: Math.max(0, Math.round((Date.now() - new Date(j.created_at)) / 1000)),
+  const about = aboutOf(j, R)
+  return { id: j.id, kind: kindOf(j), status: j.status, progress, ...(stop && isLive(j) ? { stopping: true } : {}), seconds: since(j), ...(about ? { about } : {}),
     ...(j.kind === 'draft' ? { input: { ...input, first: S.shown(input.first, R) } } : {}), ...(j.status === 'done' || j.result?.draft ? { result: S.shown(j.result, R) } : {}), ...(j.status === 'failed' ? { error: { code: j.error, text: (WHY[j.error] || WHY.server)() } } : {}) }
 }
 export async function read(userId, threadId) {
@@ -87,8 +91,12 @@ export async function read(userId, threadId) {
   const j = await latest(threadId).catch(noTable)
   return { job: await view(j && await stillThere(j, threadId)) }
 }
-// what the panel says of it: { id, kind, status } — null when there is none (or the table is not there yet)
-export const brief = (threadId) => latest(threadId).then((j) => j && { id: j.id, kind: kindOf(j), status: j.status }, () => null)
+// what the panel says of it: { id, kind, status, error: the code of why it did not come, about · seconds: while it goes on } — null when there is none (or the table is not there yet)
+export const brief = (threadId) => latest(threadId).then(async (j) => {
+  if (!j) return null
+  const about = isLive(j) ? aboutOf(j, (await PG.goalsSkill()).rules) : null
+  return { id: j.id, kind: kindOf(j), status: j.status, ...(j.status === 'failed' ? { error: j.error } : {}), ...(about ? { about, seconds: since(j) } : {}) }
+}, () => null).catch(() => null)
 export const forget = (threadId) => q('delete from pro_project_goal_jobs where project_id=$1 and tenant_id=$2', [threadId, config.tenantId]).catch(() => {})
 
 // the work under way is another one than this set to be put in order — the project being read again, or another set, on another device: not taken for it, and said
