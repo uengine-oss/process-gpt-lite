@@ -176,8 +176,26 @@ test('F-LNS-03 로그인 화면: 아무것도 누르지 않는다 — 「답 기
   await expect(phoneH.locator('[data-test=notice-local-run]', { hasText: '실행 중' })).toHaveCount(0)
   await notice.scrollIntoViewIfNeeded()
   await shot(phoneH, '03-notice-390')
+  // the PC's link drops while it waits: the card and Home say that first; back again, they say what it waits for — still one notice
+  const line = phoneH.locator('[data-test=notice-local-run]').first()
+  const back = pc.link.connect.bind(pc.link)
+  pc.link.connect = () => {}
+  pc.link.ws.close()
+  await expect(c.locator('[data-test=local-run-text]')).toContainText('연결이 끊겼어요', { timeout: 15000 })
+  await expect(pill(c)).not.toHaveText('답 기다림')
+  await expect(line).not.toContainText('답 기다림')
+  // (one link only: a try of its own still due would make a second one of the same PC, and the two would keep replacing each other)
+  pc.link.connect = back
+  clearTimeout(pc.link.timer)
+  back()
+  await expect(pill(c)).toHaveText('답 기다림', { timeout: 20000 })
+  await expect(line).toContainText('답 기다림', { timeout: 15000 })
+  expect(await notices()).toHaveLength(1)
   await notice.getByText('답하러 가기').click()
   await expect(phoneH).toHaveURL(new RegExp('/routines/'))
+  // (opened, not answered: the notice stays)
+  await phoneH.waitForTimeout(800)
+  expect((await notices()).map((x) => x.seen)).toEqual([false])
   const pcard = card(phoneH, j.id)
   await expect(pcard.locator('[data-test=local-run-wait-keys]')).toBeVisible({ timeout: 20000 })
   expect(await noOverflow(phoneH)).toBe(true)
@@ -195,6 +213,8 @@ test('F-LNS-03 로그인 화면: 아무것도 누르지 않는다 — 「답 기
 })
 
 test('F-LNS-04 일하는 중 명령을 허락할지 물으면 「답 기다림」과 그 명령, 허락하면 다시 「실행 중」', async () => {
+  // (the card asks for the terminal a moment before the server has it: it asks again — it does not give up)
+  await desk.route('**/api/local-agents/jobs/*/term', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"이 실행에는 터미널이 없어요."}' }), { times: 1 })
   const j = await start(ACTS.test)
   const c = card(desk, j.id)
   await expect(pill(c)).toHaveText('답 기다림', { timeout: 30000 })

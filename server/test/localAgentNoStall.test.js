@@ -255,6 +255,25 @@ test('일하던 중 훅으로 알리지 않은 물음에 서면: 오래 조용�
   assert.equal(asked, n)
 })
 
+test('일하던 중 멈춘 화면을 읽는 모델이 답하지 못하면: 화면이 그대로여도 다시 읽고, 정한 횟수까지만', async () => {
+  const x = await run([])
+  R.waitJudge.fn = async () => ({ key: 'none', p: 0.95 })
+  let asked = 0; let fails = 2
+  R.waitJudge.stall = async () => { asked++; if (fails-- > 0) { if (fails) throw new Error('늦음'); return null } return { waits: true, p: 0.9, explain: '골라야 해요' } }
+  await x.tx([{ id: 't1', t: 'turn', at: new Date().toISOString(), state: 'start' }])
+  await x.pty([' Keep the old report?', ' › 1. Keep', '   2. Replace'])
+  await until(() => R.waitOf(x.S))
+  assert.equal(asked, 3)
+  const y = await run([])
+  asked = 0; fails = 1000
+  await y.tx([{ id: 't1', t: 'turn', at: new Date().toISOString(), state: 'start' }])
+  await y.pty([' Keep the old report?', ' › 1. Keep', '   2. Replace'])
+  await until(() => asked === LIMITS.stallJudgeMax, 5000)
+  await sleep(LIMITS.stallQuietMs * 4)
+  assert.equal(asked, LIMITS.stallJudgeMax)
+  assert.equal(R.waitOf(y.S), null)
+})
+
 test('CLI 가 훅으로 알린 물음(허락 · 고르기)도 「답 기다림」: 카드의 말, 한 번의 알림, 답하면 사라진다', async () => {
   R.waitJudge.fn = async () => ({ key: 'none', p: 0.95 })
   R.waitJudge.stall = async () => null

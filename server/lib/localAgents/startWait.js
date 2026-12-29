@@ -140,7 +140,9 @@ export async function judgeStall({ text, agent, userId, tenant, person = '' }) {
     const fence = crypto.randomBytes(6).toString('hex')
     const state = await stateOf({ agent, person, text, fence, name: 'local-turn-wait', fallback: '{person} 님의 컴퓨터에서 {agent}{ga} 일하던 중인데 화면이 한동안 그대로예요.\n\n[지금 화면]\n{screen}' })
     const r = await judge({ state, question: STALL_QUESTION(fence), options: STALL_OPTIONS, say: STALL_SAY })
-    const p = Number(r?.probabilities?.person) || 0
+    // (no answer — the model was slow or failed: not 'it works', the caller asks again)
+    if (!r?.probabilities) return null
+    const p = Number(r.probabilities.person) || 0
     return { waits: p >= 0.5, p, explain: r?.say || null }
   })
 }

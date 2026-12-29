@@ -96,6 +96,9 @@ async function act(choice) {
   // a plan's reminder from a mail (server lib/agenda/store.js sourceUrl): that mail's sheet
   const mail = /^\/pro\/mail\/(.+)$/.exec(String(props.n.url || ''))
   if (!choice && mail) { app.dismissNotification(props.n); return app.openMailCard({ mailId: decodeURIComponent(mail[1]) }, 'home').catch(() => {}) }
+  // a local agent waits for my answer (server lib/localAgents/needs.js): where its card is — the notice goes when the wait is
+  // over, not when it is opened (so before the branches below that put a notice away)
+  if (!choice && props.n.type === 'local_wait') { if (narrow.value) app.dockOpen = false; return router.push(props.n.url || '/chat') }
   // a message in a 1:1 or group room (process-gpt's chat trigger: '/chats?id=<room>') opens that room
   const room = /^\/chats\?id=([\w.:-]+)/.exec(String(props.n.url || ''))
   if (!choice && room) { app.dismissNotification(props.n); return team.openMessenger(room[1]) }
@@ -109,8 +112,6 @@ async function act(choice) {
   // a failed agent step (lib/stepRetry.js) opens its instance, where 「다시 시도」 is; a failed scheduled
   // run opens its task's run history (lib/missions.js)
   if (!choice && /^\/(projects|routines|settings)\//.test(String(props.n.url || ''))) { app.dismissNotification(props.n); return router.push(props.n.url) }
-  // a local agent waits for my answer (server lib/localAgents/needs.js): where its card is — the notice goes when the wait is over
-  if (!choice && props.n.type === 'local_wait') { if (narrow.value) app.dockOpen = false; return router.push(props.n.url || '/chat') }
   // a scheduled run's result opens the task's own conversation in the chat (server lib/missions.js chatUrl)
   if (!choice && /^\/chat\/c\/[^/?#]+$/.test(String(props.n.url || ''))) { app.dismissNotification(props.n); return router.push(props.n.url) }
   // a shared periodic task's request or news (server lib/teamJobs/service.js): the team page, at that task when it names one. Putting the card

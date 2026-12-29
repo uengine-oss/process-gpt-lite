@@ -471,7 +471,7 @@ const terminalDesk = (job) => deskCan(job, 'terminal')
 export function cardOf(job, { canSteer = null, canDelegate = null, worker = false, decide = null } = {}) {
   const live = ['running', 'offered'].includes(job.state)
   const why = STEER_WHY()
-  const need = N.needView(N.needOf(job))
+  const need = linkLost(job) ? null : N.needView(N.needOf(job))
   const steers = (job.steers || []).map((s) => ({ id: s.id, text: s.text, name: s.name, from: s.from?.name || null, suggestionId: s.from?.suggestionId || null, at: s.at, state: steerState(s), sent: !!s.sent, received: !!s.received,
     applied: s.applied || null, failed: !!s.failed, reason: s.failed ? why[s.reason] || s.reason || '' : null }))
   return {

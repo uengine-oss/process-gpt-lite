@@ -407,7 +407,9 @@ async function autoPress(S, lines, hash) {
   if (Date.now() - (S.inputAt || 0) < limits.handsMs) return {}
   if (!S.screen || !(limits.waitAutoMax > 0) || S.autoCount >= limits.waitAutoMax || S.asks.size) return {}
   // (the same screen again after a choice: it did not go on — the person's)
-  if (S.autoDone.has(hash) || S.autoFailed) return { tried: true }
+  if (S.autoDone.has(hash)) return { tried: true }
+  // (it could not go on from an earlier screen: the next ones are the person's too — a key is recommended)
+  if (S.autoFailed) return {}
   if (!spendReading(S)) return {}
   const from = Math.max(0, lines.length - WAIT_TEXT_LINES)
   const inputs = S.inputs
@@ -456,7 +458,9 @@ async function noteAuto(S, label, why) {
 // ---------- a turn gone quiet on a screen the CLI told nothing about ----------
 const inTurn = (S) => S.took && S.turnOn && !S.asks.size && !S.wait && !S.exited && !S.detached && sessions.get(keyOf(S.tenant, S.sid)) === S && find(S.tenant, S.kind, S.ref) === S
 async function readStall(S) {
-  if (!inTurn(S) || S.stallBusy || !S.screen) return
+  if (!inTurn(S) || !S.screen) return
+  // (a reading is under way: this one comes after it — the screen may not move again to ask for it)
+  if (S.stallBusy) { S.stallAgain = true; return }
   S.stallBusy = true
   try {
     const lines = await now(S)
@@ -468,11 +472,16 @@ async function readStall(S) {
       if (S.stallCalls >= limits.stallJudgeMax || !spendReading(S)) return
       S.stallCalls++
       try { j = await waitJudge.stall({ text: lines.slice(-WAIT_TEXT_LINES).map((l) => l.slice(0, WAIT_TEXT_COLS)).join('\n'), agent: S.agent, userId: S.userId, tenant: S.tenant }) } catch (e) { console.warn('[local-agents] quiet turn judge', e.message); j = null }
-      S.stallSeen.set(hash, j)
+      // (no answer: asked again after another quiet while — the screen stands still, so nothing else would ask; stallJudgeMax bounds it)
+      if (j) S.stallSeen.set(hash, j)
+      else S.stallAgain = true
     }
     if (!j?.waits || !(Number(j.p) >= limits.waitSure) || !inTurn(S) || hashOf(await now(S)) !== hash) return
     setWait(S, { lines: lines.slice(-40).map((l) => l.slice(0, 400)), explain: j.explain ? String(j.explain).slice(0, 240) : null, key: null, consent: true, limited: false, mid: true, at: new Date().toISOString(), hash })
-  } finally { S.stallBusy = false }
+  } finally {
+    S.stallBusy = false
+    if (S.stallAgain) { S.stallAgain = false; if (!S.quietTimer) armWait(S) }
+  }
 }
 
 // ---------- the conversation ----------
