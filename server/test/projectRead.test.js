@@ -72,7 +72,7 @@ const doc = (place, text) => ({ messageId: M1, kind: 'file', name: '계획.docx'
 const FINDS = [{ kind: 'task', text: '계약서 초안', from: told('계약서 초안을 써 줘') }, { kind: 'aim', text: '기록을 빨리 찾는다', from: doc('', '사흘에서 10분으로') }, { kind: 'task', text: '화면을 만든다', lead: '개발팀', starts: '2027-01-04', due: '2027-02-05', from: doc('표 1', '화면 | 개발팀') },
   { kind: 'date', text: '화면 끝', due: '2027-02-05', from: told('화면은 2월 5일까지') }, { kind: 'date', text: '모의 감사', due: '2027-04-16', from: doc('표 1', '모의 감사 | 4-16') }, { kind: 'date', text: '모의 감사', due: '2027-04-23', from: told('모의 감사는 23일') }, { kind: 'done', text: '도장을 찍음', from: told('도장은 1월 8일에 찍었어') }].map((c, i) => ({ id: `c${i + 1}`, ...c }))
 const ANSWER = { purpose: { text: '품질 기록을 빨리 찾는다', refs: ['c2', 'c99'] }, initiatives: [{ title: '기록 전산화', about: '', lead: '', refs: ['c3'], dated: [] }, { title: '근거 없는 과제', about: '', lead: '', refs: [], dated: [] }], prepare: [{ text: '계약을 맺었다', done: true, refs: ['c1', 'c7'], dated: [] }],
-  steps: [{ text: '화면을 만들었다', initiative: 1, lead: '개발팀', done: false, refs: ['c3', 'c4'], dated: ['c3', 'c4'] }, { text: '모의 감사를 마쳤다', initiative: 2, lead: '', done: false, refs: ['c5', 'c6'], dated: ['c5', 'c6'] }, { text: '지어낸 일', initiative: 0, lead: '', done: false, refs: ['c50'], dated: [] }], keep: [] }
+  steps: [{ text: '화면을 만들었다', initiative: 1, lead: '개발팀', done: false, refs: ['c3', 'c4'], dated: ['c3', 'c4'] }, { text: '모의 감사를 마쳤다', initiative: 2, lead: '', done: false, refs: ['c5', 'c6'], dated: ['c5', 'c6'] }, { text: '지어낸 일', initiative: 0, lead: '', done: false, refs: ['c50'], dated: [] }], keep: [], drop: [] }
 const digest = () => M.sorted(ANSWER, FINDS, K).digest
 test('GB-R-05 합치기', () => {
   const d = digest()
@@ -82,11 +82,20 @@ test('GB-R-05 합치기', () => {
   assert.deepEqual([d.prepare[0].proof, [...M.onlyPrepare(d)]], ['c7', ['c1', 'c7']])
   assert.deepEqual(M.conflictsOf(d).map((c) => [c.title, c.dates.length]), [['모의 감사를 마쳤다', 2]])
   const { problems } = M.sorted(ANSWER, [...FINDS, { id: 'c8', kind: 'task', text: '교육', due: '2027-05-07', from: doc('', '교육') }], K)
-  assert.ok(problems.length === 3 && problems[0].includes('c99, c50') && problems[1].includes('근거 없는 과제 / 지어낸 일') && problems[2].endsWith(': c8'), JSON.stringify(problems))
+  assert.ok(problems.length === 3 && problems[0].includes('c99, c50') && problems[1].includes('근거 없는 과제 / 지어낸 일') && problems[2].endsWith(': c8 교육'), JSON.stringify(problems))
   // sent in parts: put together, and the same thing sent again takes the place of the one before
   const [one, two] = [{ ...ANSWER, steps: ANSWER.steps.slice(0, 1) }, { steps: [{ ...ANSWER.steps[0], lead: '품질팀' }, ANSWER.steps[1]], keep: ['c2'], skip: ['r4'] }], all = M.added(M.added(null, one), two)
   assert.deepEqual([all.purpose.text, all.initiatives.length, all.steps.map((x) => x.lead), all.keep, all.skip], [ANSWER.purpose.text, 2, ['품질팀', ''], ['c2'], ['r4']])
   assert.equal(M.sorted({}, [], K).digest, null)
+  // a task that went into the purpose or among the rest is on no row: told, and put in by its own words when it is left out again; not to be done is said (drop)
+  const late = { id: 'c8', kind: 'task', text: '교육을 마친다', lead: '교육팀', starts: '2027-05-03', due: '2027-05-07', from: doc('', '교육') }, all8 = [...FINDS, late], hid = { ...ANSWER, purpose: { text: '교육을 마친다', refs: ['c8'] }, keep: ['c8'] }
+  assert.ok(M.sorted(hid, all8, K).problems.at(-1).includes('c8') && !M.sorted(hid, all8, K).digest.steps.some((x) => x.due === '2027-05-07'))
+  const put = M.sorted(hid, all8, K, { fill: true })
+  assert.deepEqual([put.filled, put.digest.steps.filter((x) => x.due === '2027-05-07').map((x) => [x.text, x.lead, x.starts])], [['c8'], [['교육을 마친다', '교육팀', '2027-05-03']]])
+  assert.ok(!M.sorted({ ...hid, drop: ['c8'] }, all8, K).problems.some((x) => x.includes('c8')) && !M.sorted({ ...hid, drop: ['c8'] }, all8, K, { fill: true }).filled)
+  // never put in order at all: what was found, as it was found
+  const as = M.plain([...all8, { ...late, id: 'c9' }], K)
+  assert.deepEqual([as.purpose.text, as.steps.map((x) => x.text), as.keep], ['', ['계약서 초안', '화면을 만든다', '교육을 마친다'], ['c2']])
 })
 
 const setOf = () => ({ wires: RULES.wires.map((w) => ({ id: `id-${w.key}`, key: w.key, levels: w.levels.ko.map((n) => ({ checks: [{ text: `「${n}」 확인` }] })) })), targets: { ms1: { 'id-result': 2 }, gone: { 'id-work': 1 } } })

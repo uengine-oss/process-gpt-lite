@@ -651,7 +651,16 @@ export async function material({ user, threadId, R, mode, after = null, start = 
 // one milestone ahead as the model reads it, wherever it is named
 export const msLine = (x) => `${x.key} · ${x.date}${x.end ? ` ~ ${x.end}` : ''} · ${x.title}`
 export const wireTable = (R) => `${L('줄과 단계', 'Wires and levels')}:\n${arr(R.wires).map((w) => `- ${w.key} · ${say(w)}: ${(isEn() ? w.levels.en : w.levels.ko).map((x, i) => `${i + 1} ${x}`).join(' → ')}`).join('\n')}`
-const ask = (sk, call, name, blocks) => call(promptOf(sk, name), blocks.join('\n\n'), { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: sk.rules.maxTokens, effort: 'low', timeoutMs: sk.rules.timeoutMs })
+// (an answer that is no JSON object is asked for again, a set number of times: parts.unread)
+async function ask(sk, call, name, blocks) {
+  for (let left = sk.rules.parts?.unread ?? 2; ; left--) {
+    try {
+      const j = await call(promptOf(sk, name), blocks.join('\n\n'), { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: sk.rules.maxTokens, effort: 'low', timeoutMs: sk.rules.timeoutMs })
+      if (isObj(j) || left <= 0) return j
+    } catch (e) { if (e.llm !== 'unread' || left <= 0) throw e }
+    console.warn(`[goals] ${name}: the answer could not be read, asked again`)
+  }
+}
 const asked = (p) => p.catch((e) => { console.warn('[goals] model', e.message); return null })
 
 // (a role the model wrote with the name of someone in this project in it is not kept: a name is the person's to write)

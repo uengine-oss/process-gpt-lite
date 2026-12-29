@@ -249,6 +249,26 @@ test('GB-A-06 에이전트에 닿지 못할 때', { skip }, async () => {
   assert.equal((await row(x)).result, null)
 })
 
+test('GB-A-08 짧은 자료는 부탁에 함께 가고, 정리의 답이 끝내 오지 않아도 읽은 것은 남는다', { skip }, async () => {
+  let asked = ''
+  const x = await setup({ name: 'license' }), turn = x.agent.turn
+  x.agent.turn = (o) => { asked ||= o.message; return turn(o) }
+  let j = await go(x)
+  assert.deepEqual([j.status, [...new Set(x.agent.log.map((t) => t.name))], x.agent.log.filter((t) => t.name === 'goals_note').length], ['done', ['goals_note', 'goals_sort', 'goals_first'], j.result.read.chunks], '받으러 다니지 않는다')
+  assert.ok(asked.includes('20퍼센트 낮춰서') && asked.includes('2027-03-24') && asked.includes(PG.promptOf(sk, 'read').slice(0, 40)) && !asked.includes('비공개'))
+  // the answer that puts it in order breaks every time (an answer that is no JSON never reaches the tool)
+  const y = await setup({ name: 'license' })
+  let sorts = 0
+  model.answer = (label) => { if (label === 'merge') { sorts += 1; throw Object.assign(new Error('not JSON'), { llm: 'unread' }) } return null }
+  j = await go(y)
+  assert.deepEqual([j.status, sorts > 1, j.result.partial, j.result.asks.length, (await row(y)).result.parts.digest.steps.filter((s) => s.due).length], ['done', true, true, R.interview.length, 5], '날짜가 있는 할 일 다섯은 그대로 있다')
+  // a task that was put into the purpose alone, twice: it is on its line all the same
+  const z = await setup({ name: 'license' })
+  model.answer = (label, text) => { if (label !== 'merge') return null; const a = mergeAnswer(text), last = a.steps.at(-1); return { ...a, purpose: { text: last.text, refs: last.refs }, keep: [...a.keep, ...last.refs], steps: a.steps.slice(0, -1) } }
+  j = await go(z)
+  assert.ok((await row(z)).result.parts.digest.steps.some((s) => s.due === '2027-03-24'))
+})
+
 test('GB-A-07 진짜 길로', { skip }, async () => {
   const tools = await startTools(), { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
   try {
@@ -271,6 +291,7 @@ test('GB-A-07 진짜 길로', { skip }, async () => {
     assert.ok(j.result.goals.length === 1 && j.result.unread.length === 0)
     const { metadata: m } = last
     assert.ok(last.message.startsWith(PG.promptOf(sk, 'agent').slice(0, 40)), '부탁은 회사 스킬의 글이다')
+    assert.deepEqual([m.agent_profile.id, m.agent_profile.skills], ['goals-draft', 'project-goals'])
     assert.ok(last.conversation_id.startsWith('goals-') && m.origin === 'pgpt-pro-goals' && last.user_uid === x.u.id)
     assert.deepEqual([m.allowed_tool_servers, m.allowed_tools, m.hidden_tool_servers.includes('pgpt-mail'), m.hidden_tool_servers.includes('pgpt-folders')], [[], ['goals_open', 'goals_step', 'goals_read', 'goals_note', 'goals_sort', 'goals_first', 'task'], true, false], '이 일의 도구와 나눠 맡기기만')
     assert.ok(listed.includes('goals_read') && listed.includes('folder_read'))

@@ -9,7 +9,7 @@ import { goalsSkill, promptOf } from '../../lib/projectGoals.js'
 
 const sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms) }), uniq = (x) => [...new Set(x)], all = (text, re) => uniq([...text.matchAll(re)].map((m) => m[1]))
 export class Refused extends Error {}
-export function fakeAgent(call, { on = {}, parallel = 4, log = [], via = null } = {}) {
+export function fakeAgent(call, { on = {}, parallel = 4, log = [], via = null, row: mine = '', handRows = null } = {}) {
   const turn = async ({ userId, conv, message, signal, onEvent }) => {
     const run = /\(run\): (\S+)/.exec(message)[1], sk = await goalsSkill(), R = sk.rules
     const tool = async (name, args = {}) => {
@@ -29,8 +29,16 @@ export function fakeAgent(call, { on = {}, parallel = 4, log = [], via = null } 
     // (told what is wrong with it: the same again — taken then for what stands)
     const hand = async (name, args) => { const r = await tool(name, args); return r.again ? tool(name, args) : r }
     try {
-      const open = await paged('goals_open'), step = /지금 할 것: (\S+)/.exec(open)[1], kind = /\(kind\): (\S+)/.exec(message)?.[1]
-      if (step === 'read') {
+      if (mine) return await writeRows([mine])
+      const open = /지금 할 것: /.test(message) ? message.slice(message.search(/^프로젝트 이름: /m)) : await paged('goals_open'), step = /지금 할 것: (\S+)/.exec(open)[1], kind = /\(kind\): (\S+)/.exec(message)?.[1]
+      // (short material came with the request: noted at once, and put in order from the numbers the notes give back)
+      const here = [...open.matchAll(/^## 조각 (\[(r\d+)\][\s\S]*?)(?=^## (?:조각 \[r\d+\]|정리의 쓰는 법))/gm)], given = step === 'read' && (here.length || open.includes('자료에서 찾은 것(번호'))
+      let next = step === 'first' || step === 'frame' ? open : ''
+      if (given) {
+        const found = (await Promise.all(here.map(async ([, text, piece]) => { await on.read?.(piece, text); const { found: f } = await think('read', `자료: ${text}`, readSchema()); const r = await tool('goals_note', { piece, found: (await on.note?.(piece, f)) ?? f }); return r.found || [] }))).flat()
+        const list = `${open.slice(open.lastIndexOf('자료에서 찾은 것(번호'))}\n${found.join('\n')}`
+        next = await hand('goals_sort', { ...await think('merge', list, M.mergeSchema()), skip: [], more: false })
+      } else if (step === 'read') {
         const todo = [...open.matchAll(/^- (r\d+) · (.*)$/gm)].filter((m) => !/· 읽음\(\d+\)$/.test(m[2])).map((m) => m[1])
         const one = async () => {
           for (let piece; (piece = todo.shift());) {
@@ -42,21 +50,26 @@ export function fakeAgent(call, { on = {}, parallel = 4, log = [], via = null } 
           }
         }
         await Promise.all(Array.from({ length: parallel }, one))
-        await hand('goals_sort', { ...await think('merge', await paged('goals_step', { step: 'sort' }), M.mergeSchema()), skip: [], more: false })
+        next = await hand('goals_sort', { ...await think('merge', await paged('goals_step', { step: 'sort' }), M.mergeSchema()), skip: [], more: false })
       }
-      const after = step === 'read' ? /지금 할 것: (\S+)/.exec(await paged('goals_open'))[1] : step
-      if (after === 'first') await hand('goals_first', await think('start', await paged('goals_step', { step: 'first' }), P.startSchema(R)))
+      const after = step !== 'read' ? step : /^받았다\. 이어서: (\S+)/.exec(typeof next === 'string' ? next : '')?.[1] || /지금 할 것: (\S+)/.exec(await paged('goals_open'))[1]
+      if (after === 'first') await hand('goals_first', await think('start', typeof next === 'string' && next ? next : await paged('goals_step', { step: 'first' }), P.startSchema(R)))
       if (after === 'match') await hand('goals_match', await think('new', await paged('goals_step', { step: 'match' }), { type: 'object' }))
       if (after === 'frame') {
-        const text = await paged('goals_step', { step: 'frame' }), at = text.indexOf('다가오는 마일스톤'), schema = P.frameSchema(R, { confirmed: all(text, /^- (g\d+): /gm).length, ms: all(text.slice(at), /^(k\d+) · \d/gm), items: all(text, /^- ([sp]\d+) · /gm) })
+        const text = next || await paged('goals_step', { step: 'frame' }), at = text.indexOf('다가오는 마일스톤'), schema = P.frameSchema(R, { confirmed: all(text, /^- (g\d+): /gm).length, ms: all(text.slice(at), /^(k\d+) · \d/gm), items: all(text, /^- ([sp]\d+) · /gm) })
         const j = await think('frame', text, schema)
         await hand('goals_frame', { ...j, wires: Object.entries(j.wires || {}).map(([wire, w]) => ({ wire, ...w })) })
       }
       if (['frame', 'rows'].includes(after)) {
         const rows = /남은 줄: (.*)/.exec(await paged('goals_open'))[1].split(', ').filter((k) => k !== '없음')
+        if (handRows) await handRows(rows)
+        else await writeRows(rows)
+      }
+      onEvent({ type: 'token', content: '끝' })
+      async function writeRows(rows) {
         const one = async () => {
           for (let row; (row = rows.shift());) {
-            const text = await paged('goals_step', { step: 'rows', row }), own = text.slice(text.lastIndexOf('이번에 쓸 줄')), planned = own.includes('이 줄에 놓을 일(')
+            const whole = await paged('goals_step', { step: 'rows', row }), text = whole.slice(whole.indexOf('goals_row 도구의 칸')), own = text.slice(text.lastIndexOf('이번에 쓸 줄')), planned = own.includes('이 줄에 놓을 일(')
             const names = all(text, /^- (k\d+) · \d/gm), dated = [...own.matchAll(/^l(\d+) .* — (?:(k\d+) · .*까지|마지막 마일스톤 뒤.*)$/gm)], n = dated.length || own.split('\n')[1].split(' → ').length
             const may = names.length ? Array.from({ length: n }, (_, i) => (dated.length ? [dated[i][2]].filter(Boolean) : names)) : null
             const plan = planned ? { initiatives: all(own, /^- (i\d+) · /gm), items: all(own, /^- ([sp]\d+) · /gm) } : null
@@ -68,7 +81,6 @@ export function fakeAgent(call, { on = {}, parallel = 4, log = [], via = null } 
         }
         await Promise.all(Array.from({ length: parallel }, one))
       }
-      onEvent({ type: 'token', content: '끝' })
     } catch (e) {
       if (signal.aborted) return
       if (!(e instanceof Refused)) onEvent({ type: 'error', message: `모델: ${e.message}` })

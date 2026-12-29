@@ -2,13 +2,15 @@
 // model is the one the environment names: PRO_LLM_BASE_URL · PRO_LLM_API_KEY · PRO_LLM_MODEL (PRO_LLM_AGENT_MODEL — another one for the agent). The same scoreboard as the way before it,
 // where the server read with the model itself (that one's: this file at commit 76b3ed36).
 //   . <env of a throwaway database>; node eval/goalsStart/read.mjs --deepagents <a copy of process-gpt-deepagents, its .venv in it> [--rooms contract,license,fair,big] [--runs 3] [--draft] [--again]
-//     [--max-calls 400] [--minutes 90] [--job-minutes 40] [--save <file>] [--log <file: what the agent service prints>] [--chat] · --model fake: no model and nothing spent — without --deepagents the agent is
+//     [--max-calls 400] [--minutes 90] [--job-minutes 40] [--save <file>] [--agent-effort <effort>] [--log <file: what the agent service prints>] [--chat] · --model fake: no model and nothing spent — without --deepagents the agent is
 //     played too (fakeAgent.mjs), with it the service is the real one and only its model is played (fakeAgentModel.mjs)
 // Measured for each run: how many of the tasks in the material were found with their dates (found), how many of those with other dates were told as such (differ),
 // whether a contract was taken for the purpose (told by one more call to the same model: 'judge'), the calls, the seconds, the tokens; tools: the agent's tool calls.
 //   --draft   once for each room, on to the board's ops: the tasks on it, and the contract among the first levels of the work's row
 //   --again   once more after one document changed: how many pieces were read again
 //   --max-calls   all calls to the model together, the pictures' too. Past it every call is refused here and nothing more is spent. --minutes: the same by the clock · --max-in: by the tokens sent (12,000,000)
+//   --save        keeps every call: when, how long, tokens (thinking apart), its model, the tools it called with what it gave them, its words; and where each missed task was lost (lost)
+//   --agent-effort low   puts that effort on the agent's calls on their way — to see what the agent service would gain from such a setting; the product cannot do it yet
 //   --chat        chat/completions for the agent's calls (default: /responses, which models that think need for tool calls)
 // Nothing of the model's words is printed but the purpose and the tasks missed (made-up projects). What it makes in the database it takes away.
 import crypto from 'node:crypto'
@@ -29,6 +31,23 @@ const py = typeof DA === 'string' ? path.join(path.resolve(DA), '.venv/bin/pytho
 const real = !!py || !fake
 if (real && !fs.existsSync(py)) { console.error('--deepagents <folder> is needed: a copy of the agent service with its .venv'); process.exit(2) }
 
+// what an answer came to: the tools it called with what it gave them, and its words (both shapes; the work's key is not kept)
+function saidOf(list) {
+  const calls = new Map(), add = (k, name, args) => { const x = calls.get(k) || { name: '', args: '' }; if (name) x.name = name; x.args += args || ''; calls.set(k, x) }
+  let text = '', thinking = 0
+  for (const x of list) {
+    let j
+    try { j = JSON.parse(x) } catch { continue }
+    const r = j.type === 'response.completed' ? j.response : j.object === 'response' ? j : null, m = j.choices?.[0]?.delta || j.choices?.[0]?.message
+    for (const o of r?.output || []) { if (o.type === 'function_call') add(o.call_id, o.name, o.arguments); if (o.type === 'message') text += (o.content || []).map((p) => p.text || '').join('') }
+    if (typeof m?.content === 'string') text += m.content
+    for (const [i, t] of (m?.tool_calls || []).entries()) add(t.index ?? i, t.function?.name, t.function?.arguments)
+    const u = r?.usage || j.usage
+    thinking = u?.output_tokens_details?.reasoning_tokens ?? u?.completion_tokens_details?.reasoning_tokens ?? thinking
+  }
+  const args = (s) => { try { const { run: _, ...a } = JSON.parse(s); return typeof a.description === 'string' ? { ...a, description: a.description.replace(/[\w-]{24}/g, '(run)') } : a } catch { return { unread: s.length } } }
+  return { thinking, tools: [...calls.values()].map((t) => ({ name: t.name, args: args(t.args) })), text }
+}
 // ---------- every call passes here: counted, timed, and refused past the limit ----------
 const log = []
 let played = null
@@ -45,6 +64,9 @@ const gate = http.createServer((req, res) => {
     log.push(c)
     const gone = new AbortController()
     res.on('close', () => { if (!res.writableEnded) gone.abort() })
+    Object.assign(c, { model: b.model, asked: raw.length })
+    // (--agent-effort: what the agent's calls would take at another effort — the service itself has no such setting)
+    if (agent && arg('agent-effort')) { if (to.endsWith('/responses')) b.reasoning = { ...b.reasoning, effort: arg('agent-effort') }; else b.reasoning_effort = arg('agent-effort') }
     if (agent && b.stream && to.endsWith('/chat/completions')) b.stream_options = { ...b.stream_options, include_usage: true }
     try {
       const r = await fetch(base + to, { method: req.method, headers: { 'content-type': 'application/json', authorization: req.headers.authorization || '' }, body: agent ? JSON.stringify(b) : raw, signal: gone.signal }), kept = []
@@ -53,6 +75,7 @@ const gate = http.createServer((req, res) => {
       const text = Buffer.concat(kept.map((x) => Buffer.from(x))).toString()
       // (its numbers: in the answer, or in the last of the events)
       for (const x of b.stream ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)) : [text]) { try { const j = JSON.parse(x), u = j.usage || j.response?.usage; if (u) Object.assign(c, { in: u.prompt_tokens || u.input_tokens || 0, out: u.completion_tokens || u.output_tokens || 0, cached: (u.prompt_tokens_details || u.input_tokens_details)?.cached_tokens || 0 }); if (j.choices?.[0]?.finish_reason === 'length' || j.response?.incomplete_details) c.cut = true } catch { /* not JSON: said by its status */ } }
+      Object.assign(c, saidOf(b.stream ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)) : [text]))
       Object.assign(c, { status: r.status, ms: Date.now() - t0 })
       res.end()
     } catch { Object.assign(c, { status: 0, ms: Date.now() - t0 }); if (res.headersSent) res.destroy(); else if (!gone.signal.aborted) send(502, '{"error":{"message":"the model could not be reached"}}') }
@@ -102,10 +125,18 @@ async function job(threadId, body) {
   while (['queued', 'running'].includes(j.status)) { await new Promise((ok) => { setTimeout(ok, 100) }); ({ job: j } = await J.read(me, threadId)) }
   await J._test.idle()
   await q('delete from pro_project_call_log where tenant_id=$1', [T])
+  const found = (await q('select found from pro_project_read_chunks where project_id=$1', [threadId])).flatMap((r) => (Array.isArray(r.found) ? r.found : []))
   const calls = log.slice(n), made = calls.filter((c) => !c.refused), its = made.filter((c) => c.name === 'agent')
-  return { j, digest: (await q('select result from pro_project_goal_jobs where project_id=$1', [threadId]))[0]?.result?.parts?.digest || null,
+  return { j, found, digest: (await q('select result from pro_project_goal_jobs where project_id=$1', [threadId]))[0]?.result?.parts?.digest || null,
     cost: { calls: made.length, refused: calls.length - made.length, agent: its.length, pictures: made.filter((c) => c.name === 'picture').length, cut: made.filter((c) => c.cut).length, seconds: +((Date.now() - t0) / 1000).toFixed(1),
       longest: +(Math.max(0, ...made.map((c) => c.ms || 0)) / 1000).toFixed(1), in: sum(made, 'in'), cached: sum(made, 'cached'), out: sum(made, 'out') } }
+}
+// where a missed task went: 'read' — no piece's notes have its days · 'purpose' · 'keep' — noted, and put only there · 'left' — noted, and on no line
+const lostAt = (t, found, d) => {
+  const notes = found.filter((f) => near(t, f))
+  if (!notes.length) return { at: 'read' }
+  const ids = (d?.cands || []).filter((c) => near(t, c)).map((c) => c.id), kept = (l) => (l || []).some((r) => ids.includes(r))
+  return { at: kept(d?.purpose?.refs) ? 'purpose' : kept(d?.keep) ? 'keep' : 'left', notes: notes.map((f) => `${f.kind} · ${f.text}`) }
 }
 const rows = [], tell = (x) => { rows.push(x); console.log(JSON.stringify(x)) }
 try {
@@ -114,15 +145,16 @@ try {
   for (const name of String(arg('rooms', 'contract,license,fair')).split(',')) {
     const room = await ROOMS[name](), at = await put({ q, userId: me }, room), files = new Map(room.files.map((f) => [f.name, f]))
     J._test.set({ deps: { bytes: at.bytes }, ...(!real ? { agent: fakeAgent(chatJson) } : {}) })
+    if (!rows.length) console.log(JSON.stringify({ models: { agent: process.env.PRO_LLM_AGENT_MODEL || config.llm.model, lite: rules.model || config.llm.frontModel }, ...rules.agent }))
     for (const chunk of nums(arg('chunk', K.chunkChars))) {
       Object.assign(K, { chunkChars: chunk })
       let last = null
       for (let i = 0; i < Number(arg('runs', 1)); i++) {
         await q('delete from pro_project_read_chunks where project_id=$1', [at.threadId])
-        const { j, digest: d, cost } = await job(at.threadId, { kind: 'start', fresh: true }), items = [...(d?.steps || []), ...(d?.initiatives || []), ...(d?.prepare || [])]
+        const { j, digest: d, found, cost } = await job(at.threadId, { kind: 'start', fresh: true }), items = [...(d?.steps || []), ...(d?.initiatives || []), ...(d?.prepare || [])]
         const has = (t) => items.some((x) => near(t, x) || x.conflict?.some((y) => near(t, y))), purpose = j.result?.purpose?.text || '', ends = await judge(purpose)
         last = j
-        tell({ room: name, chunk, run: i + 1, status: j.status, ...(j.error ? { error: j.error.code } : {}), tasks: room.tasks.length, found: room.tasks.filter(has).length, missed: room.tasks.filter((t) => !has(t)).map((t) => t.text), differ: room.tasks.filter((t) => t.also).length ? `${room.tasks.filter((t) => t.also && items.some((x) => x.conflict?.some((y) => y.due === t.also))).length}/${room.tasks.filter((t) => t.also).length}` : undefined,
+        tell({ room: name, chunk, run: i + 1, status: j.status, ...(j.error ? { error: j.error.code } : {}), tasks: room.tasks.length, found: room.tasks.filter(has).length, missed: room.tasks.filter((t) => !has(t)).map((t) => t.text), lost: room.tasks.filter((t) => !has(t)).map((t) => lostAt(t, found, d)), noted: found.length, differ: room.tasks.filter((t) => t.also).length ? `${room.tasks.filter((t) => t.also && items.some((x) => x.conflict?.some((y) => y.due === t.also))).length}/${room.tasks.filter((t) => t.also).length}` : undefined,
           purpose, ends, right: ends === room.aim, contractTaken: room.aim !== 'contract' && ends === 'contract', prepare: d?.prepare.length, ...cost, pieces: j.result?.read?.chunks, unread: j.result?.unread?.length, ...(j.result?.partial ? { partial: true } : {}) })
       }
       if (arg('draft') && last?.result?.mode === 'first') {

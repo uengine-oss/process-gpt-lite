@@ -27,7 +27,7 @@ export function mergeAnswer(user) {
   for (const y of c.filter((z) => z.dated)) { const s = steps.get(y.text) || { text: y.text, initiative: 0, lead: '', done: false, refs: [], dated: [] }; s.refs.push(y.id); s.dated.push(y.id); s.lead ||= y.lead; s.initiative ||= names.indexOf(y.about) + 1; steps.set(y.text, s) }
   const before = c.filter((y) => (y.kind === '할 일' && !y.dated) || y.kind === '이룬 것')
   return { purpose: { text: aim?.text || '', refs: aim ? [aim.id] : [] }, initiatives: names.map((title) => ({ title, about: `${title}을 이룬다`, lead: '', refs: c.filter((y) => y.about === title).map((y) => y.id), dated: [] })),
-    prepare: before.length ? [{ text: before[0].text, done: before.some((y) => y.kind === '이룬 것'), refs: before.map((y) => y.id), dated: [] }] : [], steps: [...steps.values()], keep: c.filter((y) => y.kind === '역할').map((y) => y.id) }
+    prepare: before.length ? [{ text: before[0].text, done: before.some((y) => y.kind === '이룬 것'), refs: before.map((y) => y.id), dated: [] }] : [], steps: [...steps.values()], keep: c.filter((y) => y.kind === '역할').map((y) => y.id), drop: [] }
 }
 // the frame's places and the lines' checkpoints, by the numbers they were asked for (schema: the request's own)
 export const placesOf = (schema) => (schema.properties.steps?.items.properties.step.enum || []).map((step, i) => ({ step, wire: 'result', level: 1 + (i % 4) }))

@@ -5,25 +5,29 @@ import http from 'node:http'
 import { fakeAgent } from './fakeAgent.mjs'
 import { readSchema } from '../../lib/projectRead.js'
 
-const BUNDLE = 5, words = (m) => (typeof m?.content === 'string' ? m.content : (m?.content || []).map((p) => p.text || '').join('\n'))
+const BUNDLE = 3, words = (m) => (typeof m?.content === 'string' ? m.content : (m?.content || []).map((p) => p.text || '').join('\n'))
 export function startAgentModel(call) {
   const works = new Map(), count = { requests: 0, handed: 0 }   // (works: by the key in the request — each is one agent's one turn)
   let n = 0
   // what one agent does: use([[name, args]…]) — the tool calls of one answer → the tools' words
   async function script(message, use) {
-    const run = /\(run\): (\S+)/.exec(message)[1], one = async (name, args) => (await use([[name, { run, ...args }]]))[0], mine = /^조각: (.*)$/m.exec(message)?.[1].split(', ')
+    const run = /\(run\): (\S+)/.exec(message)[1], one = async (name, args) => (await use([[name, { run, ...args }]]))[0], mine = /^조각: (.*)$/m.exec(message)?.[1].split(', '), row = /^줄: (.*)$/m.exec(message)?.[1]
     if (mine) {
-      for (const piece of mine) { const { found } = await call('', `자료: ${await one('goals_read', { piece })}\n\n답의 꼴: 도구의 칸`, { schema: { name: 'goals_read', schema: readSchema() } }); await one('goals_note', { piece, found }) }
+      const [, ...texts] = await use([['goals_step', { run, step: 'read' }], ...mine.map((piece) => ['goals_read', { run, piece }])])
+      const found = await Promise.all(texts.map((text) => call('', `자료: ${text}\n\n답의 꼴: 도구의 칸`, { schema: { name: 'goals_read', schema: readSchema() } })))
+      await use(mine.map((piece, i) => ['goals_note', { run, piece, found: found[i].found }]))
       return
     }
-    const open = await one('goals_open', {}), todo = /지금 할 것: read/.test(open) ? [...open.matchAll(/^- (r\d+) · (.*)$/gm)].filter((m) => !m[2].includes('· 읽음(')).map((m) => m[1]) : []
-    if (todo.length > BUNDLE + 1) {
+    const open = message, todo = /지금 할 것: read/.test(open) && !/^## 조각 /m.test(open) ? [...open.matchAll(/^- (r\d+) · (.*)$/gm)].filter((m) => !m[2].includes('· 읽음(')).map((m) => m[1]) : []
+    const handed = todo.length > 0
+    if (handed) {
       const bundles = []
       while (todo.length) bundles.push(todo.splice(0, BUNDLE))
       count.handed += bundles.length
       await use(bundles.map((b, i) => ['task', { subagent_type: 'general-purpose', description: `(run): ${run}\n조각: ${b.join(', ')}\n묶음 ${i + 1}` }]))
     }
-    await fakeAgent(call, { via: async (name, args) => { const [text] = await use([[name, args]]); return { content: [{ text }], isError: /^(Error|오류)/.test(text) } }, parallel: 1 }).turn({ message, signal: new AbortController().signal, onEvent: () => {} })
+    const handRows = row ? null : async (rows) => { count.handed += rows.length; await use(rows.map((r) => ['task', { subagent_type: 'general-purpose', description: `(run): ${run}\n줄: ${r}` }])) }
+    await fakeAgent(call, { row, handRows, via: async (name, args) => { const [text] = await use([[name, args]]); return { content: [{ text }], isError: /^(Error|오류)/.test(text) } }, parallel: 1 }).turn({ message: !handed ? message : message.slice(0, message.indexOf('프로젝트 이름: ')), signal: new AbortController().signal, onEvent: () => {} })
   }
   const server = http.createServer((req, res) => {
     let raw = ''
@@ -37,9 +41,18 @@ export function startAgentModel(call) {
           works.set(key, w)
           const next = () => { w.said = new Promise((ok) => { w.say = ok }) }
           next()
+          // (what is asked for together goes out in one answer)
+          let asked = []
+          const flush = () => {
+            if (w.wait || !asked.length) return
+            const now = asked, all = now.flatMap((a) => a.calls)
+            asked = []
+            w.wait = { calls: all, ok: (texts) => { next(); for (const a of now) a.ok(a.calls.map((c) => texts[all.indexOf(c)])); if (asked.length) setTimeout(flush, 30) } }
+            w.say({ tool_calls: all.map((c, index) => ({ index, ...c })) })
+          }
           script(message, (calls) => new Promise((ok) => {
-            w.wait = { calls: calls.map(([name, args]) => ({ id: `call_${++n}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })), ok: (texts) => { next(); ok(texts) } }
-            w.say({ tool_calls: w.wait.calls.map((c, index) => ({ index, ...c })) })
+            asked.push({ ok, calls: calls.map(([name, args]) => ({ id: `call_${++n}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) })
+            setTimeout(flush, 30)
           })).then(() => w.say({ content: '끝' }), (e) => w.say({ content: `오류 ${e.message}` }))
         }
         const got = new Map(b.messages.filter((m) => m.role === 'tool').map((m) => [m.tool_call_id, words(m)]))

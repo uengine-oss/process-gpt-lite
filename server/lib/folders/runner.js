@@ -12,8 +12,9 @@ export const RULES_EN = 'Read and change only the files in this folder. Do not u
 export const rules = () => L(RULES, RULES_EN)
 
 // signal: stops waiting (a verification's deadline); the agent's own turn is left to deepagents (stopAgent stops it too)
+// profile: the agent it runs as (metadata agent_profile) — its own name and rules in place of the general chat's
 // hide: the only tools this run gets, and those it must not (lib/agentMeta.js) · origin: who asked · onEvent: each event of its stream
-export async function runAgent({ jwt, user, conversationId, message, onText, onEvent, signal, hide = null, origin = 'pgpt-pro-folders' }) {
+export async function runAgent({ jwt, user, conversationId, message, onText, onEvent, signal, hide = null, origin = 'pgpt-pro-folders', profile = null }) {
   const res = await fetch(`${config.deepagentsUrl}/chat/stream`, {
     method: 'POST',
     signal,
@@ -23,7 +24,7 @@ export async function runAgent({ jwt, user, conversationId, message, onText, onE
       message: message + langInstruction(), message_uuid: crypto.randomUUID(), tenant_id: config.tenantId,
       user_uid: user.id, user_email: user.email, user_name: user.name, user_jwt: jwt,
       conversation_id: conversationId, stream: true,
-      metadata: agentMetadata({ client: 'pgpt-pro', origin, style: isEn() ? 'English, concise.' : 'Korean 해요체, concise.' }, hide),
+      metadata: agentMetadata({ client: 'pgpt-pro', origin, ...(profile ? { agent_profile: profile } : {}), style: isEn() ? 'English, concise.' : 'Korean 해요체, concise.' }, hide),
     }),
   })
   if (!res.ok) throw Object.assign(new Error(`deepagents ${res.status}${await refusal(res)}`), { http: res.status })

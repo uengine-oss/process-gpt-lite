@@ -313,13 +313,13 @@ test('PG-I-05 채우기: 초안만', { skip }, async () => {
   for (let i = 0; i < R.everyTurns; i++) await said(t3, 'user', `말 ${i}`)
   await PG.afterTurn({ user: me, threadId: t3 })
   assert.deepEqual([read.fill.length, await rows(t3)], [n1 + 2, 0])
-  // no usable answer: rests
+  // no usable answer, however often it is asked for again (rules parts.unread): rests
   const t4 = await room(me, '모델 실패')
   await said(t4, 'user', '견적')
-  script.fill.push('broken')
+  script.fill.push('broken', 'broken', 'broken')
   await PG.afterTurn({ user: me, threadId: t4 })
   await PG.afterTurn({ user: me, threadId: t4 })
-  assert.deepEqual([read.fill.length, await rows(t4), (await call(me, 'GET', `${t4}/goals`)).body.empty], [n1 + 3, 0, true])
+  assert.deepEqual([read.fill.length, await rows(t4), (await call(me, 'GET', `${t4}/goals`)).body.empty], [n1 + 2 + 1 + R.parts.unread, 0, true])
 })
 
 let B = null
@@ -365,9 +365,9 @@ test('PG-I-06 턴 뒤 제안', { skip }, async () => {
   assert.deepEqual([read.update.length, (await chips(tid)).length], [n1, 1])
   // a failing model rests
   await said(tid, 'user', '다음 이야기')
-  script.update.push('broken')
+  script.update.push('broken', 'broken', 'broken')
   await PG.update({ user: me, threadId: tid }); await PG.update({ user: me, threadId: tid })
-  assert.equal(read.update.length, n1 + 1)
+  assert.equal(read.update.length, n1 + 1 + R.parts.unread)
   PG._test.failedUntil.clear()
 })
 

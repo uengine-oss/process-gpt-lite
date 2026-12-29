@@ -140,7 +140,7 @@ export async function start({ user, threadId, sk, say, agent, step, deps, parts,
   const p = await readBy(agent, { kind: 'start', user, threadId, sk, got, step, deps, parts, alive })
   const { digest: d, unread } = p, m = await gather({ user, threadId, R, deps, d, got }), read = { ...m.seen, ...p.read, messages: got.chat.length }
   // (the first screen never came: what was put in order stands, and the skill's own questions)
-  const j = p.first || { purpose: null, goals: [], asks: [] }, first = readStart(d ? settled(j, d) : j, R, m.refs)
+  const j = p.first || { purpose: null, goals: [], asks: d ? arr(R.interview).map((t) => ({ id: t.id })) : [] }, first = readStart(d ? settled(j, d) : j, R, m.refs)
   if (!first) throw short(p)
   return { mode: 'first', ...first, purposeWas: m.intent, read, unread, ...(d ? { conflicts: M.conflictsOf(d), parts: { digest: d } } : {}), ...(p.first ? {} : { partial: true }) }
 }
@@ -156,7 +156,13 @@ async function readBy(agent, { kind, user, threadId, sk, got, step, deps, parts,
     begun = { pieces: Q.pieces.map((c) => [c.fp, c.id]), missed: Q.unread, before: [...had.keys()] }
     await tell({ step: 'files', files, file: 0, name: L('읽을 자료를 고르는 중', 'choosing what to read'), chunk: had.size, chunks: Q.pieces.length })
   }
-  const p = await agent({ kind, parts: begun, known })
+  let p = await agent({ kind, parts: begun, known })
+  // (read, and never put in order — an answer that would not come right however often it was asked for: what the pieces hold stands as it was found. Stopped in the middle
+  // of reading it is not that: it is told, and goes on from there when asked again)
+  if (kind === 'start' && !p.sorted && known.P && ['turns', 'time', 'error'].includes(p.why)) {
+    const all = await RD.reading(known.P, { before: p.before, why: () => (p.why === 'time' ? 'time' : 'skip') }), whole = known.P.pieces.every((c) => all.fps.has(c.fp)), digest = whole || p.why === 'time' ? M.plain(all.finds, sk.rules.read) : null
+    if (digest) p = { ...p, sorted: true, digest, read: all.read, unread: all.unread }
+  }
   // (nothing was read at all: a screen made of nothing is not shown — said, to be asked for again)
   if (!p.sorted || (!p.digest && !p.read.chunks && p.pieces?.length)) throw short(p.sorted && p.unread.some((u) => u.why === 'time') ? { why: 'time' } : p)
   return { ...p, digest: await M.fresh(p.digest, threadId) }

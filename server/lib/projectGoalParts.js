@@ -87,8 +87,10 @@ export function asker({ sk, call, max, used = 0, again = true, alive = () => tru
     const x = { ms: R.parts.callMs, ...o }
     try { return await once(x, true) } catch (e) {
       // (the shape itself may be what was refused: asked without it, also where nobody waits)
+      // (an answer that could not be read is asked for again, however long it took, a set number of times — a long answer is the one that breaks)
+      if (!e.over && e.llm === 'unread') { if ((x.tried = (x.tried || 0) + 1) <= (R.parts.unread ?? 2)) return say(x); throw e }
       const shape = e.llm === 'refused' && [400, 422].includes(e.http), gone = e.name === 'TypeError' && !!e.cause
-      if (e.over || !e.quick || !(shape || (again && (gone || ['refused', 'unread'].includes(e.llm))))) throw e
+      if (e.over || !e.quick || !(shape || (again && (gone || e.llm === 'refused')))) throw e
       return once(x, e.llm !== 'refused')
     }
   }
