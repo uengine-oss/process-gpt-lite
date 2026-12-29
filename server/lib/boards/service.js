@@ -9,7 +9,7 @@
 //     (lib/engine.js submitTodo — the same call as the instance page and the Home card's choice buttons), each with its own result.
 // Starting an instance is the existing POST /api/processes/:id/start with the definition's start form. A card opens its case at the step it
 // is in now (the work screen — /routines/<instId>/work, lib/boards/work.js — change process-board-first-workitem-view); the whole instance page
-// stays a link from there. The hub lists the processes with the most open cases first (PO 12-25 「진행 중인 건들이 많은 것 위주로 … 나열」), and
+// stays a link from there. The hub lists the process that moved most recently first (PO 12-27 「최근에 업데이트된 … 그것부터」 — rules.js hubOrder), and
 // a board or the hub can be filtered by a project the cases hang on (lib/boards/projects.js — its table, SQL 094, is the only one).
 import * as RF from '../stepUi/refs.js'
 import { config } from '../../config.js'
@@ -53,7 +53,7 @@ export async function listBoards(user, { project = '' } = {}, deps = {}) {
   // per instance took 2 s for 500 instances, change process-board-map-bpmn MB-I-06)
   const [counts, mineRows] = await Promise.all([
     q(`select lower(i.proc_def_id) as def, count(*) filter (where i.status::text <> 'COMPLETED')::int as open, count(*)::int as cases,
-         max(coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}')) filter (where i.status::text <> 'COMPLETED') as last
+         max(coalesce(i.updated_at, i.start_date at time zone '${ENGINE_TZ}')) as last
        from bpm_proc_inst i where i.tenant_id=$1 and i.proc_def_id is not null and not coalesce(i.is_deleted,false) and ${INVOLVED}
          and ($4::text[] is null or i.proc_inst_id = any($4::text[])) group by 1`, [T(), ...who(user), inProject]),
     q(`select lower(i.proc_def_id) as def, count(distinct i.proc_inst_id)::int as mine

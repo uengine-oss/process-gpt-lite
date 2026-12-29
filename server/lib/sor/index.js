@@ -12,8 +12,12 @@ import * as CK from './check.js'
 import * as B from './bind.js'
 import * as R from './rows.js'
 import * as S from './stats.js'
+import * as SV from './saved.js'
+import * as HI from './hints.js'
+import * as QU from './questions.js'
 import * as I from './issues.js'
 import * as TK from './talk.js'
+import { ask } from './ask.js'
 import * as OUT from './outside.js'
 import * as SH from './sheet.js'
 import * as OB from './outbox.js'
@@ -239,7 +243,7 @@ export async function namesToMatch(user, { table, column, into }) {
   const a = await R.open(user, null, table), b = await R.open(user, null, into, { w: a.w, cat: a.cat })
   if (!a.may.manage || !b.may.manage) throw err(403, L('테이블을 합치는 것은 두 테이블을 모두 관리하는 사람만 할 수 있어요.', 'Only someone who manages both tables can merge them.'), 'forbidden')
   const c = columnOf(a.t, column), title = titleOf(b.t)
-  if (!c || !isText(c.kind) || !title || a.t.id === b.t.id) throw err(422, L('글로 적은 이름이 든 칸을 골라 주세요.', 'Choose a column of names written as text.'), 'column')
+  if (!c || !isText(c.kind) || !title || a.t.id === b.t.id) throw err(422, L('글로 적은 이름이 든 열을 골라 주세요.', 'Choose a column of names written as text.'), 'column')
   return DB.tx(a.conn, { readOnly: true }, async (x) => {
     const names = (await x.query(`select btrim(${quoted(c.name)}) as text, count(*)::int as n from ${at(a.cat, a.t)} where nullif(btrim(${quoted(c.name)}), '') is not null group by 1 order by 2 desc, 1 limit 1001`)).rows
     const rows = (await x.query(`select id::text as id, ${quoted(title.name)}::text as name from ${at(a.cat, b.t)} where ${quoted(title.name)} is not null order by 2 limit 5000`)).rows
@@ -256,14 +260,15 @@ export async function installPack(procKey, pack) {
   return { ok: true }
 }
 // where a process's data is, for whoever draws a link to it → {id, state, title, url} | null
-// user: drawn for one person — whoever keeps the process goes to its settings, the others to the statistics when one of its own is theirs to see
+// The link opens this process's statistics (DG-01). user: drawn for one person — whoever keeps the process always has it, the others when one
+// of its statistics is theirs to see
 export async function linkFor(procKey, { kind = null, user = null } = {}) {
   try {
     const a = kind ? { kind, key: String(procKey) } : await B.kindOf(procKey), p = await B.processOf(a.kind, a.key)
     if (!p?.binding_version) return null
-    const at = { id: p.id, state: p.state, title: p.title, url: `/data?process=${p.id}` }
+    const at = { id: p.id, state: p.state, title: p.title, url: `/data?tab=stats&process=${p.id}` }
     if (!user || AC.keeps(await AC.who(user), p.proc_kind, p.proc_key)) return at
-    return (await S.saved(user, { kind: p.proc_kind, key: p.proc_key })).length ? { ...at, url: '/data?tab=stats' } : null
+    return (await SV.usedBy(user, { kind: p.proc_kind, key: p.proc_key })).length ? at : null
   } catch (e) { if (OB.missing(e)) return null; throw e }
 }
 export async function refsFor(user, x) { try { return await B.refsFor(user, x) } catch (e) { if (OB.missing(e)) return {}; throw e } }
@@ -283,5 +288,4 @@ export async function madeBy(user, { case: caseId, table }) {
   const row = (await DB.tx(a.conn, { readOnly: true }, (c) => c.query(`select row_id::text as id from ${quoted(DB.sysOf(a.conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [String(caseId), a.t.id]))).rows[0]
   return row ? { row: (await R.pick(user, null, table, { ids: [row.id] }, { w: a.w, cat: a.cat })).rows[0] || null } : { row: null }
 }
-export async function usual(user, tableId) { const a = await R.open(user, null, tableId); return a.may.sees === 'none' ? [] : S.usual(a.cat, a.t) }
-export { R as rows, S as stats, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }
+export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }

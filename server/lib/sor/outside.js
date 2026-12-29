@@ -74,7 +74,7 @@ export async function disconnect(user, id) {
   const conn = await DB.connection(id)
   if (conn.kind !== 'outside') throw err(400, L('회사 자료의 집은 끊을 수 없어요.', "The company's home can't be disconnected."), 'kind')
   const home = await DB.home(), used = home ? (await read(home)).tables.flatMap((t) => t.columns.filter((c) => c.far?.connection === conn.id).map((c) => `${t.label} · ${c.label}`)) : []
-  if (used.length) throw err(409, L(`이 자료를 가리키는 칸이 있어서 끊을 수 없어요: ${used.join(', ')}`, `Columns point to this data, so it can't be disconnected: ${used.join(', ')}`), 'used')
+  if (used.length) throw err(409, L(`이 자료의 항목을 고르는 열이 있어서 연결을 끊을 수 없어요: ${used.join(', ')}`, `Columns point to this data, so it can't be disconnected: ${used.join(', ')}`), 'used')
   await q('delete from pro_sor_connections where id=$1', [conn.id])
   await DB.forgetPool(conn.id)
   return { ok: true }

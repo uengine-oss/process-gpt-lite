@@ -78,7 +78,7 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
     if (kind === 'choice') { c.choices = choicesOf(raw.choices); if (!c.choices.length) throw bad(`「${label}」에서 고를 것을 적어 주세요.`, `List the choices of "${label}".`) }
     if (raw.far) { // the key of a row in another database: no foreign key can hold it, so it is looked up each time (outside.js)
       strict(raw.far, ['connection', 'table'], 'far')
-      if (kind !== 'text' || !UUID.test(String(raw.far.connection)) || !raw.far.table) throw bad('바깥 자료를 가리키는 칸이 올바르지 않아요.', 'The link to outside data is not valid.')
+      if (kind !== 'text' || !UUID.test(String(raw.far.connection)) || !raw.far.table) throw bad('바깥 자료의 항목을 고르는 열이 올바르지 않아요.', 'The link to outside data is not valid.')
       c.far = { connection: String(raw.far.connection), table: line(raw.far.table, 63) }
     }
     if (refd) c.ref = { table: refd.id, name: refd.name, on: 'id', constraint: `${t.name.slice(0, 20)}_${c.name.slice(0, 30)}_ref`, label: line(raw.ref_label, 60) || L(`${t.label}의 ${label}`, `${label} of ${t.label}`), valid: true }
@@ -197,7 +197,7 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
       if (raw.sensitive !== undefined) { c.sensitive = !!raw.sensitive; c.said = true }
       if (raw.ref_label !== undefined && c.ref) { c.ref.label = line(raw.ref_label, 60); sql.push(`comment on constraint ${quoted(c.ref.constraint)} on ${T(t)} is ${literal(JSON.stringify({ label: c.ref.label }))}`) }
       if (raw.choices !== undefined) {
-        if (c.kind !== 'choice') throw bad(`「${c.label}」은(는) 고르는 칸이 아니에요.`, `"${c.label}" is not a choice.`)
+        if (c.kind !== 'choice') throw bad(`「${c.label}」은(는) 다른 테이블의 행을 고르는 열이 아니에요.`, `"${c.label}" is not a choice.`)
         c.choices = choicesOf(raw.choices)
         if (!c.choices.length) throw bad(`「${c.label}」에서 고를 것을 적어 주세요.`, `List the choices of "${c.label}".`)
         const list = c.choices.map((y) => literal(y.value)).join(', ')
@@ -251,7 +251,7 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
       if (!isText(c.kind) || !title || into === t) throw bad('글로 적은 이름만 다른 테이블의 행으로 바꿀 수 있어요.', 'Only names written as text can become rows of another table.')
       const pairs = (Array.isArray(raw.matches) ? raw.matches : []).slice(0, 5000).map((m) => { strict(m, ['text', 'row'], 'matches'); if (m.row !== null && !/^[0-9a-f-]{36}$/i.test(String(m.row))) throw bad('이을 행이 올바르지 않아요.', 'The row to link is not valid.'); return { text: String(m.text), row: m.row } })
       const need = own(into).filter((y) => y.required && y !== title)
-      if (need.length && pairs.some((p) => !p.row)) throw bad(`「${into.label}」에는 꼭 채울 칸(${need.map((y) => y.label).join(', ')})이 있어서 이름만으로 새로 만들 수 없어요.`, `"${into.label}" has other required columns, so rows can't be made from names alone.`)
+      if (need.length && pairs.some((p) => !p.row)) throw bad(`「${into.label}」에는 꼭 채워야 하는 열(${need.map((y) => y.label).join(', ')})이 있어서 이름만으로 새 행을 만들 수 없어요.`, `"${into.label}" has other required columns, so rows can't be made from names alone.`)
       const n = newColumn(t, { label: line(raw.label, 60) || `${into.label}`, name: raw.name, ref: into.id, sensitive: c.sensitive })
       t.columns.push(n)
       const list = (rows) => rows.map((p) => `(${literal(p.text)}${p.row ? `, ${literal(p.row)}::uuid` : ''})`).join(', ')

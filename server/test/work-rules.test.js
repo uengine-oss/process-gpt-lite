@@ -8,7 +8,7 @@
 //   WR-U-06 앞 단계 산출물 탭: 낸 단계마다 하나(다시 돈 단계는 마지막 것) · 최근 것부터 · 양식의 칸 이름 · 순서 · 파일 · 결과 문서 · 메타 값 빼기 · 취소 · 이 단계 빼기
 //   WR-U-07 피드백: 엔진의 에이전트가 쓰는 단계인지 · 보낸 줄(Classic 꼴) · 버림은 관리자나 지금 단계를 맡은 사람(끝난 건 · 지도 건은 아님)
 //   WR-U-08 대화로 고친 값: 양식의 칸만 · 고르기는 보기만 · 숫자 · 파일 · 읽기 전용은 그대로
-//   WR-U-09 보드 목록 순서(진행 중 많은 순 · 최근 움직임 · 정의 순서) · 설명(Classic 변환기의 「process.description」은 설명이 아님)
+//   WR-U-09 보드 목록 순서(최근 움직임 · 진행 중 많은 순 · 정의 순서 · 건이 없으면 맨 뒤) · 설명(Classic 변환기의 「process.description」은 설명이 아님)
 //   cd server && node --test test/work-rules.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -154,8 +154,9 @@ test('WR-U-08 대화로 고친 값', () => {
 })
 
 test('WR-U-09 보드 목록 순서 · 설명', () => {
-  const order = hubOrder([{ id: 'a', open: 2, last: 10, order: 0 }, { id: 'b', open: 2, last: 50, order: 1 }, { id: 'c', open: 5, last: 1, order: 2 }, { id: 'd', open: 0, last: null, order: 3 }, { id: 'e', open: 0, last: null, order: 4 }])
-  assert.deepEqual(order.map((b) => b.id), ['c', 'b', 'a', 'd', 'e'])
+  const order = hubOrder([{ id: 'a', open: 2, last: 10, order: 0 }, { id: 'b', open: 2, last: 50, order: 1 }, { id: 'c', open: 5, last: 1, order: 2 }, { id: 'd', open: 0, last: null, order: 3 }, { id: 'e', open: 0, last: null, order: 4 },
+    { id: 'f', open: 0, last: 90, order: 5 }, { id: 'g', open: 3, last: 10, order: 6 }, { id: 'h', open: 2, last: 10, order: 7 }])
+  assert.deepEqual(order.map((b) => b.id), ['f', 'b', 'g', 'a', 'h', 'c', 'd', 'e'])
   assert.equal(DESCRIPTION_PLACEHOLDER, 'process.description')
   assert.equal(describe('process.description', {}), '')
   assert.equal(describe('', { description: 'process.description', shortDescription: { text: '출장비를 정산한다' } }), '출장비를 정산한다')

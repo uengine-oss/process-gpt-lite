@@ -13,7 +13,7 @@ const S = await import('../lib/sor/index.js'), OB = await import('../lib/sor/out
 const W = await world(), me = W.admin
 const garam = await W.person('윤가람', 'garam')
 await q(`insert into pro_role_assignments(tenant_id,proc_def_id,role,user_id,updated_by) values ($1,'*','총무',$2,$2)`, [TENANT, garam.id])
-const A = '물품 요청', B = '물품 확인', KEYS = ['p:kt-a', 'p:kt-b', 'p:kt-c', 'p:kt-d', 'p:kt-e', 'p:kt-f', 'p:kt-g']
+const A = '물품 요청', B = '물품 확인', KEYS = ['p:kt-a', 'p:kt-b', 'p:kt-c', 'p:kt-d', 'p:kt-e', 'p:kt-f', 'p:kt-g', ...'hijklmno'.split('').map((x) => `p:kt-${x}`)]
 G.seed(TENANT, {
   tasks: [{ key: A, role: '총무', n: 9, definition_md: `---\nrole: 총무\noutputs:\n  - name: 요청 기록\n---\n${A}(가상)` }, { key: B, role: '총무', n: 9, definition_md: `---\nrole: 총무\n---\n${B}(가상)` }],
   processes: KEYS.map((key) => ({ key, name: `물품(가상) ${key.at(-1)}`, tasks: [A, B], entries: [A], status: 'suggested', cases: 9 })),
@@ -189,4 +189,86 @@ test('KT-09 글 칸이 둘인 단계에서 칸 없이 낸 글은 짐작해 넣�
   const said_ = async () => (await S.issues.list(me, { process: c.id })).map((x) => [x.kind, x.source, x.step])
   assert.deepEqual(await said_(), [['loose', 'result', '적기']])
   await (await import('../lib/sor/bind.js')).checkDefinition(await now(c.id)); assert.equal((await said_()).length, 1, '정의를 다시 견주어도 닫히지 않는다')
+})
+
+// ---------- change title-after-saved-link: a person kept the moved linking on the screen that had no place for the case's name yet ----------
+// that screen: the steps as they were known then (no optional case name), one more column for the next step, the title's column linked to nothing
+const LATER = { step: actId(B), source: 'result' }
+async function keptThen(m, bundle, { version = 3, links = null, ignored = [], steps = null } = {}) {
+  const { snapshot } = await import('../lib/sor/bind.js'), known = steps || snapshot(SRC.asked((await SRC.stepsOf('map', bundle)).steps)), [b] = await q('select * from pro_sor_bindings where process_id=$1 and version=$2', [m.p.id, version - 1])
+  await S.apply(me, { ops: [{ op: 'add_column', table: m.t, column: { id: `${m.t}-n${version}`, label: `확인 결과 ${version}`, kind: 'longtext' } }] })
+  await q('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [m.p.id, version, JSON.stringify(links || [...b.links, { ...LATER, table: m.t, column: `${m.t}-n${version}` }]), JSON.stringify(b.tables), JSON.stringify(ignored), JSON.stringify(known), garam.id])
+  await q('update pro_sor_processes set binding_version=$2, def_change=null, def_checked_at=now() where id=$1', [m.p.id, version])
+  await OB.drain(m.p.id)
+}
+const FIVE = [...FOUR, { body: '컵 다섯', first: { [FIELD]: '컵 다섯' }, second: { result: '컵 확인함' }, ago: 5 }], WANT5 = [...WANT, ['건 · 컵 다섯', '컵 다섯']].sort((a, b) => (a[0] < b[0] ? -1 : 1))
+const bound = async (m) => (await q('select b.* from pro_sor_bindings b join pro_sor_processes p on p.id=b.process_id and p.binding_version=b.version where p.id=$1', [m.p.id]))[0]
+const needs = async (m) => (await S.issues.list(me, { process: m.p.id })).filter((x) => x.kind === 'need')
+
+test('KT-10 고치기 전 화면에서 사람이 저장한 이음 — 다섯 건이 건마다 한 줄이 되고, 저장한 다른 이음은 그대로다', async () => {
+  const d = await snapshotDef('onto_kth000000001'); for (const c of FIVE) await ran('p:kt-h', c)
+  const m = await movedLink(d, 'p:kt-h', '물품 저장 자료'); await keptThen(m, 'p:kt-h', { ignored: [{ step: actId(B), source: 'summary' }] })
+  await S.apply(me, { ops: [{ op: 'set_column', table: m.t, column: `${m.t}-n3`, label: '확인한 것' }] })
+  const was = await bound(m); assert.equal((await rows(m.t)).length, 0); assert.ok((await needs(m)).length >= 4)
+  // several servers at once, and again
+  await Promise.all([run(m.p.id), OB.tick({ only: m.p.id, tenant: TENANT, max: 1 }), OB.tick({ only: m.p.id, tenant: TENANT, max: 1 })]); for (let i = 0; i < 3; i++) await run(m.p.id)
+  assert.deepEqual(await said(m.t), WANT5); assert.equal((await rows(m.t)).find((r) => r['요청 내용'] === '컵 다섯')['확인한 것'], '컵 확인함')
+  const b = await bound(m)
+  assert.equal(b.version, 4, '새 판은 한 번만'); assert.deepEqual(b.links, [...was.links, { step: actId(A), source: '$case', table: m.t, column: `${m.t}-s` }]); assert.deepEqual([b.ignored, b.tables, b.confirmed_by], [was.ignored, was.tables, garam.id])
+  assert.deepEqual([(await now(m.p.id)).def_change, (await S.issues.list(me, { process: m.p.id })), (await S.binding(me, m.p.id)).counts.held], [null, [], 0])
+  assert.ok(!(await S.model(me)).places.flatMap((x) => x.tables).find((x) => x.id === m.t).waits)
+  // two at the very same moment, past the turn's own lease
+  await q('delete from pro_sor_bindings where process_id=$1 and version=4', [m.p.id]); await q('update pro_sor_processes set binding_version=3 where id=$1', [m.p.id])
+  const SN = await import('../lib/sor/snapshots.js'), at = await now(m.p.id); await Promise.all([SN.retitle(at), SN.retitle(at), SN.retitle(at)])
+  assert.deepEqual([(await now(m.p.id)).binding_version, (await bound(m)).links.length], [4, 3]); await run(m.p.id); assert.deepEqual(await said(m.t), WANT5)
+})
+test('KT-11 고치기 전 화면에서 여러 번 저장했어도 더 앞의 판에서 원래 제목을 찾고, 사람이 채운 제목은 덮지 않는다', async () => {
+  const d = await snapshotDef('onto_kti000000001'); for (const c of FOUR.slice(0, 2)) await ran('p:kt-i', c)
+  const m = await movedLink(d, 'p:kt-i', '물품 여러 번 자료'); await keptThen(m, 'p:kt-i'); await keptThen(m, 'p:kt-i', { version: 4 })
+  const [one] = await q(`select i.id from pro_sor_issues i join pro_po_cases c on c.id::text = i.case_id where i.process_id=$1 and i.kind='need' and i.state='open' and c.request->>'body'='의자 하나'`, [m.p.id])
+  await S.issues.answer(me, one.id, { take: 'fill', vals: { [`${m.t}-s`]: '사람이 적은 의자 제목' } }); await OB.deliver(m.p.id)
+  for (let i = 0; i < 3; i++) await run(m.p.id)
+  assert.deepEqual(await said(m.t), [['모니터 요청', '모니터 두 대'], ['사람이 적은 의자 제목', '의자 하나']]); assert.equal((await bound(m)).version, 5); assert.deepEqual(await needs(m), [], '같은 건에서 함께 기다리던 다른 단계의 값도 들어가고 물음이 닫힌다')
+  const chair = (await rows(m.t)).find((r) => r['요청 내용'] === '의자 하나'); assert.deepEqual([chair['확인 결과 3'], chair['확인 결과 4']], ['확인함', '확인함'])
+  // a person then takes the title out, on the screen that has it: theirs to say
+  const b = await S.binding(me, m.p.id); await S.confirm(me, { kind: b.kind, key: b.key, version: b.version, tables: b.tables, owns: b.owns, queries: [], ops: [], links: b.links.filter((l) => l.source !== '$case'), ignored: [] })
+  for (let i = 0; i < 2; i++) await run(m.p.id)
+  assert.deepEqual([(await bound(m)).version, (await bound(m)).links.some((l) => l.source === '$case')], [6, false])
+})
+test('KT-12 사람의 뜻이거나 가릴 수 없으면 바꾸지 않는다', async () => {
+  const same = async (m, why) => { const v = (await bound(m)).version; for (let i = 0; i < 2; i++) await run(m.p.id); assert.equal((await bound(m)).version, v, why) }
+  const make = async (x, label, o) => { const key = `p:kt-${x}`, d = await snapshotDef(`onto_kt${x}000000001`); await ran(key, FOUR[0]); const m = await movedLink(d, key, label); if (o) await keptThen(m, key, o(m)); return m }
+  // the title's column got another field on that screen
+  await same(await make('j', '물품 다른 칸 자료', (m) => ({ links: [{ step: actId(A), source: FIELD, table: m.t, column: `${m.t}-b` }, { ...LATER, table: m.t, column: `${m.t}-s` }] })), '제목 열에 사람이 다른 칸을 이었다')
+  // the table itself was taken out of the linking
+  await same(await make('k', '물품 뺀 테이블 자료', () => ({ links: [] })), '사람이 테이블을 이음에서 뺐다')
+  // the title may be empty there: nobody waits, and a person kept it so
+  const free = await make('l', '물품 빈 제목 자료', () => ({})); await S.apply(me, { ops: [{ op: 'set_required', table: free.t, column: `${free.t}-s`, required: false }] }); await same(free, '제목이 비어도 되는 테이블')
+  // before it was moved a person had taken the request's title out themselves, where it could be chosen
+  const own = await make('m', '물품 먼저 뺀 자료'), [v1] = await q('select * from pro_sor_bindings where process_id=$1 and version=1', [own.p.id])
+  await q('update pro_sor_bindings set version=version+10 where process_id=$1', [own.p.id]); await q('update pro_sor_bindings set version=1 where process_id=$1 and version=11', [own.p.id]); await q('update pro_sor_bindings set version=3 where process_id=$1 and version=12', [own.p.id])
+  await q('insert into pro_sor_bindings (process_id, version, links, tables, steps, confirmed_by) values ($1,2,$2,$3,$4,$5)', [own.p.id, JSON.stringify(v1.links.filter((l) => l.source !== 'subject')), JSON.stringify(v1.tables), JSON.stringify(v1.steps), me.id]); await q('update pro_sor_processes set binding_version=3 where id=$1', [own.p.id])
+  await keptThen(own, 'p:kt-m', { version: 4 }); await same(own, '옮기기 전에 사람이 제목을 뺐다')
+})
+test('KT-13 저장한 뒤 정의에 생긴 칸은 바로잡은 뒤에도 알린다', async () => {
+  const d = await snapshotDef('onto_ktn000000001'); await ran('p:kt-n', FOUR[0]); const m = await movedLink(d, 'p:kt-n', '물품 바뀐 자료')
+  const { snapshot, checkDefinition } = await import('../lib/sor/bind.js'), then = snapshot(SRC.asked((await SRC.stepsOf('map', 'p:kt-n')).steps)).map((s) => (s.id === actId(B) ? { ...s, fields: [] } : s))
+  await keptThen(m, 'p:kt-n', { steps: then, links: [{ step: actId(A), source: FIELD, table: m.t, column: `${m.t}-b` }] }); for (let i = 0; i < 2; i++) await run(m.p.id)
+  assert.deepEqual(await said(m.t), [['모니터 요청', '모니터 두 대']]); assert.equal((await bound(m)).version, 4)
+  assert.deepEqual((await checkDefinition(await now(m.p.id)))?.added.map((x) => [x.step, x.key]), [[actId(B), 'result']])
+})
+test('KT-14 행을 만든 직후 서버가 죽어도 같은 건의 나머지 값이 들어가고 물음이 닫힌다', async () => {
+  const d = await snapshotDef('onto_kto000000001'); for (const c of [FOUR[1], FIVE[4]]) await ran('p:kt-o', c)
+  const m = await movedLink(d, 'p:kt-o', '물품 멈춘 자료'); await keptThen(m, 'p:kt-o')
+  const dies = { afterCommit: async () => { throw new Error('서버가 죽었다') } }
+  // a person answers the first step's question, and the server stops once the row is written
+  const [one] = await q(`select i.id from pro_sor_issues i join pro_po_cases c on c.id::text = i.case_id where i.process_id=$1 and i.kind='need' and i.state='open' and c.request->>'body'='의자 하나' order by i.detail->>'at' limit 1`, [m.p.id])
+  await S.issues.answer(me, one.id, { take: 'fill', vals: { [`${m.t}-s`]: '사람이 적은 의자 제목' } }); await assert.rejects(OB.deliver(m.p.id, { hooks: dies }), /죽었다/)
+  assert.equal((await rows(m.t)).length, 1)
+  // then the linking is put right, and it stops again on the row the case's name makes
+  await (await import('../lib/sor/snapshots.js')).retitle(await now(m.p.id)); await OB.fill(m.p.id, { deep: true })
+  for (let i = 0; i < 3; i++) await OB.deliver(m.p.id, { hooks: dies }).catch(() => {})
+  for (let i = 0; i < 3; i++) await run(m.p.id)
+  assert.deepEqual((await rows(m.t)).map((r) => [r['제목'], r['요청 내용'], r['확인 결과 3']]).sort(), [['건 · 컵 다섯', '컵 다섯', '컵 확인함'], ['사람이 적은 의자 제목', '의자 하나', '확인함']])
+  assert.deepEqual(await S.issues.list(me, { process: m.p.id }), []); assert.equal((await S.binding(me, m.p.id)).counts.held, 0)
 })

@@ -13,7 +13,7 @@ import { L } from './say.js'
 import * as DB from './db.js'
 import * as SRC from './sources.js'
 import { owners } from './access.js'
-import { read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
+import { mustFill, read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
 import { quoted, valueOf, same, UUID } from './types.js'
 import { insertRow, updateRow } from './rows.js'
 import { names } from './was.js'
@@ -186,7 +186,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
   // — but the request's own text, handed in as the step was filled with it, says nothing new
   const was = p.proc_kind === 'map' && UUID.test(item.case_id) ? await linkedBefore(p.tenant_id, item.case_id, [...parts.keys()]) : null
   const asked = (tid, col, source) => was.links.some((l) => l.table === tid && l.column === col && l.step === 'intake') && !was.links.some((l) => l.table === tid && l.column === col && l.step === item.step_id && l.source === source)
-  const sys = quoted(DB.sysOf(conn)), held = [], joined = []
+  const sys = quoted(DB.sysOf(conn)), held = [], joined = [], there = [], back = []
   await DB.tx(conn, { act: { via: 'step', actor: item.actor, name, at: item.ended_at, case_id: item.case_id, step_id: item.step_id, step_name: item.step_name, key: item.key } }, async (c) => {
     const rowIn = async (tid, slot = '') => (await c.query(`select row_id from ${sys}.cases where case_id=$1 and table_id=$2 and slot=$3`, [item.case_id, tid, slot])).rows[0]?.row_id || null
     for (const tid of order) {
@@ -196,7 +196,11 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
       const o = owns.get(tid)
       // only the main process writes a table; another one only points to its rows
       if (!o || o.kind !== p.proc_kind || String(o.key).toLowerCase() !== String(p.proc_key).toLowerCase()) { say('not_owner', tid, null, { table: t.label, fields: labelled }); continue }
-      if (!(await c.query(`select ${sys}.receive($1, $2) as ok`, [`${item.key}:${tid}`, item.case_id])).rows[0].ok) continue
+      if (!(await c.query(`select ${sys}.receive($1, $2) as ok`, [`${item.key}:${tid}`, item.case_id])).rows[0].ok) {
+        // (written already, by a server that stopped before it could say so here: what waited for the row is told now)
+        if (slotOf(tid, item) === '' && await rowIn(tid)) { there.push(tid); back.push(tid) }
+        continue
+      }
       if (no.has(tid)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
       const slot = slotOf(tid, item)
       let row = await rowIn(tid, slot)
@@ -248,7 +252,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         // all at once; if the database will not take them, one by one, so that only what it refuses is left out
         if ((await tried(c, () => updateRow(c, cat, t, row, vals))).refused) for (const [col, v] of vals) if ((await tried(c, () => updateRow(c, cat, t, row, new Map([[col, v]])))).refused) say('bad', tid, col.id, { name: col.label, sent: v, sensitive: col.sensitive, refused: true }, row)
       } else {
-        const need = own(t).filter((x) => x.required && x.def === null && (vals.get(x) ?? null) === null)
+        const need = own(t).filter((x) => mustFill(x) && (vals.get(x) ?? null) === null)
         if (![...vals.values()].some((v) => v !== null)) { await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]]); continue }
         if (need.length) {
           // no row yet: what is missing may come with a later step. Nothing is lost — it waits, and the key is given back
@@ -274,6 +278,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         }
       }
       await c.query(`select ${sys}.hold_case($1, $2, $3, $4)`, [item.case_id, tid, slot, row])
+      if (slot === '') there.push(tid)
       await c.query(`select ${sys}.received($1, $2)`, [`${item.key}:${tid}`, [tid]])
     }
     // (told before the rows are kept: a crash in between tells again under the same key, and never loses it)
@@ -282,8 +287,17 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
     if (hooks.beforeCommit) await hooks.beforeCommit(c)
   })
   if (hooks.afterCommit) await hooks.afterCommit()
-  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload when payload->'values'->>'$case' is not null then jsonb_build_object('named', md5(payload->'values'->>'$case')) end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
+  // (before this one is marked as sent: a server that stops in between does all of it again, and it comes out the same)
+  if (back.length && early.length) {
+    const took = new Set((await DB.tx(conn, { role: 'own', readOnly: true }, (c) => c.query(`select key from ${sys}.inbox where key = any($1)`, [early.flatMap((e) => back.map((t) => `${e.key}:${t}`))]))).rows.map((r) => r.key))
+    for (const e of early) for (const t of back) if (took.has(`${e.key}:${t}`)) joined.push([e, t])
+  }
   for (const [e, tid] of joined) { await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and process_id=$2 and key like $3 and table_id=$4 and state='open'`, [p.tenant_id, e.process_id, `${e.key}:%`, tid]); await leave(e.process_id, e.key, tid) }
+  // the row is there: what waits of the same case after this one goes in too, and this one's own question is settled
+  if (there.length) await q(`update pro_sor_outbox set state='wait' where process_id=$1 and case_id=$2 and state='held' and seq > $3 and tables && $4::text[]`, [p.id, item.case_id, item.seq, there])
+  const settled = order.filter((t) => !held.includes(t)).map((t) => `${item.key}:${t}:need`)
+  if (settled.length) await q(`update pro_sor_issues set state='done', answered_at=now(), detail=detail - 'sent' - 'now' - 'was' where tenant_id=$1 and kind='need' and state='open' and key = any($2)`, [p.tenant_id, settled])
+  await q(`update pro_sor_outbox set state=$4, payload=case when $4='held' then payload when payload->'values'->>'$case' is not null then jsonb_build_object('named', md5(payload->'values'->>'$case')) end, sent_at=now() where process_id=$1 and todo_id=$2 and rev=$3`, [p.id, item.todo_id, item.rev, held.length ? 'held' : 'sent'])
   return { held: held.length, told: told.length }
 }
 // one table of a step that waits is settled (made by a later step, or not to be made). What the step has for its other tables goes on waiting;
@@ -401,6 +415,7 @@ let dayAt = 0
 export async function days() {
   if (Date.now() - dayAt < 30 * 60_000) return
   dayAt = Date.now()
+  await import('./saved.js').then((x) => x.sweep()).catch((e) => console.warn('[company data] clearing', e.message)) // (statistics put away 30 days ago, questions of 90)
   const list = served(), CH = await import('./change.js'), CK = await import('./check.js'), { upgrade } = await import('./provision.js'), homes = []
   for (const conn of await q(`select * from pro_sor_connections where kind <> 'outside' and state='on' and ($1::text[] is null or tenant_id = any($1))`, [list]).catch((e) => { if (missing(e)) return []; throw e })) {
     await withTenant(conn.tenant_id, async () => { await upgrade(conn); await CH.daily(conn, { copies: await CK.copies(conn) }); await CH.prune(conn); homes.push(conn); await (await import('./sheet.js')).clearCopies(); 

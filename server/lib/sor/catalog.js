@@ -20,6 +20,9 @@ from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 
 const said = (comment) => { try { const x = JSON.parse(comment); return x && typeof x === 'object' && !Array.isArray(x) ? x : {} } catch { return comment ? { label: String(comment).slice(0, 60) } : {} } }
 const SYSTEM = { id: 'uuid', created_at: 'timestamp with time zone', updated_at: 'timestamp with time zone' }
 
+// a column no row can be made without
+export const mustFill = (c) => c.required && c.def === null
+
 export async function read(conn, c = null) {
   const run = async (x) => (await x.query(SQL, [conn.schema_name])).rows
   const rows = c ? await run(c) : await DB.tx(conn, { role: 'own', readOnly: true }, run)
