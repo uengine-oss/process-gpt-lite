@@ -11,7 +11,9 @@
 // F-LA-01 서하린 (390px): the card — the model's line, the screen, 「윤태호님이 터미널에서 답해야 해요」, no keys; the 「터미널」 tab's dot
 // F-LA-02 윤태호 (390px): the keys, Enter recommended → pressed → the next screen (unsure: no recommendation) → 「터미널 보기」 → Enter
 //         from the card → the CLI takes the step's prompt: the card is gone for both, the prompt folded as 「단계 프롬프트」 without the
-//         wrapper; a process step's CLI started as before (acceptEdits — the 「권한 확인」 setting is for chat runs only)
+//         wrapper; the step's CLI started in the mode of the 「권한 확인」 setting (auto — change local-agent-no-stall)
+// (These screens are the person's to answer here: an older Claude Code that does not skip its first run (FAKE_TUI_NO_DEMO), and the server
+// choosing by itself turned off (PRO_LOCAL_WAIT_AUTO_MAX=0). With both on: local-agent-no-stall.spec.js.)
 // F-LA-03 a chat run still starting (output flowing — nothing read yet): the empty line points to 「터미널」, 「터미널 보기」 switches
 // F-LA-04 the chat run's first message: his own words as the bubble, 「넘겨준 내용 — 대화 요약 · 작업 폴더 안내」 folded, plain text, no wrapper
 // F-LA-05 an older desktop that does not mark the first message (the conversation's `first` taken out on the way): still folded — and in
@@ -80,7 +82,7 @@ test.beforeAll(async () => {
   model = await startModel()
   const M = `http://127.0.0.1:${model.address().port}/v1`
   S = await startStack({ tenant: 'localagent-wait', apiFrom: 8790, webFrom: 5190, env: {
-    PRO_LLM_BASE_URL: M, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '1', PRO_LOCAL_WAIT_QUIET_MS: '800',
+    PRO_LLM_BASE_URL: M, PRO_LLM_API_KEY: 'fake', PRO_LLM_KEYS: 'off', PRO_JUDGE_URL: '', PRO_JUDGE_LLM: '1', PRO_LOCAL_WAIT_QUIET_MS: '800', PRO_LOCAL_WAIT_AUTO_MAX: '0',
     PRO_DEEPAGENTS_URL: NOWHERE, PRO_COMPLETION_URL: NOWHERE, PRO_CONTEXT_ROUTER_URL: NOWHERE } })
   TH = await S.person('pro-rt-local-wait-t@uengine.org', '윤태호')
   HR = await S.person('pro-rt-local-wait-h@uengine.org', '서하린')
@@ -90,11 +92,11 @@ test.beforeAll(async () => {
   ;[main] = await S.api(TH.token, '/threads')
   inst = await S.instance('주간 회의 — 첫 실행(기다림)', [ACT], [TH, HR], { owner: TH.id })
   // (his Claude Code was never set up on this computer; it keeps a pasted message wrapped, as 2.1.332 does)
-  Object.assign(process.env, { FAKE_TUI_FIRST_RUN: '1', FAKE_TUI_PASTE_WRAP: '1' })
+  Object.assign(process.env, { FAKE_TUI_FIRST_RUN: '1', FAKE_TUI_NO_DEMO: '1', FAKE_TUI_PASTE_WRAP: '1' })
   pcT = await S.pc(TH, { name: '윤태호의 맥', settleMs: 1500 })
 })
 test.afterAll(async () => {
-  for (const k of ['FAKE_TUI_FIRST_RUN', 'FAKE_TUI_PASTE_WRAP', 'FAKE_TUI_SLOW_START']) delete process.env[k]
+  for (const k of ['FAKE_TUI_FIRST_RUN', 'FAKE_TUI_NO_DEMO', 'FAKE_TUI_PASTE_WRAP', 'FAKE_TUI_SLOW_START']) delete process.env[k]
   try { pcT?.stop() } catch { /* gone */ }
   if (S) {
     await S.q(`delete from pro_chat_agents where tenant_id=$1`, [S.tenant]).catch(() => {})
@@ -182,9 +184,9 @@ test('F-LA-02 윤태호(390px): 추천 키(Enter)를 누르면 다음 화면을 
   }
   // (the CLI's own record kept the wrapper — the view never shows it)
   expect(cliLog().some((x) => x.received && x.session)).toBe(true)
-  // a process step's run: acceptEdits as before, whatever the setting (it starts by itself and its prompt carries mail text)
+  // a process step's run: the person's setting too, auto when they chose nothing (local-agent-no-stall — before: acceptEdits)
   const start = cliLog().find((x) => Array.isArray(x.args) && x.kind === 'claude')
-  expect(start.args.join(' ')).toContain('--permission-mode acceptEdits')
+  expect(start.args.join(' ')).toContain('--permission-mode auto')
   await card(phoneT, job.id).scrollIntoViewIfNeeded()
   await shot(phoneT, 'la02-owner-taken')
   const done = await S.settled(todo, 60000)

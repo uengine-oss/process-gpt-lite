@@ -434,7 +434,7 @@ async function autoPress(S, lines, hash) {
 async function noteAuto(S, label, why) {
   const { asUser } = await import('../lang.js')
   const text = () => [label ? L(`시작 화면에서 「${label.slice(0, 80)}」 항목을 자동으로 골랐어요`, `Chose “${label.slice(0, 80)}” on a start-up screen automatically`)
-    : L('시작 안내 화면을 Enter 키로 자동으로 넘겼어요', 'Went past a start-up notice automatically with Enter'), String(why || '').slice(0, 160)].filter(Boolean).join(' — ')
+    : L('시작 안내 화면에서 자동으로 Enter를 눌러 넘겼어요', 'Went past a start-up notice automatically with Enter'), String(why || '').slice(0, 160)].filter(Boolean).join(' — ')
   const said = await asUser(S.userId, async () => text()).catch(() => text())
   const added = pushTx(S, [{ id: `auto-${crypto.randomUUID()}`, t: 'note', kind: 'auto', at: new Date().toISOString(), text: said }])
   if (added.length) broadcast(S, { type: 'tx', items: added }, 'tx')

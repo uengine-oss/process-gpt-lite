@@ -26,15 +26,15 @@ export function needView(need) {
   if (!need) return null
   if (need.kind === 'ask' && need.ask?.kind === 'permission') {
     const what = TOOL()[need.ask.tool] || cut(need.ask.tool, 60)
-    return { kind: 'permission', text: L(`${what}${josa(what, '을', '를')} 허락할지 정해 주세요${need.ask.brief ? `: ${cut(need.ask.brief, 100)}` : ''}`, `Allow it to ${what}?${need.ask.brief ? ` ${cut(need.ask.brief, 100)}` : ''}`) }
+    return { kind: 'permission', text: L(`${what}${josa(what, '을', '를')} 허락할까요?${need.ask.brief ? ` ${cut(need.ask.brief, 100)}` : ''}`, `Allow it to ${what}?${need.ask.brief ? ` ${cut(need.ask.brief, 100)}` : ''}`) }
   }
   if (need.kind === 'ask') return { kind: 'question', text: cut(need.ask?.questions?.[0]?.question, 160) || L('골라야 할 것이 있어요', 'There is something to choose') }
-  return { kind: 'screen', text: cut(need.explain, 160) || L('터미널 화면에서 골라야 할 것이 있어요', 'There is something to choose in its terminal') }
+  return { kind: 'screen', text: cut(need.explain, 160) || L('터미널 화면을 보고 답해 주세요', 'Look at its terminal and answer') }
 }
 export const needOf = (job) => (job?.state === 'running' ? R.find(T(), job.kind === 'chat' ? 'chat' : 'step', job.id)?.need || null : null)
 export const needText = (agent, v) => { const a = LABEL(agent); return L(`${a}${josa(a)} 답을 기다려요 — ${v.text}`, `${a} is waiting for an answer — ${v.text}`) }
 
-const SHORT = () => ({ permission: L('허락할지 정해 주세요', 'It asks for your permission'), question: L('물어보는 것이 있어요', 'It has a question'), screen: L('터미널 화면에서 골라야 할 것이 있어요', 'There is something to choose in its terminal') })
+const SHORT = () => ({ permission: L('허락할지 정해 주세요', 'It asks for your permission'), question: L('질문이 있어요', 'It has a question'), screen: L('터미널 화면을 보고 답해 주세요', 'Look at its terminal and answer') })
 /** the notice for the run's person: once while it waits (a server that came back finds the one it left) → the row's id or null */
 export async function notify(job, need, url) {
   const u = String(job.user_id)

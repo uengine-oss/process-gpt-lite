@@ -144,7 +144,7 @@ async function act(choice) {
     <p v-else-if="n.type !== 'workitem'" class="who">{{ kinds[n.type] || 'process-gpt' }} · {{ when }}</p>
     <p v-else class="who">{{ n.process }}<template v-if="n.role"> · {{ n.role }}</template> · {{ when }}</p>
     <p v-if="ctxShown" class="ctx">{{ ctxShown }}</p>
-    <p v-if="localRun" class="lrun" :class="localRun.state" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `실행 중${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
+    <p v-if="localRun" class="lrun" :class="[localRun.state, { need: localRun.need }]" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `${localRun.need ? '답 기다림' : '실행 중'}${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.need"> — {{ localRun.need.text }}</template><template v-else-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
     <!-- an invitation into a project: what accepting means — the room's earlier conversation and outputs are shown too (server lib/projectMembers.js invite) -->
     <p v-if="n.type === 'project_invite' && n.text" class="ctx" data-test="project-invite-says">{{ n.text }}</p>
     <!-- …and, before anyone accepts, what sharing the room means: what the AI brings in — whoever asked, from their own mail or drive too — everyone sees -->
@@ -210,7 +210,7 @@ async function act(choice) {
 .ctx.shared { display: block; -webkit-line-clamp: unset; overflow: visible; margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; }
 .lrun { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lrun .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--color-attention); flex: none; align-self: center; }
-.lrun.running .dot { background: #34c759; animation: pulse 1.6s ease-in-out infinite; }
+.lrun.running:not(.need) .dot { background: #34c759; animation: pulse 1.6s ease-in-out infinite; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .b { height: 36px; padding: 0 16px; border-radius: 18px; font-size: 15px; background: rgba(0, 0, 0, .06); color: var(--text-primary); }
 .b.main { background: var(--color-attention); color: #fff; }

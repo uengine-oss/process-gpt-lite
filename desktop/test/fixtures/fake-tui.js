@@ -33,7 +33,8 @@
 //   FAKE_TUI_PASTE_WRAP=1   a message that came as a bracketed paste is recorded as <pasted_content id="…">…</pasted_content>
 //   FAKE_TUI_PASTE_WRAP=id  as Claude Code 2.1.341 records it (the 2026-12-14 recording): the closing tag carries the id too —
 //                           <pasted_content id="df70">…</pasted_content id="df70">
-//                           (IS_DEMO=1 in its environment: it skips them, its config stays as it is — 2.1.332 · 2.1.350 · 2.1.358, 2026-12-29)
+//                           (IS_DEMO=1 in its environment: it skips them, its config stays as it is — 2.1.332 · 2.1.350 · 2.1.358, 2026-12-29;
+//                           FAKE_TUI_NO_DEMO=1: one that does not know it)
 //   FAKE_TUI_DEFAULT_ASK=1  2.1.358: started with --permission-mode auto | acceptEdits while the settings in force name another defaultMode, it
 //                           asks right after SessionStart 「Make auto mode your default permission mode?」 — what is pasted then is lost, Enter
 //                           takes 「Yes」 and writes defaultMode into its settings.json ({defaultAsk} in the log); the session's --settings with
@@ -417,7 +418,7 @@ async function onboarding() {
   const file = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(require('node:os').homedir(), '.claude'), '.claude.json')
   const conf = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {} } catch { return {} } }
   if (conf().hasCompletedOnboarding) return
-  if (process.env.IS_DEMO) { log({ session, onboarding: 'skipped' }); return }
+  if (process.env.IS_DEMO && process.env.FAKE_TUI_NO_DEMO !== '1') { log({ session, onboarding: 'skipped' }); return }
   const enter = () => new Promise((r) => { onTrust = r })
   log({ session, onboarding: 'theme' })
   screen('\x1b[2J\x1b[H\x1b[38;5;174m ✻ Welcome to Claude Code v2.1.332\x1b[0m\n\n Let\'s get started.\n\n \x1b[1mChoose the text style that looks best with your terminal\x1b[0m\n'
