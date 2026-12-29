@@ -46,18 +46,18 @@ const more = () => cols.value.push({ label: '', kind: 'text', words: '', to: '',
     <template v-else>
       <div class="g"><label class="fld"><b>테이블 이름</b><input v-model="t.label" placeholder="예: 고객" data-testid="data-table-label" /></label><label class="fld"><b>무엇을 담나</b><input v-model="t.desc" placeholder="예: 거래하는 회사" /></label>
         <label class="fld"><b>누가 보나</b><select v-model="t.see" data-testid="data-table-see"><option v-for="(l, k) in SEE" :key="k" :value="k">{{ l }}</option></select></label><label v-if="t.see === 'roles'" class="fld"><b>역할</b><input v-model="t.roles" placeholder="쉼표로 나눠 적기" /></label>
-        <label v-if="table" class="fld"><b>이름으로 보일 칸</b><select v-model="t.title"><option v-for="c in cols.filter((x) => x.id && !x.gone)" :key="c.id" :value="c.id" data-no-i18n>{{ c.label }}</option></select></label></div>
-      <h2>칸</h2>
+        <label v-if="table" class="fld"><b>이름으로 보일 열</b><select v-model="t.title"><option v-for="c in cols.filter((x) => x.id && !x.gone)" :key="c.id" :value="c.id" data-no-i18n>{{ c.label }}</option></select></label></div>
+      <h2>열</h2>
       <div v-for="(c, i) in cols" :key="c.id || i" class="cl" :class="{ gone: c.gone }" data-testid="data-col">
-        <input v-model="c.label" :disabled="c.gone" placeholder="칸 이름" aria-label="칸 이름" data-testid="data-col-label" />
+        <input v-model="c.label" :disabled="c.gone" placeholder="열 이름" aria-label="열 이름" data-testid="data-col-label" />
         <select v-model="c.kind" :disabled="c.gone || (!!c.id && c.kind === 'ref')" aria-label="종류" data-testid="data-col-kind"><option v-for="[k, l] in KINDS" :key="k" :value="k" :disabled="!!c.id && k === 'ref'">{{ l }}</option></select>
         <select v-if="c.kind === 'ref' && !c.id" v-model="c.to" aria-label="어느 테이블" data-testid="data-col-ref"><option value="" disabled>어느 테이블의 행인가</option><option v-for="x in tables" :key="x.id" :value="`t ${x.id}`" data-no-i18n>{{ x.label }}</option><option v-for="x in outs" :key="x.v" :value="x.v" data-no-i18n>{{ x.label }}</option></select>
         <input v-else-if="c.kind === 'choice'" v-model="c.words" :disabled="c.gone" placeholder="고를 것(쉼표로 나눔)" aria-label="고를 것" data-testid="data-col-choices" />
         <input v-else-if="['number', 'money'].includes(c.kind)" v-model="c.unit" :disabled="c.gone" placeholder="단위(원 · 개)" aria-label="단위" /><span v-else />
         <span class="ks"><label class="ck"><input v-model="c.required" type="checkbox" :disabled="c.gone" />꼭 채움</label><label class="ck"><input v-model="c.sensitive" type="checkbox" :disabled="c.gone" />민감</label>
-          <button class="lk" :aria-label="c.gone ? '지우지 않기' : '칸 지우기'" @click="c.id ? (c.gone = !c.gone) : cols.splice(i, 1)">{{ c.gone ? '되살리기' : '지우기' }}</button></span></div>
-      <button class="b sm press" data-testid="data-col-add" @click="more">＋ 칸 더하기</button>
-      <p class="note">「민감」한 칸은 그 건에 함께한 사람과 관리하는 사람만 봐요. 다른 테이블의 행을 고르는 칸은 「다른 테이블의 행」으로 만들어요.</p>
+          <button class="lk" :aria-label="c.gone ? '지우지 않기' : '열 지우기'" @click="c.id ? (c.gone = !c.gone) : cols.splice(i, 1)">{{ c.gone ? '되살리기' : '지우기' }}</button></span></div>
+      <button class="b sm press" data-testid="data-col-add" @click="more">＋ 열 더하기</button>
+      <p class="note">「민감」으로 표시한 열은 그 건에 함께한 사람과 관리하는 사람만 봐요. 다른 테이블의 행을 고르는 열은 「다른 테이블의 행」으로 만들어요.</p>
       <p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p>
       <div class="row"><button class="b main press" :disabled="busy || !ops.length || !t.label.trim()" data-testid="data-table-see-plan" @click="see()">{{ busy ? '살펴보는 중…' : '바뀔 모습 보기' }}</button><button class="b press" @click="emit('close')">취소</button><span style="flex:1" /><button v-if="table" class="b bad press" data-testid="data-table-drop" @click="see([{ op: 'drop_table', table: table.id }])">테이블 지우기</button></div>
     </template>

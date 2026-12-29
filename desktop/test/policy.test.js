@@ -149,3 +149,19 @@ test('앱 창에서 여는 화면은 웹 앱 라우터의 경로 그대로 — �
   for (const u of ['https://acme.process-gpt.io/lite/auth/done#access_token=x', 'https://acme.process-gpt.io/lite/auth']) assert.equal(windowFor(u, company), 'none', u)
   for (const u of ['https://acme.process-gpt.io/lite/unknown-screen', 'https://acme.process-gpt.io/lite/robots.txt']) assert.equal(windowFor(u, company), 'child', u)
 })
+
+test('보드 · 데이터 · 패키지 화면의 링크도 앱 창에서(한 건으로 바로 가는 주소까지) — 바깥 링크 · /api/ · 파일은 그대로', () => {
+  const company = { server: 'https://acme.process-gpt.io/lite', authOrigins: [] }
+  const local = { server: 'http://localhost:18080', authOrigins: [] }
+  for (const p of ['/boards', '/boards/order', '/boards/map/sales', '/data', '/data/orders', '/data/orders/7?x=1#a', '/packages', '/packages/starter']) {
+    assert.equal(windowFor(`https://acme.process-gpt.io/lite${p}`, company), 'main', p)
+    assert.equal(windowFor(`http://localhost:18080${p}`, local), 'main', p)
+  }
+  for (const p of ['/api/boards', '/api/data/orders', '/api/packages/starter', '/boards.html', '/data.json', '/packages.zip', '/assets/data.js'])
+    assert.equal(windowFor(`https://acme.process-gpt.io/lite${p}`, company), 'child', p)
+  // the same names outside the Lite path are ProcessGPT's own; on another site, that site's
+  for (const p of ['/boards', '/data', '/packages']) {
+    assert.equal(windowFor(`https://acme.process-gpt.io${p}`, company), 'child', p)
+    assert.equal(windowFor(`https://example.com${p}`, company), 'outside', p)
+  }
+})

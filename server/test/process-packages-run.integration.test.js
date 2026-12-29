@@ -280,17 +280,18 @@ test('CPE-C-01 고객사 등록이 만든 고객을 영업의 고객 칸에서 �
   assert.deepEqual(deals.map((d) => [d.vals['deal-stage'], d.vals['deal-lost_why']]).sort(), [['care', null], ['lost', '지금은 하지 않기로 했어요']])
   assert.equal((await rowsOf(ADMIN, 't-customer')).length, 1, '영업은 고객을 만들지 않는다')
   // every statistic that came with it runs, for an administrator and for one who is in the cases
-  const list = await S.stats.saved(ADMIN, { kind: 'def', key: SALES.pid })
+  const list = await S.saved.usedBy(ADMIN, { kind: 'def', key: SALES.pid })
   assert.deepEqual(list.map((x) => x.name), SALES.pack.queries.map((x) => x.name))
   const run = async (who, name) => { const r = await S.stats.run(who, null, list.find((x) => x.name === name).plan); return Object.fromEntries(r.rows.map((x) => [x.labels.join('/'), x.values.map(Number)])) }
   for (const x of list) await S.stats.run(people[0], null, x.plan)
   assert.deepEqual(await run(ADMIN, '영업 단계별 수와 금액'), { 유지보수: [12, 1], 실주: [12, 1] })
   assert.deepEqual(await run(people[0], '고객별 금액'), { 가나정밀: [24, 2] })
   assert.deepEqual(await run(ADMIN, '받은 금액 합계'), { '': [24] })
-  // someone in no case sees no row of the deals, and the link leads nobody to settings that aren't theirs
+  // someone in no case sees no row of the deals, and the link leads everybody to this process's statistics (DG-01)
   assert.equal((await rowsOf(people[4], 't-deal')).length, 0); assert.equal((await rowsOf(people[4], 't-customer')).length, 1)
-  assert.equal((await S.linkFor(SALES.pid, { kind: 'def', user: people[0] })).url, '/data?tab=stats')
-  assert.match((await S.linkFor(SALES.pid, { kind: 'def', user: ADMIN })).url, /^\/data\?process=/)
+  const toStats = `/data?tab=stats&process=${(await S.linkFor(SALES.pid, { kind: 'def' })).id}`
+  assert.equal((await S.linkFor(SALES.pid, { kind: 'def', user: people[0] })).url, toStats)
+  assert.equal((await S.linkFor(SALES.pid, { kind: 'def', user: ADMIN })).url, toStats)
   const open_ = await q(`select kind, detail from pro_sor_issues where tenant_id=$1 and state='open' and kind <> 'same'`, [TENANT]); assert.deepEqual(open_, []) // (같은 이름의 기회 둘을 같은 것인지 묻는 것은 맞다)
 })
 
@@ -310,7 +311,7 @@ test('CPE-C-03 지도의 건도 같은 고객을 고르고 회사의 테이블�
     const inst = await begin(spec, kind); for (const [id, v] of path) await stepOn(spec, kind, inst, X.stepBy(spec, id), v ? X.stepBy(spec, id).ways.find((w) => w.value === v) : null)
     await settle()
     assert.equal((await rowsOf(ADMIN, table)).length, n + 1, spec.name); assert.equal((await rowsOf(ADMIN, kids)).length, k + 2, `${spec.name}: 할 때마다 한 줄`)
-    for (const x of await S.stats.saved(ADMIN, { kind: 'map', key: spec.mapKey })) assert.ok(!x.problem && await S.stats.run(ADMIN, null, x.plan), x.name)
+    for (const x of await S.saved.usedBy(ADMIN, { kind: 'map', key: spec.mapKey })) assert.ok(!x.problem && await S.stats.run(ADMIN, null, x.plan), x.name)
   }
   assert.deepEqual((await rowsOf(ADMIN, 't-ticket')).map((x) => x.vals['ticket-customer']), [c.id])
 })

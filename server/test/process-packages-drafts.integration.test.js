@@ -269,7 +269,7 @@ test('CPE-S-01 설치한 패키지의 건에서 회사 자료와 통계가 나�
   const settle = async () => { for (const p of await q('select id from pro_sor_processes where tenant_id=$1', [TENANT])) await OB.drain(p.id, { deep: true }) }
   await settle()
   assert.deepEqual(await q(`select kind, detail from pro_sor_issues where tenant_id=$1 and state='open'`, [TENANT]), [])
-  const own = async (who, s) => { const out = new Map(); for (const x of await S.stats.saved(who, { kind: 'def', key: s.pid })) { const r = await S.stats.run(who, null, x.plan); out.set(x.name, Object.fromEntries(r.rows.map((g) => [g.labels.join('/'), Number(g.values[0])]))) } return out }
+  const own = async (who, s) => { const out = new Map(); for (const x of await S.saved.usedBy(who, { kind: 'def', key: s.pid })) { const r = await S.stats.run(who, null, x.plan); out.set(x.name, Object.fromEntries(r.rows.map((g) => [g.labels.join('/'), Number(g.values[0])]))) } return out }
   // the team lead is in every case
   const sales = await own(people[1], SALES)
   assert.deepEqual(sales.get('영업 단계별 수와 금액'), { 수금: 74000000, '협상 · 견적': 18000000, 제안: 32000000, 실주: 25000000, '(비어 있음)': 0 })

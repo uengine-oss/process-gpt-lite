@@ -1,12 +1,14 @@
 <script setup>
 // 회사 자료 (change process-system-of-record): 회사의 업무 자료가 있는 실제 테이블.
 //   /data              테이블 그림(PC: 그림 + 옆에서 말로 고치고 묻기, 휴대폰: 목록) · 통계 · 확인할 것 · 바뀐 기록 (?tab=)
+//                      맨 위의 묻는 칸(DataAsk)은 어느 탭에서나 있다. ?process= 그 프로세스의 통계만 (보드와 패키지의 링크 · 옛 주소). 설정은 저절로 뜨지 않는다
 //   /data/:table       그 테이블의 행        /data/:table/:row   행 하나와 이어진 자료        ?c= 바깥 자료의 연결
 // 서버: routes/sor.js — 그림은 볼 때마다 DB 에서 읽는다. 누가 무엇을 보고 고치는지는 서버가 정하고, 화면은 받은 것으로 단추만 고른다.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import DataDiagram from '../components/data/DataDiagram.vue'
+import DataAsk from '../components/data/DataAsk.vue'
 import DataTalk from '../components/data/DataTalk.vue'
 import DataRows from '../components/data/DataRows.vue'
 import DataRow from '../components/data/DataRow.vue'
@@ -25,14 +27,14 @@ import '../components/data/data.css'
 
 const route = useRoute(), router = useRouter(), app = useApp()
 const table = computed(() => (route.params.table ? String(route.params.table) : '')), row = computed(() => (route.params.row ? String(route.params.row) : ''))
-const TABS = ['map', 'stats', 'issues', 'changes'], tab = computed(() => (TABS.includes(route.query.tab) ? route.query.tab : 'map')), go = (t) => router.replace({ query: t === 'map' ? {} : { tab: t } })
-const m = ref(null), err = ref(''), after = ref(null), picked = ref(null), box = ref(null), menu = ref(false), talkOpen = ref(false), talk = ref(null), stats = ref(null), rows = ref(null), said = ref('')
+const TABS = ['map', 'stats', 'issues', 'changes'], tab = computed(() => (TABS.includes(route.query.tab) ? route.query.tab : route.query.process ? 'stats' : 'map')), only = computed(() => (tab.value === 'stats' && route.query.process ? String(route.query.process) : null)), go = (t) => router.replace({ query: t === 'map' ? {} : { tab: t } })
+const m = ref(null), err = ref(''), after = ref(null), picked = ref(null), box = ref(null), menu = ref(false), talkOpen = ref(false), talk = ref(null), stats = ref(null), rows = ref(null), asks = ref(null), said = ref('')
 const narrow = ref(false), media = window.matchMedia('(max-width: 900px)'), fit = () => { narrow.value = media.matches }
 async function load() { try { m.value = await call('/data'); err.value = '' } catch (e) { err.value = e.message; if (e.status) m.value = null } }
 let timer = null
 // (the page as the app's first one: who I am, for the top bar — as BoardView does)
 // (what changed in the database itself shows by looking again — nothing is told to the screen)
-onMounted(() => { if (!app.me) api('/me').then((r) => { if (!app.me) app.me = r }).catch(() => {}); fit(); media.addEventListener('change', fit); load(); if (route.query.process) box.value = { kind: 'setup', process: String(route.query.process) }; timer = setInterval(() => { if (document.visibilityState === 'visible' && !box.value) load() }, 10000) })
+onMounted(() => { if (!app.me) api('/me').then((r) => { if (!app.me) app.me = r }).catch(() => {}); fit(); media.addEventListener('change', fit); load(); timer = setInterval(() => { if (document.visibilityState === 'visible' && !box.value) load() }, 10000) })
 onBeforeUnmount(() => { clearInterval(timer); media.removeEventListener('change', fit) })
 watch(table, () => { menu.value = false; talkOpen.value = false; after.value = null })
 const homeOf = computed(() => m.value?.places.find((p) => p.kind !== 'outside') || null), home = computed(() => homeOf.value?.tables || [])
@@ -40,12 +42,12 @@ const node = computed(() => { for (const p of m.value?.places || []) { const t =
 const here = computed(() => home.value.find((t) => t.id === table.value) || null), any = computed(() => (m.value?.places || []).some((p) => p.tables.length))
 const hints = computed(() => {
   const at = (ok) => home.value.flatMap((t) => t.columns.filter(ok).map((x) => ({ t, x })))[0], c = at((x) => x.ref), n = at((x) => x.kind === 'money' || x.kind === 'number'), m = home.value.find((t) => !t.columns.some((x) => x.label === '메모' || x.name === 'memo'))
-  return (isEnglish ? [c && `${c.t.label} count by ${c.x.label}`, n && `Total ${n.x.label} of ${n.t.label}`, m && `Add a memo column to "${m.label}"`] : [c && `${c.x.label}별 ${c.t.label} 수`, n && `${n.t.label}의 ${n.x.label} 합계`, m && `「${m.label}」에 메모 칸을 더해 줘`]).filter(Boolean)
+  return (isEnglish ? [c && `${c.t.label} count by ${c.x.label}`, n && `Total ${n.x.label} of ${n.t.label}`, m && `Add a memo column to "${m.label}"`] : [c && `${c.x.label}별 ${c.t.label} 수`, n && `${n.t.label}의 ${n.x.label} 합계`, m && `「${m.label}」에 메모 열을 더해 줘`]).filter(Boolean)
 })
 function choose(t) { picked.value = t.id; if (narrow.value) router.push(linkTo({ ...t, connection: t.place?.connection })) }
 let quiet = null
 const edited = (r) => { box.value = null; said.value = r?.suggested ? '제안을 보냈어요. 관리하는 사람이 정하면 바뀌어요.' : r?.applied ? '바꿨어요. 「바뀐 기록」에서 되돌릴 수 있어요.' : ''; clearTimeout(quiet); if (said.value) quiet = setTimeout(() => (said.value = ''), 7000); load(); rows.value?.load?.() }
-const setUp = (r) => { if (!r?.stay) box.value = null; load(); if (route.query.process) router.replace('/data') }
+const setUp = (r) => { if (!r?.stay) box.value = null; load() }
 function links(x) { const p = m.value?.processes.find((y) => y.name === x.process && y.manage); if (p) box.value = { kind: 'setup', process: p.id } }
 // the process that fills the table on the screen
 const keeper = computed(() => { const o = here.value?.main; return o ? m.value.processes.find((p) => p.kind === o.kind && p.key.toLowerCase() === o.key.toLowerCase()) || null : null })
@@ -53,15 +55,16 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
 </script>
 
 <template>
-  <div class="dv"><TopBar />
+  <div class="dataview"><TopBar />
     <div class="page scroll"><div class="in">
       <DataRow v-if="row" :id="table" :key="`${table} ${row}`" :row="row" @changed="load" />
       <DataRows v-else-if="table" :id="table" ref="rows" :small="narrow" :info="here" :from="keeper" @links="box = { kind: 'setup', process: $event }" @edit="box = { kind: 'table', table: here }" @changed="load" />
       <template v-else>
         <div class="head"><router-link class="back" to="/boards" aria-label="프로세스 보드로">‹</router-link><div class="tt"><h1>데이터</h1><p class="sub">프로세스의 단계가 끝날 때마다 쌓이는 회사의 자료예요.</p></div>
           <button v-if="narrow && any" class="b main press" data-testid="data-ask" @click="talkOpen = true">말로 하기</button>
-          <div v-if="m?.keeps" class="mm"><button class="b press" :class="{ main: !any }" aria-haspopup="menu" :aria-expanded="menu" data-testid="data-add" @click="menu = !menu">＋ 더하기</button><div v-if="menu" class="mn" role="menu" @click="menu = false"><button role="menuitem" data-testid="data-add-process" @click="box = { kind: 'setup' }"><b>프로세스의 자료 쌓기</b><small>단계에서 적는 값이 저절로 들어가요</small></button><template v-if="m.admin"><button role="menuitem" data-testid="data-add-table" @click="box = { kind: 'table' }"><b>테이블 직접 만들기</b><small>칸을 정해서 빈 테이블을 만들어요</small></button><button v-if="home.length > 1" role="menuitem" data-testid="data-add-merge" @click="box = { kind: 'merge' }"><b>글로 적은 이름 잇기</b><small>겹쳐 적은 고객 이름을 한 테이블로 이어요</small></button><button role="menuitem" data-testid="data-add-connect" @click="box = { kind: 'connect' }"><b>다른 데이터베이스 연결</b><small>ERP 같은 시스템의 자료를 읽어 와요</small></button></template></div></div></div>
+          <div v-if="m?.keeps" class="mm"><button class="b press" :class="{ main: !any }" aria-haspopup="menu" :aria-expanded="menu" data-testid="data-add" @click="menu = !menu">＋ 더하기</button><div v-if="menu" class="mn" role="menu" @click="menu = false"><button role="menuitem" data-testid="data-add-process" @click="box = { kind: 'setup' }"><b>프로세스의 자료 쌓기</b><small>단계에서 적는 값이 저절로 들어가요</small></button><template v-if="m.admin"><button role="menuitem" data-testid="data-add-table" @click="box = { kind: 'table' }"><b>테이블 직접 만들기</b><small>열을 정해서 빈 테이블을 만들어요</small></button><button v-if="home.length > 1" role="menuitem" data-testid="data-add-merge" @click="box = { kind: 'merge' }"><b>글로 적은 이름 잇기</b><small>겹쳐 적은 고객 이름을 한 테이블로 이어요</small></button><button role="menuitem" data-testid="data-add-connect" @click="box = { kind: 'connect' }"><b>다른 데이터베이스 연결</b><small>ERP 같은 시스템의 자료를 읽어 와요</small></button></template></div></div></div>
         <p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p><p v-if="said" class="say" role="status">{{ said }}</p>
+        <DataAsk v-if="m || !err" ref="asks" :process="only" @saved="stats?.load?.()" />
         <nav v-if="m" class="tabs" role="tablist" aria-label="회사 자료"><button role="tab" :aria-selected="tab === 'map'" :class="{ on: tab === 'map' }" data-testid="data-tab-map" @click="go('map')">테이블</button><button role="tab" :aria-selected="tab === 'stats'" :class="{ on: tab === 'stats' }" data-testid="data-tab-stats" @click="go('stats')">통계</button><button role="tab" :aria-selected="tab === 'issues'" :class="{ on: tab === 'issues' }" data-testid="data-tab-issues" @click="go('issues')">확인할 것<i v-if="m.waiting" data-no-i18n>{{ m.waiting }}</i></button><button role="tab" :aria-selected="tab === 'changes'" :class="{ on: tab === 'changes' }" data-testid="data-tab-changes" @click="go('changes')">바뀐 기록<i v-if="m.asked" data-no-i18n>{{ m.asked }}</i></button></nav>
         <template v-if="m && tab === 'map'">
           <p v-for="p in m.processes.filter((x) => x.changed && x.manage)" :key="p.id" class="say warn">「<span data-no-i18n>{{ p.name }}</span>」의 단계나 칸이 바뀌었어요. <button class="lk" @click="box = { kind: 'setup', process: p.id }">이음 확인하기</button></p>
@@ -73,10 +76,10 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
               <DataDiagram :places="m.places" :after="after" :picked="picked" :small="narrow" @pick="choose" />
               <div v-if="m.processes.length || other.length" class="fo"><template v-if="m.processes.length"><span class="note">자료를 쌓는 프로세스</span><button v-for="p in m.processes" :key="p.id" class="b sm press" :disabled="!p.manage" data-testid="data-process" @click="box = { kind: 'setup', process: p.id }"><span data-no-i18n>{{ p.name }}</span><template v-if="p.state === 'off'">&nbsp;· 멈춤</template></button></template><template v-if="other.length && m.admin"><span class="note">연결한 데이터베이스</span><button v-for="p in other" :key="p.connection" class="b sm press" data-testid="data-place" data-no-i18n @click="box = { kind: 'connect', place: p }">{{ p.name }}</button></template></div></div>
             <aside v-if="!narrow || talkOpen" :class="{ over: narrow }"><header v-if="narrow"><b>말로 하기</b><button class="x press" aria-label="닫기" @click="talkOpen = false; after = null">✕</button></header>
-              <div v-if="node && !narrow" class="card pk" data-testid="data-picked"><div class="pt"><b data-no-i18n>{{ node.label }}</b><button class="x press" aria-label="고르지 않기" @click="picked = null">✕</button></div><p v-if="node.desc" class="sub" data-no-i18n>{{ node.desc }}</p><p class="sub"><span>보는 사람: </span><span>{{ SEE[node.see] }}</span></p><p v-if="node.main" class="sub"><span>관리: </span><span data-no-i18n>{{ node.main.name }}</span></p><p v-if="node.used_by?.length" class="sub"><span>골라 쓰는 곳: </span><span data-no-i18n>{{ node.used_by.map((u) => u.name).join(', ') }}</span></p><p v-if="node.waits" class="sub">{{ `${node.waits.n}건이 빈 칸을 기다리고 있어요.` }}</p><div class="row"><button class="b sm main press" data-testid="data-picked-rows" @click="router.push(linkTo(node))">자료 보기</button><button v-if="node.manage" class="b sm press" data-testid="data-picked-edit" @click="box = { kind: 'table', table: node }">고치기</button></div></div>
+              <div v-if="node && !narrow" class="card pk" data-testid="data-picked"><div class="pt"><b data-no-i18n>{{ node.label }}</b><button class="x press" aria-label="고르지 않기" @click="picked = null">✕</button></div><p v-if="node.desc" class="sub" data-no-i18n>{{ node.desc }}</p><p class="sub"><span>보는 사람: </span><span>{{ SEE[node.see] }}</span></p><p v-if="node.main" class="sub"><span>관리: </span><span data-no-i18n>{{ node.main.name }}</span></p><p v-if="node.used_by?.length" class="sub"><span>골라 쓰는 곳: </span><span data-no-i18n>{{ node.used_by.map((u) => u.name).join(', ') }}</span></p><p v-if="node.waits" class="sub">{{ `${node.waits.n}건은 값이 비어 있어 아직 테이블에 들어오지 못했어요.` }}</p><div class="row"><button class="b sm main press" data-testid="data-picked-rows" @click="router.push(linkTo(node))">자료 보기</button><button v-if="node.manage" class="b sm press" data-testid="data-picked-edit" @click="box = { kind: 'table', table: node }">고치기</button></div></div>
               <DataTalk ref="talk" class="t2" :focus="node" :connection="node?.outside ? node.connection : null" :hints="hints" @preview="after = $event" @changed="load" @saved="stats?.load?.()" /></aside></div>
         </template>
-        <DataStats v-else-if="m && tab === 'stats'" ref="stats" @ask="go('map'); talkOpen = true" />
+        <DataStats v-else-if="m && tab === 'stats'" ref="stats" :process="only" :title="m.processes.find((p) => p.id === only)?.name || ''" @ask="asks?.focus()" @all="go('stats')" />
         <DataIssues v-else-if="m && tab === 'issues'" @changed="load" @links="links" />
         <DataChanges v-else-if="m" :admin="!!m.admin" @changed="load" />
       </template>
@@ -90,7 +93,7 @@ const other = computed(() => (m.value?.places || []).filter((p) => p.kind === 'o
 
 <style scoped>
 .mp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; } .mp.nr { grid-template-columns: minmax(0, 1fr); } .dg { min-width: 0; }
-aside { position: sticky; top: 0; height: calc(100vh - 236px); min-height: 380px; display: flex; flex-direction: column; gap: 10px; border-left: 1px solid var(--hairline); padding-left: 20px; } .t2 { flex: 1; }
+aside { position: sticky; top: 0; height: calc(100vh - 330px); min-height: 380px; display: flex; flex-direction: column; gap: 10px; border-left: 1px solid var(--hairline); padding-left: 20px; } .t2 { flex: 1; }
 aside.over { position: fixed; inset: 0; z-index: 60; height: auto; background: var(--solid, var(--regular-solid-bg)); padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); border: 0; } aside.over header { display: flex; align-items: center; } aside.over header b { flex: 1; font-size: 18px; font-weight: 600; }
 .pk .pt { display: flex; align-items: center; } .pk .pt b { flex: 1; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; } .pk .row { margin: 10px 0 0; }
 .lg { padding: 1px 9px; border-radius: 9px; font-size: 12.5px; outline: 1px solid var(--hairline); } .lg.new { background: color-mix(in srgb, #0F9D58 30%, transparent); } .lg.moved { background: color-mix(in srgb, #e0a030 34%, transparent); } .lg.gone { background: color-mix(in srgb, #d23c3c 26%, transparent); text-decoration: line-through; }

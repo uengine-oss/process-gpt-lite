@@ -6,6 +6,7 @@ import * as DB from './db.js'
 import * as AC from './access.js'
 import * as CH from './change.js'
 import * as S from './stats.js'
+import { ask as asks, unclear } from './ask.js'
 import { read, tableOf } from './catalog.js'
 import { forModel } from './bind.js'
 import { compile } from './plan.js'
@@ -16,7 +17,7 @@ import { ensureHome } from './provision.js'
 const PROMPT = `너는 회사의 업무 자료(실제 데이터베이스 테이블)를 관리하는 사람을 돕는다. 그 사람은 데이터베이스를 잘 모른다. tables 는 지금 있는 테이블과 열이다.
 사람의 말을 다음 셋 가운데 하나의 JSON 으로만 바꾼다. SQL 을 쓰지 않는다.
 1) 구조를 바꾸자는 말 → {"kind":"change","ops":[…],"say":"한 문장"}
-2) 숫자 · 통계 · 순위를 묻는 말 → {"kind":"query","plan":{…},"say":"한 문장"}
+2) 숫자 · 통계 · 순위 · 목록을 묻는 말 → {"kind":"query"}. read_only 가 true 일 때만 "plan":{…} 과 "say":"한 문장" 을 함께 적는다
 3) 둘 다 아니거나 무엇을 가리키는지 알 수 없으면 → {"kind":"say","say":"쉬운 말로 대답하거나 되묻기"}
 ops 에 쓸 수 있는 것(다른 key 를 쓰지 않는다. table · column 은 tables 의 name):
 {"op":"add_table","name":"영문 복수형","label":"이름","desc":"설명","see":"team|case|managers","title":"이름으로 보일 열의 name","columns":[열…]}
@@ -26,7 +27,7 @@ ops 에 쓸 수 있는 것(다른 key 를 쓰지 않는다. table · column 은 
 {"op":"set_table","table":"","label":"","desc":"","see":""} {"op":"set_column","table":"","column":"","label":"","desc":"","unit":"","choices":[…],"sensitive":true}
 {"op":"change_type","table":"","column":"","kind":"","unit":"","choices":[…]} {"op":"set_required","table":"","column":"","required":true}
 {"op":"rename_column","table":"","column":"","name":""} {"op":"add_index","table":"","columns":[""]} {"op":"drop_column","table":"","column":""} {"op":"drop_table","table":""}
-plan = {"table":"","measures":[{"op":"count|sum|avg|min|max","path":["참조 열 name"],"column":"열 name"} 또는 {"op":"duration","column":"시작 날짜 열","to":"끝 날짜 열"}],
+plan = {"table":"","measures":[{"op":"count|sum|avg|min|max","path":["참조 열 name"],"column":"열 name"} 또는 {"op":"duration","column":"시작 날짜 열","to":"끝 날짜 열","unit":"day|hour"}],
  "group":[{"path":["참조 열 name"],"column":"열 name","by":"day|week|month|quarter|year"}],"where":[{"path":[],"column":"","op":"is|is_not|contains|gt|gte|lt|lte|empty|filled|last_days|this_month|this_year","value":""}],
  "order":{"by":0,"dir":"desc"},"limit":50,"chart":"number|bar|line|table"}
 규칙:
@@ -43,7 +44,9 @@ export async function talk(user, { text, history = [], connection = null, focus 
   if (!said) throw err(422, L('무엇을 할지 적어 주세요.', 'Say what you want to do.'), 'empty')
   const w = await AC.who(user)
   if (!w.member) throw AC.denied()
-  const conn = connection ? await DB.connection(connection) : await ensureHome(user), cat = AC.visible(w, await read(conn), await AC.owners(conn)), input = { tables: await forModel(user, conn, cat, w), ...(conn.kind === 'outside' ? { read_only: true } : {}), ...(focus && tableOf(cat, focus) ? { looking_at: tableOf(cat, focus).name } : {}), ...(about ? { last_question: about } : {}), history: (Array.isArray(history) ? history : []).slice(-8).map((h) => ({ who: h.who === 'me' ? 'person' : 'you', text: String(h.text || '').slice(0, 500) })), text: said }
+  // (a company that keeps no data yet: its home is made when something is to be made in it, not by a question)
+  let conn = connection ? await DB.connection(connection) : await DB.home(), cat = conn ? AC.visible(w, await read(conn), await AC.owners(conn)) : { connection: null, schema: null, tables: [] }
+  const outside = conn?.kind === 'outside', input = { tables: conn ? await forModel(user, conn, cat, w, { samples: false }) : [], ...(outside ? { read_only: true } : {}), ...(focus && tableOf(cat, focus) ? { looking_at: tableOf(cat, focus).name } : {}), ...(about ? { last_question: about } : {}), history: (Array.isArray(history) ? history : []).slice(-8).map((h) => ({ who: h.who === 'me' ? 'person' : 'you', text: String(h.text || '').slice(0, 500) })), text: said }
   const ask = (more) => (deps.chatFn || chatJson)(PROMPT, JSON.stringify({ ...input, ...more }), { temperature: 0.1, timeoutMs: 60_000 })
   let raw, why = null
   for (let i = 0; i < 2; i++) {
@@ -51,17 +54,22 @@ export async function talk(user, { text, history = [], connection = null, focus 
     const say = String(raw?.say || '').slice(0, 600)
     try {
       if (raw?.kind === 'change') {
-        if (conn.kind === 'outside') return { kind: 'say', say: L('이 자료는 다른 시스템이 관리해서 여기서는 구조를 바꾸지 않아요. 통계를 묻거나 이 자료를 가리키게 할 수는 있어요.', "Another system keeps this data, so its structure isn't changed here. You can ask for statistics or point to it.") }
+        if (outside) return { kind: 'say', say: L('이 자료는 다른 시스템에서 가져와 읽기만 할 수 있어요. 여기서는 테이블이나 열을 바꿀 수 없어요. 숫자를 물어보거나 회사 테이블에서 이 자료의 항목을 골라 쓰게 할 수는 있어요.', "This data comes from another system and can only be read. Its tables and columns can't be changed here. You can ask for numbers, or let the company's tables pick items from it.") }
         compile(cat, raw.ops)
+        conn ||= await ensureHome(user)
         return { kind: 'change', say, ops: raw.ops, said, ...(await view(user, conn, raw.ops, { w })) }
       }
-      if (raw?.kind === 'query') { check(cat, raw.plan); return { kind: 'query', say, said, result: await S.run(user, conn.id, raw.plan, { w, cat }) } }
+      if (raw?.kind === 'query' && outside) { check(cat, raw.plan, { fresh: true }); return { kind: 'query', say, said, result: await S.run(user, conn.id, raw.plan, { w, cat, fresh: true }) } }
+      // (asked here or in the box at the top, it is answered the same way: ask.js)
+      if (raw?.kind === 'query') { const a = await asks(user, { text: said, history, about }, deps); return a.kind === 'answer' ? { kind: 'query', say, said, result: a.result } : { ...a, ...(a.kind === 'say' ? { refused: true } : {}) } }
       return { kind: 'say', say: say || L('무엇을 바꾸거나 셀지 조금 더 적어 주세요.', 'Tell me a little more about what to change or count.') }
     } catch (e) {
       if (!['plan', 'query', 'name'].includes(e.code)) { if (e.status && e.status < 500) return { kind: 'say', say: e.message, refused: true }; throw e }
       why = e.message
     }
   }
+  // (what is wrong with a plan to count is written for the model)
+  if (raw?.kind === 'query') return { kind: 'say', say: unclear(), refused: true }
   return { kind: 'say', say: L(`이대로는 할 수 없어요. ${why}`, `This can't be done as it is. ${why}`), refused: true }
 }
 // a plan as the screens show it: before and after, what would be lost, and whether this person may do it themselves
@@ -101,5 +109,5 @@ async function usesOf(p) {
   if (!gone.size) return []
   const { q } = await import('../supa.js'), { config } = await import('../../config.js')
   const b = await q('select p.title, b.links from pro_sor_processes p join pro_sor_bindings b on b.process_id=p.id and b.version=p.binding_version where p.tenant_id=$1', [config.tenantId])
-  return b.filter((x) => x.links.some((l) => gone.has(`${l.table} ${l.column}`))).map((x) => L(`「${x.title}」의 단계가 이 칸에 값을 넣고 있어요. 지우면 그 값은 「확인할 것」으로 가요.`, `The steps of "${x.title}" fill this column. Once deleted, their values go to "To check".`))
+  return b.filter((x) => x.links.some((l) => gone.has(`${l.table} ${l.column}`))).map((x) => L(`「${x.title}」의 단계가 이 열에 값을 넣고 있어요. 지우면 그 값은 「확인할 것」으로 가요.`, `The steps of "${x.title}" fill this column. Once deleted, their values go to "To check".`))
 }

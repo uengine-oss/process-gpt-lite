@@ -2,7 +2,7 @@
 // projects.js · service.js, design.md). 예제는 「클라우드 비용 점검(가상)」(server/scripts/costReviewDemo.mjs — 녹화 속 「비용 분석」 367일 건을 본뜬 가상
 // 건들)과 「영업 관리(가상)」(salesBoardDemo.mjs). 엔진의 제출 · 다시 제출(lib/engine.js)과 모델(lib/llm.js)은 대역으로 받는다(엔진 · 모델이 없는 개발
 // DB — 시험의 대역이지 앱의 판단이 아니다).
-//   WI-I-01 보드 목록: 진행 중 많은 순 · 같으면 최근 움직임 순 · Classic 변환기의 「process.description」은 설명으로 보이지 않음
+//   WI-I-01 보드 목록: 최근에 움직인 순(끝난 건도 움직임) · 같으면 진행 중 많은 순 · 볼 수 없는 건 · 버린 건은 세지 않음 · Classic 변환기의 「process.description」은 설명으로 보이지 않음
 //   WI-I-02 내 차례 단계: 지시 · 에이전트 초안(체크포인트 판단 포함) · 체크포인트 · 앞 단계 산출물 탭 · 출력 양식 · 결정(양식의 고르기) · 다음 단계
 //   WI-I-03 멈춘 건(끝났는데 넘어가지 않음): 까닭 not_advanced · 언제 끝났는지 · 다음(갈림길) · 관리자 · 참여자는 「다시 진행」, 관리자 아닌 사람은 「알리기」
 //   WI-I-04 「다시 진행」 = 엔진의 다시 제출(그 단계, 낸 값 그대로) · 멈춘 건이 아니면 409 · 「알리기」 = 관리자마다 Home 카드 한 번
@@ -77,22 +77,33 @@ after(async () => {
   }
 })
 
-test('WI-I-01 보드 목록 — 진행 중 많은 순 · 같으면 최근 움직임 · process.description 은 설명이 아님', { skip }, () => T(async () => {
+test('WI-I-01 · DG-01 보드 목록 — 최근에 움직인 순 · 끝난 건도 움직임 · process.description 은 설명이 아님', { skip }, () => T(async () => {
   const { boards } = await B.listBoards(ADMIN)
   const ids = boards.map((b) => b.id)
-  // 영업 9건 > 비용 점검 6건 > (진행 0건) 작은 정의 둘 — 작은 둘은 정의 순서(나중에 저장한 것이 앞)대로 뒤에
-  assert.deepEqual(ids.slice(0, 2), [S.PID, C.PID])
-  assert.equal(boards[0].open, 9)
-  assert.equal(boards[1].open, 6)
+  // 비용 점검(6건, 3시간 전) > 영업(9건이지만 더 오래전) > (건 없음) 작은 정의 둘 — 작은 둘은 정의 순서(나중에 저장한 것이 앞)대로 뒤에
+  assert.deepEqual(ids.slice(0, 2), [C.PID, S.PID])
+  assert.equal(boards[0].open, 6)
+  assert.equal(boards[1].open, 9)
   assert.ok(boards[0].last > 0 && boards[1].last > 0)
   for (const id of C.SMALL) assert.ok(ids.indexOf(id) > 1, id)
   const small = Object.fromEntries(boards.filter((b) => C.SMALL.includes(b.id)).map((b) => [b.id, b.description]))
   assert.equal(small[C.SMALL[0]], '', '변환기의 자리표시는 설명이 아님')
   assert.equal(small[C.SMALL[1]], '출장비를 영수증과 함께 정산한다(가상)', 'shortDescription 의 글')
   assert.ok(!boards.some((b) => b.description === 'process.description'))
-  // 같은 진행 건수 — 최근에 움직인 쪽이 앞
-  const R = await import('../lib/boards/rules.js')
-  assert.deepEqual(R.hubOrder([{ id: 'a', open: 2, last: 10, order: 0 }, { id: 'b', open: 2, last: 50, order: 1 }, { id: 'c', open: 5, last: 1, order: 2 }, { id: 'd', open: 0, last: null, order: 3 }]).map((b) => b.id), ['c', 'b', 'a', 'd'])
+  // 끝난 건만 최근에 움직인 보드가 위로 온다 — 그 건을 볼 수 없는 사람과 버린 건에는 움직임이 아니다
+  const one = `${C.SMALL[0]}.${crypto.randomUUID()}`
+  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, status, tenant_id, participants, current_activity_ids, start_date, end_date, updated_at)
+           values ($1,'키보드 신청(가상)',$2,'COMPLETED',$3,$4,'{}', now() at time zone 'Asia/Seoul' - interval '1 day', now() at time zone 'Asia/Seoul', now())`, [one, C.SMALL[0], TENANT, [REQ.id]])
+  try {
+    const seen = (await B.listBoards(ADMIN)).boards
+    assert.deepEqual(seen.slice(0, 3).map((b) => b.id), [C.SMALL[0], C.PID, S.PID])
+    assert.deepEqual([seen[0].open, seen[0].cases], [0, 1]); assert.ok(seen[0].last > seen[1].last)
+    assert.equal((await B.listBoards(REQ)).boards[0].id, C.SMALL[0])
+    const fin = (await B.listBoards(FIN)).boards
+    assert.equal(fin[0].id, C.PID); assert.equal(fin.find((b) => b.id === C.SMALL[0]).last, null)
+    await q('update bpm_proc_inst set is_deleted=true where proc_inst_id=$1', [one])
+    assert.equal((await B.listBoards(ADMIN)).boards[0].id, C.PID)
+  } finally { await q('delete from bpm_proc_inst where proc_inst_id=$1', [one]) }
 }))
 
 test('WI-I-02 내 차례 — 지시 · 초안 · 체크포인트 · 입력 · 출력 · 결정 · 다음', { skip }, () => T(async () => {
