@@ -156,4 +156,4 @@ cd server && node eval/dataQuestions/measure.mjs --after --env <모델의 .env> 
 
 ## 검수 요청
 
-- 검수 요청 · 2026-12-29 12:00
+- 검수 요청 · 2026-12-29 19:50
