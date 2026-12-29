@@ -134,6 +134,20 @@ test('알릴 때가 됐는데 사람이 막 키를 눌렀으면 버리지 않고
   await until(() => x.notices.length === 1)
 })
 
+test('사람이 방금 키를 눌렀으면 다음 안내 화면은 추천만 · PC 연결이 끊겨 세션을 지울 때는 기다림이 끝났다고 하지 않는다', async () => {
+  reads(); const seen = picks('Dark')
+  const x = await run([{ title: 'Choose the text style', options: ['Dark mode', 'Light mode'], at: 0 }])
+  R.input(x.S, x.user, 'x')
+  await until(() => x.S.wait)
+  assert.deepEqual([x.keys.filter((k) => k[1]), seen.length, x.S.wait.key, x.S.wait.tried], [[], 0, 'enter', false])
+  const told = x.needs.length
+  R.setLimits({ detachMs: 50 })
+  R.linkGone(x.link)
+  await until(() => !R.get(T, x.S.sid))
+  await sleep(50)
+  assert.equal(x.needs.length, told)
+})
+
 test('처음 보는 물음 · 자신 없음 · 판정 실패 · 화면에 없는 줄 · 표시가 안 보이는 메뉴: 누르지 않고 사람에게', async () => {
   const odd = { title: 'Pick a harbour', options: ['North', 'South'], at: 0 }
   const cases = {
@@ -298,6 +312,8 @@ test('카드는 「실행 중」 대신 무엇을 기다리는지, 알림은 그
   assert.deepEqual(card.need, { kind: 'screen', text: '로그인 방법을 고르는 화면이에요' })
   assert.equal(card.text, 'Claude Code가 답을 기다려요 — 로그인 방법을 고르는 화면이에요')
   assert.equal(ST.cardOf({ ...job, state: 'done' }).need, null)
+  const off = ST.cardOf({ ...job, device_id: crypto.randomUUID() })
+  assert.deepEqual([off.why, /연결이 끊겼어요/.test(off.text)], ['link-lost', true], '새로 읽은 카드도 지금 연결을 본다')
   assert.match(ST.stateText({ ...job, why: 'link-lost' }, { need: card.need }), /연결이 끊겼어요/, '연결이 끊긴 것이 먼저')
   const url = `/routines/${job.proc_inst_id}`, at = `${url}?run=${job.id}`
   const [made] = await q('insert into tenants(id) values ($1) on conflict do nothing returning id', [T])

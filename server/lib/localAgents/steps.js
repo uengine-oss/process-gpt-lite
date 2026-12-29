@@ -422,6 +422,8 @@ export async function editRights(user, job) {
 
 // ---------- the card ----------
 const hhmm = (d) => new Date(d).toLocaleTimeString(L('ko-KR', 'en-US'), { hour: 'numeric', minute: '2-digit', timeZone: process.env.PRO_TZ || 'Asia/Seoul' })
+// a run that is on while its desktop's link is gone — from the hub's presence too, not only the moment it went (as chat.js linkLost)
+const linkLost = (job) => job.state === 'running' && (job.why === 'link-lost' || (!!job.device_id && !H.linkOf(T(), String(job.device_id))))
 export function stateText(job, { device = '', need = null } = {}) {
   const a = LABEL(job.agent)
   const until = job.wait_minutes ? new Date(new Date(job.created_at).getTime() + job.wait_minutes * 60_000) : null
@@ -432,7 +434,7 @@ export function stateText(job, { device = '', need = null } = {}) {
       return L(`PC 앱이 켜지면 시작 — 담당자의 데스크톱이 꺼져 있어 기다리는 중이에요${until ? `. ${hhmm(until)}까지 켜지지 않으면 ${server}에게 맡겨요` : ''}`,
         `Starts when the desktop app is on — waiting: the assignee's desktop is off${until ? `. Handed to the ${server} if it is not on by ${hhmm(until)}` : ''}`)
     case 'offered': return L(`담당자의 데스크톱${device ? `(${device})` : ''}에 보냈어요 — 시작을 기다려요`, `Sent to the assignee's desktop${device ? ` (${device})` : ''} — waiting for it to start`)
-    case 'running': return job.why === 'link-lost'
+    case 'running': return linkLost(job)
       ? L(`데스크톱 연결이 끊겼어요 — ${a}${josa(a, '은', '는')} 계속 실행 중일 수 있어요. 다시 연결되면 이어서 알려요`, `The desktop's link dropped — ${a} may still be running; it reports when it is back`)
       : need ? N.needText(job.agent, need) : L(`로컬 에이전트 실행 중 · ${a}${device ? ` (${device})` : ''}`, `Local agent running · ${a}${device ? ` (${device})` : ''}`)
     case 'done': return L(`${iga(a)} 끝냈어요 — 결과를 이 일의 작업 지식에 넣었어요`, `${a} finished — the result is in this work's knowledge`)
@@ -474,7 +476,7 @@ export function cardOf(job, { canSteer = null, canDelegate = null, worker = fals
     applied: s.applied || null, failed: !!s.failed, reason: s.failed ? why[s.reason] || s.reason || '' : null }))
   return {
     jobId: job.id, todoId: String(job.todo_id), instId: job.proc_inst_id, activity: job.activity_name, agent: job.agent, label: A.LABEL[job.agent] || job.agent,
-    person: job.person_name || '', device: deviceName(job) || null, state: job.state, why: job.why || null, text: stateText(job, { device: deviceName(job), need }),
+    person: job.person_name || '', device: deviceName(job) || null, state: job.state, why: linkLost(job) ? 'link-lost' : job.why || null, text: stateText(job, { device: deviceName(job), need }),
     // what the CLI waits for from its person now (needs.js — a question it asked, a screen it stops at): {kind, text} or null
     need,
     steering: steers.some((s) => ['sent', 'received', 'pending'].includes(s.state)), lines: (job.lines || []).slice(-12), steers,

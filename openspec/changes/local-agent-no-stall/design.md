@@ -2,6 +2,8 @@
 
 - 상태: 제안 · 2026-12-29 (구현함, 검수를 기다림. 받아들이면 채택)
 - 스펙: `openspec/specs/local-agents` · `openspec/specs/mobile-push`(델타 `specs/`)
+- 결정 기록: 없음(PO의 답은 아래 「근거가 된 답」)
+- 작업 보드: change 보드 `lite/local-agent-no-stall`
 - 설계 노트: `docs/local-agents/design.md` 5.13 · 6.2 (2026-12-29)
 - PR: uengine-oss/process-gpt-lite#360
 - 근거가 된 답: 요청(PO, 2026-12-29 「auto mode 설정까지도」), A-1229-38(화면 시안을 이대로)

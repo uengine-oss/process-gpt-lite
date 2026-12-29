@@ -66,7 +66,7 @@ const limits = { keepMs: Number(process.env.PRO_LOCAL_TERM_KEEP_MS || 10 * 60_00
   txItems: Number(process.env.PRO_LOCAL_TX_ITEMS || 2000), txBytes: Number(process.env.PRO_LOCAL_TX_BYTES || 1536 * 1024),
   waitQuietMs: Number(process.env.PRO_LOCAL_WAIT_QUIET_MS || 2000), waitJudgeMax: Number(process.env.PRO_LOCAL_WAIT_JUDGE_MAX || 6),
   waitSure: Number(process.env.PRO_LOCAL_WAIT_SURE || 0.7), waitUserHour: Number(process.env.PRO_LOCAL_WAIT_USER_HOUR || 30),
-  waitAutoMax: Number(process.env.PRO_LOCAL_WAIT_AUTO_MAX || 4), waitAutoSure: Number(process.env.PRO_LOCAL_WAIT_AUTO_SURE || 0.8), waitMoveMs: 1500, waitAfterMs: 4000,
+  waitAutoMax: Number(process.env.PRO_LOCAL_WAIT_AUTO_MAX || 4), waitAutoSure: Number(process.env.PRO_LOCAL_WAIT_AUTO_SURE || 0.8), handsMs: 60_000, waitMoveMs: 1500, waitAfterMs: 4000,
   stallQuietMs: Number(process.env.PRO_LOCAL_STALL_QUIET_MS || 30_000), stallJudgeMax: Number(process.env.PRO_LOCAL_STALL_JUDGE_MAX || 6),
   needNotifyMs: Number(process.env.PRO_LOCAL_NEED_NOTIFY_MS || 15_000),
   waitTenantHour: Number(process.env.PRO_LOCAL_WAIT_TENANT_HOUR || 100), waitAllHour: Number(process.env.PRO_LOCAL_WAIT_ALL_HOUR || 1000) }
@@ -403,6 +403,8 @@ async function changed(S, was, ms) {
 async function autoPress(S, lines, hash) {
   // (only a desktop that checks such a key itself — before the first message, no question open: hello caps.autoKeys, 0.2.15)
   if (!S.link?.caps?.autoKeys) return {}
+  // (its person pressed a key in the last while: they are at it — the desktop would not put it in either)
+  if (Date.now() - (S.inputAt || 0) < limits.handsMs) return {}
   if (!S.screen || !(limits.waitAutoMax > 0) || S.autoCount >= limits.waitAutoMax || S.asks.size) return {}
   // (the same screen again after a choice: it did not go on — the person's)
   if (S.autoDone.has(hash) || S.autoFailed) return { tried: true }
@@ -579,7 +581,8 @@ function drop(S) {
   sessions.delete(keyOf(S.tenant, S.sid))
   clearTimeout(S.quietTimer)
   clearTimeout(S.needTimer)
-  if (S.need) { S.need = null; tell(S, 'needs', null) }
+  // (its desktop is gone: the CLI may still stand at that screen — the notice stays until the run ends or its terminal is back)
+  if (S.need && !S.detached) { S.need = null; tell(S, 'needs', null) }
   S.took = true
   for (const ws of S.viewers) try { ws.close(1000, 'ended') } catch { /* gone */ }
   S.viewers.clear()
