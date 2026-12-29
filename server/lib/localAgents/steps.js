@@ -180,7 +180,9 @@ export async function skillNames(act = {}, userId) {
   const names = new Set((act.skills || []).map(String))
   if (act.agent) for (const r of await q(`select skill_name from agent_skills where tenant_id=$1 and user_id::text=$2`, [T(), String(act.agent)]).catch(() => [])) names.add(r.skill_name)
   const own = (await q(`select skill_name from pro_skill_visibility where tenant_id=$1 and visibility='private' and author_id::text=$2`, [T(), String(userId)]).catch(() => [])).map((r) => r.skill_name)
-  return { shared: [...names], own }
+  // (a learned way that is off goes to no run, one that rests only when the step itself names it — folders/skills.js learnedOf)
+  const { off, resting } = own.length ? await (await import('../folders/skills.js')).learnedOf(userId) : { off: new Set(), resting: new Set() }
+  return { shared: [...names].filter((n) => !off.has(n)), own: own.filter((n) => !off.has(n) && (!resting.has(n) || names.has(n))) }
 }
 // a desktop job's folder token: that device, that job (the public path /api/local-git takes only these), a day at most
 const deviceScope = (job, link) => (link?.id ? { scope: 'device', device: link.id, job: job.id, hours: Math.min(24, Number(config.gitTokenHours) || 24) } : {})

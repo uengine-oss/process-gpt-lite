@@ -1,7 +1,7 @@
 // The usage event consumer. LiteLLM never makes a call wait for its bookkeeping: it queues the spend in memory
 // and writes it to litellm."LiteLLM_SpendLogs" every few seconds — one row per call, only ever added to. This
 // loop reads that table as an event stream and keeps Lite's own ledger, pro_billing_usage: one row per call
-// with the company, person, pool (seat or purchased credits), feature, model, tokens, cost, credits and the plan
+// with the company, person, pool (seat or purchased credits), feature, run (raised work and work done a learned way), model, tokens, cost, credits and the plan
 // in effect when the call was made (pro_billing_plan_history) — what invoices and the back office read.
 //
 //   - off the call path: a timer every PRO_BILLING_METER_MS (5 s), never awaited by a request
@@ -16,6 +16,9 @@ import { usdPerCredit } from './catalog.js'
 const LOCK = 7_120_431
 const LOOKBACK = "interval '3 minutes'"
 const BATCH = 1000
+// (a database without sql/106 yet keeps its ledger as before, without the run)
+let hasRun = false
+const runColumn = async (client) => (hasRun ||= (await client.query(`select 1 from information_schema.columns where table_schema='public' and table_name='pro_billing_usage' and column_name='run_id'`)).rows.length > 0)
 
 export async function pass() {
   const client = await pool.connect()
@@ -25,6 +28,7 @@ export async function pass() {
     try {
       await client.query(`insert into pro_billing_offsets(name, last_at) values ('spendlogs', now() - interval '1 day') on conflict do nothing`)
       const { rows: [off] } = await client.query(`select last_at from pro_billing_offsets where name='spendlogs'`)
+      const run = await runColumn(client)
       // LiteLLM keeps UTC without a time zone; ours are timestamptz
       const { rows } = await client.query(`
         with ev as (
@@ -37,11 +41,12 @@ export async function pass() {
           left join lateral (select substring(s.team_id from '^pgpt-(.*?)(-extra)?$') as tenant_id) h on true
           where s."startTime" at time zone 'utc' > $1::timestamptz - ${LOOKBACK} and s.team_id like 'pgpt-%'
           order by s."startTime" limit ${BATCH})
-        insert into pro_billing_usage(request_id, tenant_id, user_id, pool, feature, model, prompt_tokens, completion_tokens, cost_usd, credits, catalog, plan, status, at)
+        insert into pro_billing_usage(request_id, tenant_id, user_id, pool, feature, model, prompt_tokens, completion_tokens, cost_usd, credits, catalog, plan, status, at${run ? ', run_id' : ''})
         select ev.request_id, ev.tenant_id, ev.user_id, ev.pool,
                (select replace(t, 'feature:', '') from jsonb_array_elements_text(coalesce(ev.request_tags, '[]'::jsonb)) t where t like 'feature:%' limit 1),
                ev.model, ev.prompt_tokens, ev.completion_tokens, coalesce(ev.spend, 0), round((coalesce(ev.spend, 0) / $2)::numeric, 3),
-               coalesce(ph.catalog, sub.catalog), coalesce(ph.plan, sub.plan), ev.status, ev.at
+               coalesce(ph.catalog, sub.catalog), coalesce(ph.plan, sub.plan), ev.status, ev.at${run ? `,
+               (select substring(t from 5) from jsonb_array_elements_text(coalesce(ev.request_tags, '[]'::jsonb)) t where t like 'run:%' limit 1)` : ''}
         from ev
         left join lateral (select catalog, plan from pro_billing_plan_history p where p.tenant_id = ev.tenant_id and p.effective_from <= ev.at
                            and coalesce(p.effective_to, 'infinity') > ev.at order by p.effective_from desc limit 1) ph on true

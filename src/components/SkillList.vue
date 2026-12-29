@@ -9,6 +9,7 @@ import { api } from '../api.js'
 // this computer or a ZIP of one, or the chat's 「○○ 스킬 만들어줘」 — SkillAdd.vue, the same part the folder tab uses (skill-size-no-limit)
 import SkillAdd from './SkillAdd.vue'
 import ModelRetry from './ModelRetry.vue'
+import LearnedWays from './LearnedWays.vue'
 import { folders as F } from '../foldersApi.js'
 
 // 스킬: the tenant skills deepagents (and cli-agent) run — and my own private ones (a skill folder not installed for the company: server
@@ -54,7 +55,10 @@ function openItem(s) {
   if (s.visibility === 'private' && s.folder?.slug) return router.push(`/folders/${s.folder.slug}`)
   router.push(`/settings/skills/${encodeURIComponent(s.name)}`)
 }
-const count = computed(() => items.value.length)
+// (배운 방식 have their own list above — not twice; one shared with the company is a company skill)
+const ways = ref([])
+const listed = computed(() => items.value.filter((s) => s.visibility !== 'private' || !ways.value.includes(s.name)))
+const count = computed(() => listed.value.length)
 
 // ---------- ＋ 스킬 추가 (SkillAdd.vue) ----------
 const adder = ref(null)
@@ -95,15 +99,16 @@ async function remove() {
     <ModelRetry @saved="load" />
     <p v-if="note" class="ok" data-test="skill-add-done" role="status">{{ note }}</p>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
+    <LearnedWays @names="ways = $event" />
     <div class="list glass">
-      <button v-for="s in items" :key="s.name" class="li" data-test="skill-item" :data-skill="s.name" @click="openItem(s)">
+      <button v-for="s in listed" :key="s.name" class="li" data-test="skill-item" :data-skill="s.name" @click="openItem(s)">
         <div class="main">
           <b><span data-no-i18n>{{ s.name }}</span><span v-if="s.audience === 'members'" class="tag" data-test="skill-item-members">구성원 공개</span><span v-else-if="s.visibility === 'private' && !s.mine && s.member" class="tag" data-test="skill-item-private">비공개 — 작성자만 실행</span><span v-else-if="s.visibility === 'private'" class="tag" data-test="skill-item-private">내 스킬 · 비공개</span><span v-if="s.missions?.length" class="tag">예약 {{ s.missions.length }}</span><span v-if="s.needs?.length" class="tag need" data-test="skill-item-needs" :title="s.needs.map((n) => n.name).join(', ')">필요한 스킬 {{ s.needs.length }}개 없음</span></b>
           <small data-no-i18n>{{ s.description }}</small>
         </div>
         <Icon name="chevron" :size="16" />
       </button>
-      <p v-if="!items.length" class="none">아직 스킬이 없어요 — 「＋ 스킬 추가」로 스킬 폴더나 ZIP 을 올려 보세요.</p>
+      <p v-if="!listed.length" class="none">아직 스킬이 없어요 — 「＋ 스킬 추가」로 스킬 폴더나 ZIP 을 올려 보세요.</p>
     </div>
   </div>
 

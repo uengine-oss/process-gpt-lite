@@ -50,7 +50,7 @@ export function raiseRoutes(auth, { room, start, takeMs = S.TAKE_MS }) {
       const l = await ladderFor(config.tenantId, req.user.id)
       if (!l.on) return res.json({ enabled: false })
       const used = await S.usedToday(config.tenantId, req.user.id)
-      res.json({ enabled: true, rungs: l.rungs.map(({ model: _m, tier: _t, ...r }) => r), left: Math.max(0, l.dayLimit - used), limit: l.dayLimit, resetsAt: S.nextDay() })
+      res.json({ enabled: true, rungs: l.rungs.map(({ model: _m, tier: _t, ...r }) => r), left: Math.max(0, l.dayLimit - used), limit: l.dayLimit, resetsAt: S.nextDay(), learn: l.learn === true })
     } catch (e) { console.warn('[raise] ladder', e.message); res.json({ enabled: false, unread: true }) }
   })
 

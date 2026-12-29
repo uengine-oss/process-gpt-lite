@@ -47,6 +47,7 @@ export const JOBS = {
   push_answer: 'chat', pdf_pages: 'chat', video_read: 'chat', goals_draft: 'chat',
   browser_step: 'browser',
   local_agent_step: 'local_agent', pc_screen_read: 'local_agent',
+  learn_way: 'skill',
   mining_scan: 'mining', skill_step: 'mining',
   map_step: 'process_map', map_build: 'process_map', map_conditions: 'process_map', map_candidates: 'process_map', map_refine: 'process_map',
   map_mail_history: 'process_map',
@@ -86,6 +87,8 @@ export function labels() {
   if (job) tags.push(`job:${job}`)
   if (project) tags.push(`project:${project}`)
   if (tenant) tags.push(`tenant:${tenant}`)
+  // (one piece of work whose cost is shown to its person: lib/learned/ways.js — an agent run sends its own run tag)
+  if (ok(ID, u.costRun)) tags.push(`run:${u.costRun}`)
   tags.push(`user:${ok(ID, u.userId) || NO_ONE}`)
   return { tags }
 }
