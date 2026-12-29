@@ -13,8 +13,9 @@
 // process, the filters and the step picked (they are the address's).
 // A card opens its case at the step of its column (/routines/<instId>/work?step=<column> — the 지금 단계 업무 화면, change
 // process-board-first-workitem-view: the step's instruction, the agent's draft, the earlier steps' outputs as tabs, 승인 · 피드백 · 질문 · 버림);
-// a finished case opens the instance page (/routines/<instId>). The hub is the 「프로세스」 tab's first page — the busiest processes first, the
-// process map and the routine list links on it. ?project=<id> looks at one project's cases only (the project's 「프로세스 N건」 chip).
+// a finished case opens the instance page (/routines/<instId>). The hub is the 「프로세스」 tab's first page — the process that moved
+// last first (set when it is opened; read again while it is looked at, the cards stay where they are), the process map and the routine list
+// links on it. ?project=<id> looks at one project's cases only (the project's 「프로세스 N건」 chip).
 // 「＋ 신규」 on every board (change process-board-case-flow D1) starts a case with the process's first step's input — a definition's own start
 // form, a map process's first step (the existing starts — in a project's view, hung on that project) — and opens it; a process that does not
 // start now says why. The hub is searched by name and by kind (?q= · ?kind=), and a board goes back to where it was opened from (?back= — the
@@ -22,6 +23,7 @@
 // is moved here by hand: the engine moves instances. Server: routes/boards.js.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import OutLink from '../components/OutLink.vue'
 import TopBar from '../components/TopBar.vue'
 import RequestSheet from '../components/board/RequestSheet.vue'
 import BpmnView from '../components/BpmnView.vue'
@@ -30,7 +32,7 @@ import { api, events } from '../api.js'
 import { narrow } from '../viewport.js'
 import { useApp } from '../stores/app.js'
 import { call, columnColor, span, nameOf } from '../components/board/boardApi.js'
-import { cardPage, backOf, withBack } from '../components/board/boardFrom.js'
+import { cardPage, backOf, withBack, keepPlaces } from '../components/board/boardFrom.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -51,8 +53,15 @@ const search = ref(String(route.query.q || ''))
 
 let hubFor = null
 async function loadHub() {
-  hubFor = pq.value
-  try { hub.value = await call(`/boards${pq.value}`); err.value = '' } catch (e) { err.value = e.message }
+  const at = pq.value
+  if (hubFor !== at) hub.value = null
+  hubFor = at
+  try {
+    const r = await call(`/boards${at}`)
+    if (at !== pq.value) return
+    hub.value = hub.value ? { ...r, boards: keepPlaces(hub.value.boards, r.boards) } : r
+    err.value = ''
+  } catch (e) { if (at === pq.value) err.value = e.message }
 }
 // (filters change one after another — 「모든 단계」 then a 담당: only the last read's answer is put on the screen, an earlier one that arrives
 // late does not undo the later filter)
@@ -75,7 +84,7 @@ function sync() {
 // (the board's own address: a filter, the view or the step picked changes only the query — the board stays on screen while it is read again)
 watch(() => route.fullPath, (to, from) => {
   const other = to.split('?')[0] !== String(from || '').split('?')[0]
-  if (other) { d.value = null; batch.value = null; drawn.value = null; requesting.value = false; clearTimeout(typing); search.value = String(route.query.q || '') }
+  if (other) { d.value = null; hub.value = null; batch.value = null; drawn.value = null; requesting.value = false; clearTimeout(typing); search.value = String(route.query.q || '') }
   // (the hub's search is on what it already has: only another project is another read)
   if (other || onBoard.value || hubFor !== pq.value) sync()
 })
@@ -188,10 +197,10 @@ const startCol = computed(() => cols.value.find((c) => c.kind !== 'done')?.key |
           <h1>프로세스 보드</h1>
           <span class="sub">프로세스마다 건이 어느 단계에 얼마나 쌓였는지 보고, 승인할 일을 한꺼번에 처리해요</span>
           <span class="sp" />
-          <router-link v-if="app.me?.admin" class="lk" to="/packages" data-testid="board-packages">패키지 가져오기 →</router-link>
-          <router-link class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록 →</router-link>
-          <router-link class="lk" to="/data" data-testid="board-hub-data">회사 자료 →</router-link>
-          <router-link v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도 →</router-link>
+          <OutLink v-if="app.me?.admin" class="lk" to="/packages" data-testid="board-packages">패키지 가져오기</OutLink>
+          <OutLink class="lk" to="/routines" data-testid="board-hub-list">진행 중인 건 목록</OutLink>
+          <OutLink class="lk" to="/data" data-testid="board-hub-data">회사 자료</OutLink>
+          <OutLink v-if="app.me?.ontology !== false" class="lk" to="/process-map" data-testid="board-hub-map">프로세스 지도</OutLink>
         </div>
         <p v-if="hub?.project" class="pjf" data-testid="board-project"><span>{{ `프로젝트 「${hub.project.title}」의 건만` }}</span>
           <router-link class="x press" :to="{ query: {} }" aria-label="프로젝트 거르기 풀기">✕</router-link></p>

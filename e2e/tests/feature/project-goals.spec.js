@@ -26,6 +26,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { startStack, REPO, freePort } from '../../lib/localStack.js'
+import { partOf } from '../../../server/test/fixtures/goalsModel.mjs'
 import { startFakeGithub } from '../../../server/test/fixtures/fakeGithub.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -88,11 +89,15 @@ const NEED = { need: '이득을 보여 줄 숫자와 사내에 설명할 자료�
 const calls = { interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [] }
 const fillFinds = new Set()      // project titles whose material holds goals
 const idOf = (text, words) => text.split('\n').find((l) => l.includes(words))?.split(' · ')[0]
-function goalsAnswer(sys, user) {
+// (a draft is asked for in parts, each with the shape of its own: the whole one here, cut to it)
+let whole = null
+const part = (x, shape) => { whole = x; return partOf(x, shape.name, shape.schema) }
+function goalsAnswer(sys, user, shape) {
+  if (sys.includes('줄 하나의 단계마다')) return partOf(whole, shape.name, shape.schema)
   if (sys.includes('프로젝트 주인에게 물을 질문')) { calls.interview += 1; return QUESTIONS }
   if (sys.includes('한 프로젝트에 쌓인 자료를 읽고')) { calls.interview += 1; return FIRST }
-  if (sys.includes('인터뷰에서 한 답을 읽고')) { calls.draft.push(user); return DRAFT }
-  if (sys.includes('목표가 자료에 분명히 나와 있는지')) { calls.fill += 1; return [...fillFinds].some((t) => user.includes(t)) ? { found: true, ...DRAFT, targets: [], evidence: [] } : { found: false } }
+  if (sys.includes('목표 초안의 뼈대를 JSON')) { calls.draft.push(user); return part(DRAFT, shape) }
+  if (sys.includes('목표가 자료에 분명히 나와 있는지')) { calls.fill += 1; return [...fillFinds].some((t) => user.includes(t)) ? part({ found: true, ...DRAFT, targets: [], evidence: [] }, shape) : { found: false } }
   if (sys.includes('사람에게 확인을 부탁할 것을')) {
     calls.update.push(user)
     const line = user.split('\n').find((l) => l.includes('1.8일'))
@@ -115,7 +120,7 @@ function answerLlm(b) {
     const pick = [...texts.join('\n').matchAll(/^([A-Z])\) /gm)].map((m) => m[1]).at(-1) || 'A'
     return { body: { choices: [{ message: { content: pick }, logprobs: { content: [{ token: pick, logprob: Math.log(0.9), top_logprobs: [{ token: pick, logprob: Math.log(0.9) }] }] } }] } }
   }
-  const g = goalsAnswer(texts[0] || '', texts.slice(1).join('\n'))
+  const g = goalsAnswer(texts[0] || '', texts.slice(1).join('\n'), b.response_format?.json_schema)
   if (g) return { content: JSON.stringify(g) }
   // (the front step says the message holds something to keep: the goals are read again after the turn)
   if ((texts[0] || '').includes('what you understood and how the work will go')) return { content: JSON.stringify({ understood: '알려 주신 내용을 읽을게요.', steps: ['읽기'], tier: 'light', certainty: 'sure', memory: true, dates: false }) }

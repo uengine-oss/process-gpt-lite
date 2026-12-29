@@ -228,14 +228,14 @@ test('PG-U-13 함께하는 사람에게 메일의 구절은 가지 않는다', (
 })
 
 test('PG-U-12 규칙은 스킬에, 판단은 모델에', async () => {
-  for (const f of ['projectGoals.js', 'skillFinder.js']) {
+  for (const f of ['projectGoals.js', 'projectGoalParts.js', 'projectGoalStart.js', 'projectGoalJobs.js', 'skillFinder.js']) {
     const src = fs.readFileSync(new URL(`../lib/${f}`, import.meta.url), 'utf8')
     const patterns = [...src.matchAll(/\/\^?\(?[^/\n]{2,}\/[gimsuy]*\.(?:test|exec)|\/\^[^/\n]+\$\/[gimsuy]*/g)].map((m) => m[0])
     for (const p of patterns) assert.ok(!/[가-힣]/.test(p), `낱말을 맞히는 정규식: ${p}`)
   }
-  for (const p of ['interview', 'start', 'draft', 'fill', 'update', 'need', 'rank']) for (const l of ['', '-en']) assert.ok(prompts[`${p}${l}`]?.length > 300, `${p}${l}`)
+  for (const p of ['interview', 'start', 'frame', 'wire', 'fill', 'update', 'need', 'rank']) for (const l of ['', '-en']) assert.ok(prompts[`${p}${l}`]?.length > 300, `${p}${l}`)
   for (const w of R.wires) { assert.equal(w.levels.ko.length, w.levels.en.length); assert.ok(R.views.some((v) => v.key === w.view)) }
-  assert.ok(G.promptOf({ rules: R, prompts }, 'draft').includes('목표 5개까지') || G.promptOf({ rules: R, prompts }, 'draft').includes('5개까지'))
+  assert.ok(G.promptOf({ rules: R, prompts }, 'frame').includes('5개까지'))
   const q = G.readInterview({ questions: [{ id: 'way', text: '어떻게 일하나요?' }, { id: 'goal', text: '무엇이 이루어져야 하나요?', suggestion: '견적을 빨리', from: 'm1', quote: '지금은 견적에 10일이 걸려요' }, { id: 'other', text: 'x' }, null] }, R, refs)
   assert.deepEqual(q, [{ id: 'goal', text: '무엇이 이루어져야 하나요?', suggestion: '견적을 빨리', evidence: { messageId: M1, text: '지금은 견적에 10일이 걸려요' } }, { id: 'way', text: '어떻게 일하나요?' }])
   assert.deepEqual(G.readInterview('x', R), [])

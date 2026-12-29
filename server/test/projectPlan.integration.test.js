@@ -41,6 +41,7 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
+import { buyJudge, buys } from './buyJudge.mjs'
 
 // ---- the judge: scripted probabilities for the room's question ----
 const roomJudged = []
@@ -662,11 +663,11 @@ test('PP-I-11 (검토 #1) 구매를 말하는 계획이어도 브라우저 작�
   const b0 = llm.browserPlan.length
   await runTurn({ user, session, threadId: tid, text: link })
   const started = browserStarts.at(-1)
-  assert.equal(asksToBuy(started.goal), false, '할 일만 보면 구매가 아니다')
+  assert.equal(await buys({ asksToBuy }, started.goal), false, '할 일만 보면 구매가 아니다')
   assert.ok(!started.goal.includes('구매') && !started.goal.includes('[프로젝트 원칙(계획)]'))
   assert.ok(started.background.includes('필요한 소모품을 바로 구매'), '계획은 배경으로 간다')
   // the same goal without a plan: the same answer
-  assert.equal(asksToBuy(R.roomGoal('이 링크나 파일로 Fake Notes 에서 요약 카드를 만든다', link, [])), asksToBuy(started.goal))
+  assert.equal(await buys({ asksToBuy }, R.roomGoal('이 링크나 파일로 Fake Notes 에서 요약 카드를 만든다', link, [])), await buys({ asksToBuy }, started.goal))
   const card = await until(async () => (await msgs(tid)).find((m) => m.kind === 'task'))
   assert.ok(!String(card.content.goal).includes('[프로젝트 원칙(계획)]') && !String(card.content.goal).includes('구매'), '카드의 할 일에 계획이 없다(팀 활동에도)')
   await until(() => llm.browserPlan.length > b0)
@@ -965,13 +966,13 @@ test('PP-I-22 (2차 B) 목적이 「소모품 구매 · 구독」인 방에 링�
   const link = 'https://shop.example/item/77'
   await runTurn({ user, session, threadId: tid, text: link })
   const started = browserStarts.at(-1)
-  assert.equal(asksToBuy(started.goal), true, '모델이 쓴 할 일은 구매를 말한다')
+  assert.equal(await buys({ asksToBuy }, started.goal), true, '모델이 쓴 할 일은 구매를 말한다')
   assert.deepEqual(started.said, [link, '여기 올리는 링크는 다 정리해 줘'], '사람의 말(메시지 · 규칙을 정한 말)이 함께 간다')
   const task = { goal: started.goal, said: started.said, heard: [] }
-  assert.equal(purchaseGate(task, '바로 구매'), 'approve', '구매 단추는 승인을 받아야 누른다')
-  assert.equal(purchaseGate(task, '장바구니 담기'), 'approve')
-  assert.equal(purchaseGate(task, '결제하기'), 'approve')
-  assert.equal(purchaseGate(task, '상세 보기'), 'ok')
+  assert.equal(await purchaseGate(task, '바로 구매', { ask: buyJudge }), 'approve', '구매 단추는 승인을 받아야 누른다')
+  assert.equal(await purchaseGate(task, '장바구니 담기', { ask: buyJudge }), 'approve')
+  assert.equal(await purchaseGate(task, '결제하기', { ask: buyJudge }), 'approve')
+  assert.equal(await purchaseGate(task, '상세 보기', { ask: buyJudge }), 'ok')
   await cancelTask(tid)
 })
 
@@ -989,12 +990,12 @@ test('PP-I-25 (3차) 서버가 만든 턴(팀원의 말을 이어서)의 글은 
   await runTurn({ user, session, threadId: tid, text: relayed, composed: true })
   const started = browserStarts.at(-1)
   assert.equal(started.threadId, tid)
-  assert.equal(asksToBuy(started.goal), true, '할 일은 구매를 말한다')
+  assert.equal(await buys({ asksToBuy }, started.goal), true, '할 일은 구매를 말한다')
   assert.deepEqual(started.said, [], '옮겨 온 글은 사람의 말로 가지 않는다')
   const task = { goal: started.goal, said: started.said, heard: [] }
-  assert.equal(purchaseGate(task, '바로 구매'), 'approve', '구매 단추는 승인을 받아야 누른다')
-  assert.equal(purchaseGate(task, '구독하기'), 'approve')
-  assert.equal(purchaseGate(task, '결제하기'), 'approve')
+  assert.equal(await purchaseGate(task, '바로 구매', { ask: buyJudge }), 'approve', '구매 단추는 승인을 받아야 누른다')
+  assert.equal(await purchaseGate(task, '구독하기', { ask: buyJudge }), 'approve')
+  assert.equal(await purchaseGate(task, '결제하기', { ask: buyJudge }), 'approve')
   // the stopped task was neither asked about nor resumed with those words (no judge call at all: no room judge, no resume reading)
   assert.equal(judgeCalls.length, j0, '판정에 묻지도 않는다')
   assert.ok(!(await msgs(tid)).some((m) => m.content?.continued === card.id || m.content?.steered), '멈춘 작업을 이어서 하거나 지시하지 않는다')

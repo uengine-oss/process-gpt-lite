@@ -23,9 +23,10 @@ const all = computed(() => sortThreads(app.convList))
 const shown = computed(() => filterThreads(all.value, query.value))
 const total = computed(() => (app.messages[app.mainThread?.id] || []).length)
 
-// a conversation of its own (server lib/ownConversations.js): a scheduled task's has the clock, the briefs' the sun, a mail's the envelope
-const KIND_ICON = { schedule: 'clock', brief: 'sun', mail: 'mail' }
-const KIND_LABEL = { schedule: '예약 작업', brief: '브리프', mail: '메일' }
+// a conversation of its own (server lib/ownConversations.js): a scheduled task's has the clock, the briefs' the sun, a mail's the envelope,
+// a teammate's task I subscribed to (server lib/teamJobs) the bell
+const KIND_ICON = { schedule: 'clock', brief: 'sun', mail: 'mail', subscription: 'bell' }
+const KIND_LABEL = { schedule: '예약 작업', brief: '브리프', mail: '메일', subscription: '구독한 작업' }
 // 「프로젝트로 옮기기」 from the list too (2026-11-28 사용자 「쓰레드 내용을 곧바로 프로젝트로 만드는 기능 어떻게 되고 있니?」 — it was only in the
 // conversation bar's 「다른 대화 ▾」): a long press (phone), a right-click or the folder button (PC) opens the same sheet
 // (ConversationMoveSheet.vue — spec thread-to-project). Not for the standing conversations — a scheduled task's, the briefs' — whose

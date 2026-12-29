@@ -7,7 +7,8 @@ import { DEPTH, kindColor, ago, stamp, credits } from './fmt.js'
 import { safeHref } from '../../../safeMarkdown.js'
 import PersonAvatar from '../../PersonAvatar.vue'
 
-const props = defineProps({ card: Object, interactive: { type: Boolean, default: true } })
+const props = defineProps({ card: Object, interactive: { type: Boolean, default: true },
+  gives: { type: Number, default: 0 } })   // 함께 쓰라고 제공하는 정기 작업 수(팀 보드의 givers — change team-shared-jobs)
 const emit = defineEmits(['open'])
 const total = computed(() => props.card.kinds.reduce((n, k) => n + k.count, 0) || 1)
 const open = (x) => { if (props.interactive && x.conversationId) emit('open', { user: props.card.user, conversationId: x.conversationId, title: x.title || x.context }) }
@@ -19,7 +20,7 @@ const open = (x) => { if (props.interactive && x.conversationId) emit('open', { 
       <PersonAvatar :id="card.user" :name="card.name" />
       <div class="who">
         <b>{{ card.name }}</b>
-        <small>{{ card.team || '조직도 밖' }} · <span class="rel" :class="{ me: card.relation === '본인' }">{{ card.relation }}</span></small>
+        <small>{{ card.team || '조직도 밖' }} · <span class="rel" :class="{ me: card.relation === '본인' }">{{ card.relation }}</span><i v-if="gives" class="gv" data-testid="person-gives">{{ `공유 중 ${gives}개` }}</i></small>
       </div>
       <span class="sp" />
       <div class="amt">
@@ -88,6 +89,7 @@ header { display: flex; align-items: center; gap: 10px; }
 .who small { color: var(--text-secondary); font-size: 12.5px; }
 .rel { color: var(--text-primary); }
 .rel.me { color: var(--color-info); }
+.gv { font-style: normal; font-size: 11.5px; margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: color-mix(in srgb, var(--color-success) 16%, transparent); color: var(--color-success); white-space: nowrap; }
 .sp { flex: 1; }
 .amt { display: flex; gap: 10px; font-size: 12.5px; color: var(--text-secondary); }
 .amt b { color: var(--text-primary); font-weight: 600; }

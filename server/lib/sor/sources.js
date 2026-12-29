@@ -16,8 +16,10 @@ const T = () => config.tenantId
 const err = (status, message, code) => Object.assign(new Error(message), { status, code })
 const sha1 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex')
 
-// what a step writes beside its items (the composed text, an agent's title and summary, checks): an item only when the definition names it
-export const PLAIN_WORDS = new Set(['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'checkpointCheck', 'doneCheck', 'doneChecked'])
+// what a step writes beside its items (the composed text, an agent's title and summary, checks, the way chosen at a fork — ontology/decision.js): an item only when the definition names it
+// (the words of the engine itself, and of a step it skipped — ontology/steprule.js: no field of the step, so there is no place to ask for)
+export const SKIPPED = new Set(['skipped', 'reason', 'by', 'at']), ENGINE_WORDS = ['decision', 'decision_reason', ...SKIPPED]
+export const PLAIN_WORDS = new Set(['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'checkpointCheck', 'doneCheck', 'doneChecked', 'decision', 'decision_reason'])
 // the pressed button, the model's own fields, the ticks: never items
 const NOT_ITEMS = new Set(['extra', 'a2ui', 'checkpointsChecked', 'lite_cancelled'])
 // the words a screen may not bind
@@ -75,8 +77,14 @@ export function fieldsOfStep(act, form) {
   return own.length ? own : [{ key: 'result', name: act?.name ? L(`${act.name} 결과`, `${act.name} result`) : L('결과', 'Result'), type: 'longtext' }]
 }
 
-// a first step that hands in one text: the case's name is beside it
-export const withCase = (fields, first) => (first && fields.length === 1 && fields[0].key === 'result' ? [{ key: CASE, name: L('건 이름', 'Case name'), type: 'text' }, ...fields] : fields)
+// the first step's fields with the case's name beside them. A step that hands in one text needs it (its rows are told apart by nothing else); one with
+// fields of its own may use it (optional: nothing asks where it goes, and it is no change of the definition)
+export function withCase(fields, first) {
+  if (!first || !fields.length || fields.some((f) => f.key === CASE)) return fields
+  const it = { key: CASE, name: L('건 이름', 'Case name'), type: 'text' }
+  return fields.length === 1 && fields[0].key === 'result' ? [it, ...fields] : [...fields, { ...it, optional: true }]
+}
+export const asked = (steps) => steps.map((s) => ({ ...s, fields: s.fields.filter((f) => !f.optional) }))
 // the steps of a process with their fields, as its definition says now: [{id, name, role, formId, fields}]
 export async function stepsOf(kind, key, deps = {}) {
   // (a package being installed: its steps are known before its process is there for anybody — lib/packages/install.js)
@@ -133,19 +141,21 @@ export function readOutput(output, formId) {
 // 「요청 접수」. deep: the output's fingerprint is compared too, for a database whose updated_at does not move by itself.
 export async function changedSteps(c, p, { limit, deep = false }) {
   const map = p.proc_kind === 'map'
-  const cols = `t.id::text as todo_id, t.proc_inst_id, t.activity_id, t.activity_name, t.user_id, t.output, t.start_date, t.end_date, t.updated_at, t.updated_at::text as src_text, md5(t.output::text) as fp, s.rev as had_rev, s.fp as had_fp, s.version as had_version`
-  const last = 'left join lateral (select o.rev, o.fp, o.src_at, o.version from pro_sor_outbox o where o.process_id = $3 and o.todo_id = t.id order by o.rev desc limit 1) s on true'
-  const moved = `(s.rev is null or s.src_at is distinct from t.updated_at or s.version <> $4${deep ? ' or s.fp is distinct from md5(t.output::text)' : ''})`
+  const cols = `t.id::text as todo_id, t.proc_inst_id, t.activity_id, t.activity_name, t.user_id, t.output, t.start_date, t.end_date, t.updated_at, t.updated_at::text as src_text, s.src_at::text as had_src, md5(t.output::text) as fp, s.rev as had_rev, s.fp as had_fp, s.version as had_version, s.tables as had_tables, s.state as had_state`
+  const last = `left join lateral (select o.rev, o.fp, o.src_at, o.version, o.tables, o.state, case when o.state in ('held', 'wait') then md5(o.payload->'values'->>'$case') else o.payload->>'named' end as named from pro_sor_outbox o where o.process_id = $3 and o.todo_id = t.id order by o.rev desc limit 1) s on true`
+  // (the name a case was sent by is not the last one: it is named from its first step's words a moment after that step ends — instanceName.js)
+  const renamed = (name) => `(s.named is not null and s.named <> md5(${name}))`
+  const moved = (name) => `(coalesce(${renamed(name)}, false) or s.rev is null or s.src_at is distinct from t.updated_at or s.version <> $4${deep ? ' or s.fp is distinct from md5(t.output::text)' : ''})`
   const since = `($5::timestamptz is null or coalesce(t.end_date at time zone 'Asia/Seoul', t.updated_at) >= $5 or s.rev is not null)`
   // (said once: two conditions on the status make the planner expect almost nothing, and a large table is then joined row by row)
   const done = `t.tenant_id = $1 and t.status::text = 'DONE' and t.output is not null and ${notCancelledSql('t.')}`
   const order = 'order by t.end_date nulls last, t.id limit $6'
   if (map) {
-    return (await c.query(`with k as materialized (select p.id::text as case_id, u.inst, coalesce(nullif(p.request->>'subject', ''), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = p.instances[1] limit 1)) as case_name
+    return (await c.query(`with k as materialized (select p.id::text as case_id, u.inst, coalesce(nullif(p.request->>'subject', ''), (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = p.instances[1] limit 1)) as case_name, p.request
         from pro_po_cases p cross join lateral unnest(p.instances) u(inst) where p.tenant_id = $1 and p.bundle = $2)
-      select ${cols}, k.case_id, k.case_name from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved} and ${since} ${order}`,
+      select ${cols}, k.case_id, k.case_name, k.request from k join todolist t on t.proc_inst_id = k.inst ${last} where ${done} and coalesce(t.activity_id,'') <> 'intake' and ${moved('k.case_name')} and ${since} ${order}`,
     [p.tenant_id, p.proc_key, p.id, p.binding_version, p.since, limit])).rows
   }
-  return (await c.query(`select ${cols}, t.proc_inst_id as case_id, (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1) as case_name from todolist t ${last} where ${done} and t.proc_def_id = any($2) and ${moved} and ${since} ${order}`,
+  return (await c.query(`select ${cols}, t.proc_inst_id as case_id, (select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1) as case_name from todolist t ${last} where ${done} and t.proc_def_id = any($2) and ${moved('(select i.proc_inst_name from bpm_proc_inst i where i.proc_inst_id = t.proc_inst_id limit 1)')} and ${since} ${order}`,
     [p.tenant_id, [...new Set([p.proc_key, p.proc_key.toLowerCase()])], p.id, p.binding_version, p.since, limit])).rows
 }

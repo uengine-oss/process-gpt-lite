@@ -12,6 +12,7 @@ import { contextsFor, contextRows, grantsOf, depthFor, turnsOf, logView, Context
 import { WORK_KINDS, classifyKind, firstSentence, rebuildSoon } from './digest.js'
 import { vectors, cosine } from './embed.js'
 import { creditsOf } from '../plans/catalog.js'
+import { labelOf } from '../instanceName.js'
 
 export const SCOPES = ['team', 'department', 'company']
 export const OVERLAP_MIN = 0.75          // 겹침: 보는 사람이 볼 수 있는 글만으로 잰 유사도(bge-m3)
@@ -152,7 +153,8 @@ export function timelineLines({ item, depth, turns = [], runs = [], arts = [], e
 
 // ── DB 에서 모으기 ────────────────────────────────────────────────────────
 // 진행 중인 AI 작업(사람마다): 메인 채팅이 일하는 중·입력을 기다림(관련 맥락 = 그 대화의 맥락), 정기 작업 실행 중,
-// 브라우저 작업, 그 사람이 참여한 프로세스의 AI 단계. 서버가 멈춰 남은 「실행 중」은 하루가 지나면 세지 않는다.
+// 브라우저 작업, 그 사람이 참여한 프로세스의 AI 단계. 서버가 멈춰 남은 「실행 중」은 하루가 지나면 세지 않는다 — 프로세스의 단계도
+// (잡은 일꾼의 기한이 남았으면 그대로 센다). 건의 이름은 사람이 읽는 이름으로(lib/instanceName.js — 내부 id 를 보이지 않는다).
 export async function runsOf(owners) {
   if (!owners.length) return []
   const [chat, missions, tasks, steps] = await Promise.all([
@@ -165,12 +167,16 @@ export async function runsOf(owners) {
     q(`select t.user_id::text as owner, 'browser' as kind, coalesce(m.content->>'title', '') as title, left(m.content->>'goal', 120) as detail, m.content->>'state' as status, m.created_at as started_at, null as conv
         from pro_messages m join pro_threads t on t.id = m.thread_id
         where t.user_id = any($1::uuid[]) and m.kind = 'task' and m.content->>'state' in ('running', 'needs_input', 'queued') and m.created_at > now() - interval '1 day'`, [owners]),
-    q(`select p.uid as owner, 'process' as kind, coalesce(t.activity_name, '') as title, coalesce(i.proc_inst_name, '') as detail, 'running' as status,
+    q(`select p.uid as owner, 'process' as kind, coalesce(t.activity_name, '') as title, 'running' as status,
+          i.proc_inst_name, i.proc_inst_id, i.proc_def_id, i.start_date, d.name as def_name, nullif(d.definition->>'instanceNamePattern', 'null') as name_pattern,
           coalesce(t.actual_start_date, t.updated_at) as started_at, null as conv
         from todolist t join bpm_proc_inst i on i.proc_inst_id = t.proc_inst_id and i.tenant_id = t.tenant_id
+        left join proc_def d on d.id = t.proc_def_id and d.tenant_id = t.tenant_id
         cross join lateral unnest(i.participants) as p(uid)
         where t.tenant_id = $1 and p.uid = any($2::text[]) and t.agent_orch is not null and t.status::text not in ('DONE', 'CANCELLED')
-          and (t.draft_status::text = 'STARTED' or t.consumer is not null or t.lease_until > now())`, [T(), owners]).catch(() => []),
+          and (t.lease_until > now() or ((t.draft_status::text = 'STARTED' or t.consumer is not null) and t.updated_at > now() - interval '1 day'))`, [T(), owners])
+      .then((rows) => rows.map(({ proc_inst_name, proc_inst_id, proc_def_id, start_date, def_name, name_pattern, ...r }) => ({ ...r, detail: labelOf({ proc_inst_name, proc_inst_id, proc_def_id, start_date, def_name, name_pattern }) })))
+      .catch(() => []),
   ])
   return [...chat, ...missions, ...tasks, ...steps].sort((a, b) => ms(b.started_at) - ms(a.started_at))
 }

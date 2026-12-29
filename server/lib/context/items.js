@@ -17,7 +17,8 @@ export async function viewerOf(me, via = 'jwt') {
 
 // 등급: 맥락별 행 → 없으면 주인의 기본 등급(규칙 행) → 규칙 행도 없으면 private(이 기능 전 사용자는 그대로)
 // 메일 후속 작업의 대화(lib/followConv.js)는 그 일만의 대화이므로 맥락에서 뺀다: 자동 참고 · 같은 요청 알아보기 · 팀 활동 · 요약에
-// 쓰이지 않는다. deps.q: 시험
+// 쓰이지 않는다. 구독해 받은 정기 작업의 대화(kind 'subscription' — lib/teamJobs)도 뺀다: 제공자가 정한 범위의 결과가 구독자의 공개
+// 등급을 타고 다시 나가지 않게. deps.q: 시험
 export async function contextRows({ owners = null, convs = null } = {}, { q: qq = q } = {}) {
   const rows = await qq(`select t.user_id as owner, t.conversation_id as id, t.title, t.turns, t.created_at, t.updated_at,
         s.visibility, s.reach, s.sensitive, coalesce(s.purpose, '') as purpose, s.sensitive_dismissed_at as dismissed_at,
@@ -27,7 +28,7 @@ export async function contextRows({ owners = null, convs = null } = {}, { q: qq 
       left join pro_context_shares s on s.tenant_id = t.tenant_id and s.user_id::text = t.user_id and s.conversation_id = t.conversation_id
       left join pro_sharing_rules r on r.tenant_id = t.tenant_id and r.user_id::text = t.user_id
       left join pro_context_digests d on d.tenant_id = t.tenant_id and d.user_id::text = t.user_id and d.conversation_id = t.conversation_id
-      where t.tenant_id = $1 ${owners ? 'and t.user_id = any($2::text[])' : ''} ${convs ? `and t.conversation_id = any($${owners ? 3 : 2}::text[])` : ''}
+      where t.tenant_id = $1 and t.kind is distinct from 'subscription' ${owners ? 'and t.user_id = any($2::text[])' : ''} ${convs ? `and t.conversation_id = any($${owners ? 3 : 2}::text[])` : ''}
       order by t.updated_at desc`, [T(), ...(owners ? [owners] : []), ...(convs ? [convs] : [])])
   return rows.filter((r) => !followKeyOf(r.id)).map((r) => ({ ...r, owner: String(r.owner),
     visibility: r.visibility || (r.default_visibility ? r.default_visibility : 'private'),

@@ -2,6 +2,7 @@
 // 옮기는 것은 실제 경로 routes/ontology.js), 회사 그래프는 메모리 대역(test/fixtures/fakeGraph.mjs — 로컬에는 Ontological 이 없다). 모델은 부르지
 // 않는다(부르면 빈 답). change process-board-map-bpmn — server/lib/boards/mapBoard.js · work.js.
 //   MB-I-01 허브: 지도의 프로세스도 보드 — 진행 중 · 내 차례(지도가 잡아 둔 단계는 아님) · 건 수, kind map · 단계(제안)
+//           DG-01 끝난 건만 최근에 움직인 지도 프로세스가 위로 온다
 //   MB-I-02 보드: 열 = 정의를 그때 펼친 단계 + 완료(key = actId), 카드 = 두 엔진의 건이 지금 있는 단계(옮긴 스냅샷 건은 마지막 인스턴스), 열마다 건 수 ·
 //           병목, 끝난 건은 완료, 보는 사람 규칙(관리자 모두 · 맡지 않은 구성원 없음), 옮겨 온 Classic 정의 링크
 //   MB-I-03 아무것도 저장하지 않음: 보드 · 허브를 읽어도 그래프 쓰기 · 정의 · 양식 · 보드용 행이 늘지 않는다
@@ -205,6 +206,23 @@ test('MB-I-01 허브 — 지도의 프로세스도 보드(진행 중 · 내 차�
   // a member who takes part in none of them: the process is offered (제안), with nothing in it
   const h = (await B.listBoards(me(HAYUN))).boards.find((b) => b.id === PROC)
   assert.deepEqual([h?.open, h?.cases], [0, 0])
+})
+
+test('DG-01 허브 순서 — 끝난 건만 최근에 움직인 지도 프로세스가 위로 온다', LIMIT, async () => {
+  await placed()
+  const inst = `onto-map.${crypto.randomUUID()}`
+  const [c] = await q(`insert into pro_po_cases (tenant_id, bundle, entry_task, started_by, trigger, instances, snapshots, engine, request, run_mode, bindings, status, updated_at)
+                       values ($1,$2,'요청 검토',$3,'{}',$4,'{}','map','{}','hotl','[]','done',now()) returning id::text as id`, [TENANT, LOAD, GARAM.id, [inst]])
+  await q(`insert into bpm_proc_inst (proc_inst_id, proc_inst_name, proc_def_id, tenant_id, status, start_date, participants, current_activity_ids, updated_at)
+           values ($1,'끝난 건(가상)','onto-map',$2,'COMPLETED',now() at time zone 'Asia/Seoul',$3,'{}',now() + interval '1 second')`, [inst, TENANT, [GARAM.id]])
+  try {
+    const { boards } = await B.listBoards(me(SEO))
+    assert.deepEqual(boards.slice(0, 2).map((b) => b.id), [LOAD, PROC])
+    assert.deepEqual([boards[0].open, boards[0].cases], [0, 1]); assert.ok(boards[0].last > boards[1].last)
+    assert.equal((await B.listBoards(me(HAYUN))).boards.find((b) => b.id === LOAD).last, null, '볼 수 없는 건은 움직임이 아님')
+  } finally {
+    await q('delete from pro_po_cases where id=$1', [c.id]); await q('delete from bpm_proc_inst where proc_inst_id=$1', [inst])
+  }
 })
 
 test('MB-I-02 보드 — 열은 정의를 그때 펼친 단계, 카드는 두 엔진의 건이 지금 있는 곳, 병목 · 완료 · 보는 사람', LIMIT, async () => {

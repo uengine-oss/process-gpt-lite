@@ -40,7 +40,9 @@ const llm = http.createServer((req, res) => {
       const goal = /Goal: (.*)/.exec(body.messages[0].content)?.[1] || ''
       const s = scripts[goal]
       const move = s.moves[Math.min(s.i++, s.moves.length - 1)]
-      const [name, args] = typeof move === 'function' ? move(body) : move
+      const [name, given] = typeof move === 'function' ? move(body) : move
+      // (one model for the work and its judgments: finish says itself how each part of the goal stands — lib/browserSelfCheck.js)
+      const args = name === 'finish' ? { parts: [{ part: goal, state: 'done' }], ...given } : given
       message = { role: 'assistant', content: null, tool_calls: [{ id: 'call_' + crypto.randomUUID().slice(0, 8), type: 'function', function: { name, arguments: JSON.stringify(args) } }] }
     }
     res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -256,9 +258,9 @@ test('스킬로 맡긴 일(skills/notebooklm): 모델은 이름·설명만 먼�
   const r = await task('스킬로 슬라이드 만들기', [['read_skill', { name: 'notebooklm' }], ['note', { text: '읽었어요' }], ['finish', { summary: '끝.' }]], { skill: 'notebooklm' })
   assert.equal(r.state, 'done', JSON.stringify(r))
   const asks = bodies.slice(n).filter((b) => b.tools && /Goal: 스킬로 슬라이드/.test(b.messages?.[0]?.content))
-  const [sys, first] = asks[0].messages
+  const sys = asks[0].messages[0], first = asks[0].messages.find((m) => m.role === 'user' && String(m.content).startsWith('Browser skill for this task:'))
   assert.ok(!sys.content.includes(body.slice(0, 40)) && !sys.content.includes('notebooklm'), '스킬은 시스템 프롬프트에 없다')
-  assert.equal(first.content, `Browser skill for this task: notebooklm — ${sk.description}\nBefore you act, read it with read_skill("notebooklm") and follow it.`)
+  assert.equal(first?.content, `Browser skill for this task: notebooklm — ${sk.description}\nBefore you act, read it with read_skill("notebooklm") and follow it.`)
   assert.equal(asks[1].messages.filter((m) => m.role === 'tool').at(-1).content, body, 'read_skill 이 본문을 돌려준다')
   assert.deepEqual(r.stats.skills_read, ['notebooklm'])
 })

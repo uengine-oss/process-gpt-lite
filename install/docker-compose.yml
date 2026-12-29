@@ -381,6 +381,10 @@ services:
       # process mining recommendations (mining profile: http://process-miner:8014); empty = off
       PRO_MINER_URL: ${MINER_URL:-}
       PRO_BROWSER_GATES: ${BROWSER_GATES:-off}
+      # off = no check for a part left undone before a browser task ends; how long a sign-in page may take to go on after the person signed in (ms)
+      PRO_BROWSER_FINISH_CHECK: ${BROWSER_FINISH_CHECK:-on}
+      PRO_BROWSER_SELF_CHECK: ${BROWSER_SELF_CHECK:-}
+      PRO_LOGIN_GRACE_MS: ${LOGIN_GRACE_MS:-4000}
       # a browser task that has not moved for this long (ms) shows 「기다리는 중 · … 다시 시도 · 그만두기」 on its card (README 「브라우저 작업 — 「기다리는 중」 카드가 뜨는 때」)
       PRO_BROWSER_STALL_MS: ${BROWSER_STALL_MS:-600000}
       # one to-do of an agent run active this long (ms) gets a notice and 멈추기 in its progress panel — a notice only (README 「에이전트 실행 — 같은 할 일이 오래 이어질 때」)
@@ -452,6 +456,11 @@ services:
       PRO_FILE_SEND_TOTAL_MB: ${FILE_SEND_TOTAL_MB:-200}
       PRO_FILE_SEND_AT_ONCE: ${FILE_SEND_AT_ONCE:-2}
       PRO_FILE_SEND_PER_MIN: ${FILE_SEND_PER_MIN:-10}
+      # counts read straight from the work records, at once: one person · one company · this server · all servers (README 「데이터에 묻기 — 한 번에 세는 수」)
+      PRO_SOR_COUNT_PERSON: ${SOR_COUNT_PERSON:-2}
+      PRO_SOR_COUNT_COMPANY: ${SOR_COUNT_COMPANY:-3}
+      PRO_SOR_COUNT_SERVER: ${SOR_COUNT_SERVER:-4}
+      PRO_SOR_COUNT_ALL: ${SOR_COUNT_ALL:-8}
       # the file link page's 「내 회사로 시작하기」 button (README 「파일 바깥 링크」); empty = no button
       PRO_SHARE_LINK_START_URL: ${SHARE_LINK_START_URL:-}
       # a project's working copies (포크하기) open at once — one person's, the whole project's (README 「프로젝트 작업본(포크) 상한」)

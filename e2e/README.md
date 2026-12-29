@@ -504,7 +504,7 @@ E2E 는 BFF 를 `PRO_TENANT_HOSTS=…,team.localhost=team-demo` 로 띄우고 `n
 | 회사의 제약: 모든 프로세스의 할 일을 역할로 · 한 사람당, 두 프로세스에 걸친 디자이너 | `ontology-flow.e2e.mjs` S3, `ontology-flowtime.test.js` | HTTP·단위 | ✅ |
 | 실시간: 할 일에서 내면 지도 엔진이 다음 단계를 열고 할 일 수가 따라 움직임 · 관리자만 건 제목 · 지난 날짜는 그때 열린 것 | `ontology-flow.e2e.mjs` S4·S5, F-PO-16 | HTTP·feature | ✅ |
 | 건 화면에서 내 단계 내기: 맡은 사람에게만 그 단계의 양식(runView `mine` — 사람 차례이고 todolist.user_id 쉼표 목록에 그 사람, 건의 주인 · 다른 사람에게는 없음), 「프로세스」 탭(지도) › 진행 중인 루틴 · `/projects/p/<instId>` 에서 그 건의 인스턴스 화면(건의 BPMN · 목록 · 「내 입력이 필요해요」 — 2026-11-24 전에는 지도의 건 화면, 33 절)으로, 내면 지도 엔진이 다음 단계(제안서 작성)를 열고 목록에 보임(데모 출연진 김민지, 시드 다시 씀) | `ontology-case-submit.e2e.mjs` C1~C4, F-PO-18 | HTTP·feature | ✅ |
-| `/improve` 넘기기(설계 `design-improve-on-map.md` §7 · 결정 4): 목록 → 지도의 병목 보기(`?view=flow`), 지도 프로세스의 스냅샷 정의 → 그 프로세스의 병목 보기(`GET /improve/:defId/map`), 지도에 없는 정의는 옛 개선 화면 그대로, 루틴 목록에는 「프로세스 지도 →」와 「클래식 개선 분석」(`?classic=1`, 그 안에서는 클래식에 머묾) | F-PO-18·19, `improve.spec.js` F-IM-01~07 | feature | ✅ |
+| `/improve` 넘기기(설계 `design-improve-on-map.md` §7 · 결정 4): 목록 → 지도의 병목 보기(`?view=flow`), 지도 프로세스의 스냅샷 정의 → 그 프로세스의 병목 보기(`GET /improve/:defId/map`), 지도에 없는 정의는 옛 개선 화면 그대로, 루틴 목록에는 「프로세스 지도」와 「클래식 개선 분석」(`?classic=1`, 그 안에서는 클래식에 머묾) | F-PO-18·19, `improve.spec.js` F-IM-01~07 | feature | ✅ |
 | 고쳐 보기(what-if, 설계 §5): 지도의 수단(에이전트 · AI 초안 먼저 · 건너뛰기 · 빼기 · 나란히 · 다른 역할 · 사람 더하기 · 들어오는 건)을 얹으면 앞 · 뒤(지금 들어오면 · 보통 건 · 병목 할 일 · 역할 가동률 · 한 달 사람 시간), 앞 = 병목 보기의 흔한 길, 아무것도 쓰지 않음, 지도 꼬리표 「할 일 8 → n」, 규칙은 옛 what-if(얼랭 C · 같음 시험) | `ontology-improve.e2e.mjs` S6, F-PO-20·21, `ontology-flowplan.test.js` | HTTP·feature·단위 | ✅ |
 | 개선안: 앞 · 뒤를 지닌 채 저장 · 나란히 · 합의에 올림(의견) · 같은 의견 · 상충(하는 이) · 관리자가 고르면 정함(고친 기록 한 묶음 · 역할 구성원 · 효력일 · 결정 원장), 관리자 아니면 403 | `ontology-improve.e2e.mjs` S7·S8, F-PO-20·21 | HTTP·feature | ✅ |
 | 한 단계만 AI 초안 먼저(set_runner draft): 정한 뒤 지도 엔진이 그 단계를 초안 단계로 엶 · 말로 고치기 미리 보기의 예상 효과 | `ontology-improve.e2e.mjs` S9, `ontology-flowplan.test.js` | HTTP·단위 | ◐ 말로 고치기의 예상 효과는 모델이 필요해 회귀에 없음(손으로 · 영상으로 확인) |
@@ -3347,7 +3347,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run intent -- \
 | 대상을 모르는 지우기 · 보내기 · 게시 · 결제(또는 판정 결과가 오지 않은 동작)에는 고른 답 · 확인을 보기로 제시하지 않음 — 동작을 포함할 수 있는 보기가 없으면 의도 판정 없이 카드 표시 | 확인 1 | BI-U-17 · 20 · AB-I-35(메뉴를 연 단추를 알 수 없는 메뉴 · 사이에 스크롤) | 단위 · 통합 | ✅ |
 | 거절한 동작을 다시 시도하면 의도 판정 없이 「앞서 거절하신 동작」 카드 표시(같은 단추 · 같은 행의 다른 단추 · 같은 이름의 단추), 「사람이 시킨 동작」 · 내 작업 공간 · 「확실하지 않은 동작」의 자동 처리 · 둘째 질문 · 다시 물은 판정도 카드 표시(보기만 하는 동작은 진행), 거절하면 아직 쓰지 않은 고른 답도 사용 종료 | 검토 12-04 (3) · 확인 4 | BI-U-14 · 22 | 단위 | ✅ |
 | 답을 고른 뒤 「잠깐, 지우지 마」 → 고른 답을 더 이상 근거로 삼지 않고 카드 표시 · 채팅에서 번호로 고른 보기는 고른 답으로 처리(사람의 말 아님) · 번호로 고르며 다른 말을 함께 쓰면 그 말을 먼저 사람의 말로 넣고 작업에도 전달(새로 고른 답은 근거로 남음) | 검토 12-04 (4 · 8) · 확인 5 | BI-U-15 · 18 · 23 | 단위 | ✅ |
-| 의도 판정은 앞단 모델에만 요청 — 앞단 모델이 따로 없으면 의도 판정 없이 예전처럼 처리, 판정 서버 · 빠른 모델에는 묻지 않음 · 둘째 질문의 답이 「아니다」면 사람의 말은 근거로 제시하지 않음 | 검토 12-04 (5 · 7) | BI-U-16 · 17 · AB-I-34 | 단위 · 통합 | ✅ |
+| 의도 판정은 앞단 모델에만 요청 — 앞단 모델이 따로 없으면 일하는 모델에 요청(2026-12-27, 218절), 판정 서버에는 묻지 않음 · 둘째 질문의 답이 「아니다」면 사람의 말은 근거로 제시하지 않음 | 검토 12-04 (5 · 7) | BI-U-16 · 17 · AB-I-34 | 단위 · 통합 | ✅ |
 | 판정 결과가 오지 않은 이유를 기록(`unread_why`: timeout · model service <상태> · not JSON · not every option …) · 앞단 모델에 묻는 판정의 토큰 한도는 2,048 미만(모델 프록시가 Claude를 effort low로 실행) | 운영 12-03 | BI-U-10 · F-AB-14(「작업 기록」 줄) | 단위 · feature | ✅ |
 | 기다리는 작업의 질문 · 승인은 작업 카드 안에서 처리 — 보기 · 「확인」, 「승인」 · 「취소」, 질문 글 · 보내기 오류 · PC 오류도 그 안에 표시, 채팅의 별도 카드 · 「승인하러 가기」 없음(작업이 아직 「진행 중」인 순간에도 채팅에 잠깐 나타나지 않음), 「승인 필요」 알약은 전체 화면 대신 단추로 이동, 답은 채팅에 「✓ …」로 기록, 해당 카드로 가는 링크는 작업 카드로 이동, 보관함 카드는 예전처럼 처리 | 녹화 12-03 | BI-U-11 · F-AB-13 · F-AB-15(PC 승인 · 휴대폰 390 취소) · F-AB-02 · 06 · 08 · 09 · F-BQ-01 · F-BK-01 · 03(바뀐 시험) | 단위 · feature | ✅ |
 | 운영: 같은 방의 NotebookLM 작업에서 지우기 · 소스 추가를 카드 없이 수행, 작업 기록의 `unread_why`로 판정 결과가 오지 않은 이유 확인 | — | — (운영 반영 뒤 작업 기록) | — | ◐ |
@@ -3609,7 +3609,7 @@ cd server && node test/browser-gate.live.mjs [--runs=2] [--fast]
 | 동작의 첫 판정은 앞단 모델에 보기별 확률로 질문(`response_format json_schema` strict, 보기 여덟 개 모두 필수), 「소스 추가」 · 「웹사이트」는 그 한 번으로 카드 없이 진행 — 빠른 모델 · 의도 판정에는 묻지 않음, 작업 기록 동작 줄에 「동작 판정 … · <앞단 모델>」 표시 | 운영 12-04 | BI-U-28 · F-AB-16(PC · 휴대폰 390) → `openspec/specs/agent-browser/e2e/results/f-ab-16-{pc,phone}-front-judges-no-card.png` | 단위 · feature | ✅ |
 | 앞단 모델이 답하지 않으면(시간 초과 · 5xx · 보기 누락) 빠른 모델에 예전 방식(한 개 고르기 · 15초)으로 한 번 질문 — 그 답으로 결정, 기록에 「빠른 모델이 받침」 표시 | 설계 | BI-U-29 · F-AB-17 → `f-ab-17-{pc,phone}-fast-stands-in.png` | 단위 · feature | ✅ |
 | 둘 다 답하지 않으면 세 번째로 묻지 않음 — 사람이 시킨 일이 있으면 의도 판정(앞단 모델 · 8초), 없으면 「답하지 않아」 카드 | 설계 | BI-U-30 · F-AB-14(두 모델 모두 500 → 방 규칙으로 진행, 기대값 수정) | 단위 · feature | ✅ |
-| 선택 방법: `PRO_EFFECT_JUDGE_MODEL` 비움 = 앞단 모델(빠른 모델과 다를 때) · `fast` = 예전 방식 · 이름 = 해당 모델, 앞단 모델이 따로 없으면 예전 방식 유지(기록 형식도 유지) | 설계 | BI-U-31 | 단위 | ✅ |
+| 선택 방법: `PRO_EFFECT_JUDGE_MODEL` 비움 = 앞단 모델(빠른 모델과 다를 때) · `fast` = 예전 방식 · 이름 = 해당 모델, 앞단 모델이 따로 없으면 일하는 모델이 맡음(2026-12-27, 218절) | 설계 | BI-U-31 | 단위 | ✅ |
 | 보기별 확률을 사용하는 첫 판정: 승인을 묻는 갈래에 낮은 확률 0.05 → 진행, 보내기 0.2 → 카드, 차단이면 거절, 낮은 확률만으로는 거절하지 않음 | 설계 검토 | BI-U-32 | 단위 | ✅ |
 | 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기별 확률로 질문 — 답이 없으면 빠른 모델에 한 번 질문 | 설계 | BI-U-33 | 단위 | ✅ |
 | 화면 판정(로그인 · 거절 · 사람 확인)도 앞단 모델에 먼저 질문 — 답이 없으면 빠른 모델에 질문(예전 방식) | 운영 「판단 8.9s」 | JS-U-06 | 단위 | ✅ |
@@ -4786,7 +4786,7 @@ cd e2e && NODE_PATH=<word-extractor> ~/.claude/tools/lite/reclock.sh run dia -- 
 
 | 기능 요건 | 근거 | 시험 | 단계 | |
 |---|---|---|---|---|
-| 처음 하는 지우기는 카드 — 카드에 「<사이트>의 내 항목 지우기는 다음부터 묻지 않기」(기본 켬), 앞단 모델이 없으면 체크 없음 | 사용자 12-10 | DIA-U-01 · 18 | 단위 | ✅ |
+| 처음 하는 지우기는 카드 — 카드에 「<사이트>의 내 항목 지우기는 다음부터 묻지 않기」(기본 켬), 모델에 판정을 묻지 않는 서버(`PRO_JUDGE_LLM=0`)면 체크 없음(2026-12-27, 218절) | 사용자 12-10 | DIA-U-01 · 18 | 단위 | ✅ |
 | 의도가 분명하면 묻지 않음(사람의 말 · 범주 말 — 오래된 노트는 덮고 3일 된 노트는 다른 항목이라 카드) · 채팅 「2개월 넘은 노트 지워 줘」 | 사용자 12-10 · D-1203-15 | DIA-U-02 · 03 · F-DIA-03 | 단위 · feature | ✅ |
 | 한 번 승인(기억 켬) 뒤 같은 작업의 다음 항목 · 다음 작업 · 다음 예약 실행은 묻지 않음 — 끄면 다시, 승인한 곳마다 범위(채팅 → 사람 × 호스트, 지금 실행 → 사람 × 호스트 + 그 예약, 예약 실행 → 그 예약) | 사용자 12-10 · 위임 판단 | DIA-U-04 · 05 · DIA-I-01 · F-DIA-01 · 05 | 단위 · feature | ✅ |
 | 거둔 뒤 · 할 일 지문이 바뀐 뒤 · 만료 · 새 동의에는 기억이 없음 — 설정의 「기억 거두기」 · 「지우기 승인 기억」 · 작업 기록 「거두기」 | 스펙 | DIA-U-06 · 17 · F-DIA-01 · 05 | 단위 · feature | ✅ |
@@ -5917,7 +5917,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pb-workitem -- env RT_WORKERS=1 np
 |---|---|---|---|---|
 | 「프로세스」 탭 → `/boards`, 지도 · 진행 중인 건 목록은 머리의 링크, 보드 · 업무 화면에서도 탭이 켜짐 | 녹화 0:00~0:39 | F-WI-01 · F-NAV-01~04 · F-HTO-00~07 · F-LLT-01~08 · F-MAP-05 | feature | ✅ |
 | 같은 바뀜을 따라 고친 다른 시험(탭 → 보드 목록의 링크 한 줄) | 회귀 | F-HD-02 · F-PO-18 · 22 · F-PFV-02 | feature | ◐(아래) |
-| 보드 목록 순서 진행 중 많은 순 → 최근 움직임 → 정의 순서 · 「최근 움직임 N 전」 · 「process.description」은 설명이 아님 | 녹화 · 화면 | F-WI-01 · WI-I-01 · WR-U-09 | feature · DB · 단위 | ✅ |
+| 보드 목록 순서 최근 움직임(끝난 건도) → 진행 중 많은 순 → 정의 순서 · 보고 있는 동안 카드 자리는 그대로 · 「최근 움직임 N 전」 · 「process.description」은 설명이 아님 | 녹화 · 화면 | F-WI-01 · WI-I-01 · WR-U-09 | feature · DB · 단위 | ✅ |
 | 열린 카드 → `/routines/<건>/work?step=` · 끝난 카드 → 건 전체 화면 · 「건 전체 보기 →」 · 인스턴스 화면의 「지금 단계 업무 화면 →」 | 녹화 | F-WI-01 · 09 · F-PB-04 | feature | ✅ |
 | 업무 화면 탭 = 지금(지시 · 초안 · 피드백 · 완료 기준 · 출력) + 앞 단계 산출물(최근 것부터 · 칸 이름 · 파일 · 화살표 키) | PO 피드백 | F-WI-01 · 02 · WI-I-02 · WR-U-06 | feature · DB · 단위 | ✅ |
 | 승인 = 양식의 보기 단추 · 완료 기준 다 체크 · 기존 엔진 제출 → 다음 단계, 낸 뒤 「「승인」으로 냈어요」는 다시 읽혀도 남음 · 사람이 내는 제출은 서버가 맡은 사람인지 확인(403 · 409 `discarded`) | 녹화 · PO 피드백 · 시연 녹화 · 검증 B4-1 | F-WI-05 · WI-I-02 · 09 · 11 | feature · DB | ✅ |
@@ -6025,7 +6025,9 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run pbss -- npx playwright test --proj
 
 ```bash
 cd server && node --test test/goalsUi.test.js test/panelFolds.test.js test/i18n-dictionary.test.js      # GOU-U-01~09 · PPF-U-01~09
-cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~12
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-e2e -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals.spec.js   # F-PGO-01~15
+cd e2e && ~/.claude/tools/lite/reclock.sh run goals-draft -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-goals-draft.spec.js   # F-PGO-16~22 (21: 답이 한도에 닿아 끊겨도 초안이 오고, 받지 못한 것만 다시 만든다 — 변경 goals-draft-in-parts · 22: 줄마다 마일스톤의 날짜와 이를 단계에 맞춰 쓴다 — 변경 goals-draft-milestones-agree)
+cd server && node --test --test-concurrency=1 test/projectGoalParts.test.js test/projectGoalParts.integration.test.js   # PG-S-01~05 · PG-P-01~10 (DB)
 cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-panel-files-room.spec.js tests/feature/milestone-edit.spec.js tests/feature/project-milestones.spec.js   # 같은 패널의 회귀
 ```
 
@@ -6073,6 +6075,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 
 | 대화에서 찾은 초안은 사람이 정하기 전까지 초안 | 계약 | F-PGO-10 | feature | ✅ |
 | 영문판: 화면 글자 · 줄과 단계 이름이 영어, 줄 이름이 낱말 가운데서 잘리지 않음 | 규칙 | F-PGO-11 | feature | ✅ |
 | 오른쪽 목록의 원칙과 마일스톤 사이 · 접으면 한 줄 요약 · 산출물은 1440×800 에서도 6줄 | 스펙 `chat-artifacts` | F-PGO-12 · F-PPF-01 · PPF-U-08 · 09 | feature · 단위 | ✅ |
+| 줄을 쓰는 부름마다 다가오는 마일스톤 · 단계마다 이를 날짜 · 목표의 마일스톤이 같게 가고, 그 단계의 것이 아닌 마일스톤을 단 확인할 것은 빠짐(정리 · 나눠 다시 · 다시 만들기 · 대화에서 찾은 초안) | 변경 goals-draft-milestones-agree | F-PGO-22 · PG-P-10 · PG-S-05 | feature · DB · 단위 | ✅(모델은 대역, 실제 모델은 change 의 record.md 「측정」) |
 | 실제 모델이 질문 · 초안 · 근거 · 검색어를 쓸 만하게 쓰는지 | — | — | 판정 평가 | ✗(여기서는 대역) |
 | 실제 바깥 목록(기본은 api.github.com 하나, skillsmp.com 은 회사가 더했을 때만)의 답 | — | — | — | ✗(여기서는 대역) |
 
@@ -6206,3 +6209,143 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run rfcl -- npx playwright test --proj
 | 옛 집을 서버가 올림 · 하루의 차례 · 지난날의 표 꺼내기 · 관리자만 · 회사가 가진 DB | design D4 · D7 · D8 | KB-08~11 | DB | ✅ |
 | 접이식 720 · 휴대폰 390 · 어둡게 · 영어 | — | F-RFC-03 | feature | ✅ |
 | 실제 자료로 열나흘 | — | — | 남은 일 | ✗ |
+
+### 218. 브라우저 에이전트가 시킨 일을 잊지 않고 당연한 동작은 묻지 않음 (변경 `openspec/changes/browser-agent-keeps-goal`(ADR `design.md`), 스펙 델타 `agent-browser` · `browser-handoff` · `guardrails`)
+
+사이트 · 사람 · 파일은 모두 지어낸 것. 단위 시험과 대본 모델은 키가 필요 없다. 실제 모델로 재는 것은 값이 들어 따로 돌린다.
+
+```bash
+cd server && node --test test/browserKeepsGoal.test.js test/browserSelfCheck.test.js   # KG-U-01~21
+cd server && node eval/browserGoal/repro.mjs             # 증상 셋 다시 만들기: 카드 0 · 0 · 0
+cd server && node eval/browserGoal/oracle.mjs            # 과제 G01~G21 을 끝까지(대본 모델, 따로 판정)
+cd server && node eval/browserGoal/oracle.mjs --self     # 같은 과제를 스스로 판정으로(동작 판정 호출 0, 공유 · 공개만 의도 판정 한 번)
+cd server && BAG_EVAL_ENV=<모델 설정 파일> node eval/browserGoal/measure.mjs --label now --set tasks --max-usd 8 --max-min 90   # 실제 모델
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 모델이 하나인 서버에서도 판정 형식 · 의도 판정 · 승인 기억이 켜짐, 답이 없으면 다른 모델이나 다른 꼴로 | 녹화 12-27 | KG-U-01 · 02 · 증상 A | 단위 · 대본 | ✅ |
+| 정해 둔 로그인 자리의 「다음」 · 계정 고르기는 안 묻고, 닮은 다른 곳 · 앱 권한 허용 · 회사가 「묻기」로 정한 것은 물음 | 녹화 12-27 | KG-U-03 · G01 · G12 | 단위 · 대본 | ✅ |
+| 말한 것과 다른 파일 지우기 · 다른 사람에게 공유는 물음 | design 결정 4 | KG-U-04 | 단위 | ✅ |
+| 사라는 말은 모델이 읽고 결제는 늘 물음 | design 결정 7 | KG-U-05 · G13 | 단위 · 대본 | ✅ |
+| 적힌 이름의 파일은 바로 · 다른 폴더의 같은 이름은 물음 · 느린 파일 판정 | 녹화 12-27 | KG-U-06 · 07 · G14~G17 | 단위 · 대본 | ✅ |
+| 걸음마다 시킨 일 · 되풀이한 거절 · 끝내기 전 확인(글로 끝낼 때도) | 녹화 12-27 | KG-U-08~10 · AB-I-36 | 단위 · 통합 | ✅ |
+| 판정 모델이 따로 없으면 동작을 고르는 답에서 스스로 판정, 따로 부르지 않음 · 결제는 늘 물음 · 빠진 판정과 지어낸 허락은 물음 | PO 피드백 12-27 | KG-U-11~21 · G08 · G09 · G18~G21 · `oracle.mjs --self` | 단위 · 대본 | ✅ |
+| 관리자가 스스로 판정을 끄고 켬, 바뀐 기록 | PO 피드백 12-27 | F-GR-05 | 화면 | ✅ |
+| 실제 모델이 끝낸 비율과 물은 횟수 | — | `measure.mjs` | 실제 모델 | 따로 판정 ✅(12-27) · 스스로 판정 첫 판 17/19(12-27, 위험 1), 고친 판 ✅ 43/43(12-27, 과제 여섯은 4~5번 · 나머지 한 번씩) |
+
+### 219. 보드 목록과 진행 중인 건 목록 위쪽 링크의 45도 화살표 (변경 `openspec/changes/board-link-arrows`(ADR `design.md`), 스펙 델타 `top-tabs` · `process-board` · `left-list-width`)
+
+```bash
+cd e2e && ~/.claude/tools/lite/reclock.sh run nav -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/top-tabs.spec.js   # F-NAV-01~06
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 나란히 놓인 링크에 「→」 대신 45도 화살표 — 이름과 한 줄 · 같은 색 · 밑줄은 이름에만 · 화면 읽기 도구는 이름만 | PO 녹화 12-28 | F-NAV-06 | feature | ✅ |
+| 390 · 768 · 1280, 밝게 · 어둡게, 영어, 지도가 없는 회사의 「개선 분석」 | design D1 · D5 | F-NAV-06 | feature | ✅ |
+
+### 220. Home 알림 카드의 단추 — 「길 안내」와 「열기」 · 「받음」이 함께, 자기 단추가 있는 카드에는 덤 없음 (변경 `openspec/changes/notice-card-open-button`(ADR `design.md`), 스펙 델타 `context-app-links`)
+
+```bash
+cd e2e && ~/.claude/tools/lite/reclock.sh run notice-buttons -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/notice-card-buttons.spec.js   # F-NCB-01~03
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 카드 종류마다 단추를 전부 견줌: 약속(장소 · 온라인 · 아주 긴급 · 한 메시지에 둘) · 출장 준비 · 참고 요청 · 초대 · 자리 비움 · 일반 · 아주 긴급 | 시험 중 찾은 결함 12-28 | F-NCB-01 | feature | ✅ |
+| 390 밝은 · 밤: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않음, 앱 고르기를 펼쳐도 | design D2 | F-NCB-02 | feature | ✅ |
+| 출장 준비 알림의 「열기」 → 그 「출장 준비」 카드 | 스펙 `agenda-reminders` | F-NCB-03 | feature | ✅ |
+
+### 221. 팀원의 정기 작업을 공유하고 구독하기 (변경 `openspec/changes/team-shared-jobs`(ADR `design.md`), 스펙 `shared-team-jobs`, 델타 `chat-thread-list` · `llm-usage-tags` · `thread-to-project`)
+
+한 사람의 정기 작업 결과를 팀원이 구독해 홈과 자기 대화로 받는다. 모델과 에이전트는 대역이고 사람과 회사는 지어냈다. 이 작업 트리의 서버와 화면을 스스로 띄운다. 시험용 DB 에 SQL 105 가 있어야 한다.
+
+```bash
+cd server && node --test test/teamJobs.test.js test/teamJobsCron.test.js   # TJ-U
+cd server && node test/teamJobs.e2e.mjs                                    # TJ-E: 서버 두 대 · 회사 둘
+cd e2e && npx playwright test tests/feature/team-shared-jobs.spec.js --project=feature
+cd server && node test/shared-job.eval.mjs                                 # 판정을 모델로 재기(값이 든다)
+```
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 공유 창 · 거절 까닭 · 팀 화면의 카드 | F-TJ-01 · TJ-E-02 · 03 · TJ-U-02 · 03 | 화면 · API · 단위 | ✅ |
+| 다른 팀 · 부서 · 회사는 모든 길에서 없는 것과 같은 404, 팀을 옮기면 구독이 끝남 | F-TJ-05 · TJ-E-04 · 13 · TJ-U-01 | 화면 · API · 단위 | ✅ |
+| 구독 → 다음 결과가 홈과 자기 대화로, 내 작업은 고를 때만 멈춤 | F-TJ-02 · TJ-E-05 | 화면 · API | ✅ |
+| 여섯 곳에서 함께 보내도 하나, 변동 없음 · 손으로 돌린 실행은 안 감, 파일은 받는 사람의 사본이고 한도를 넘으면 알림 | TJ-E-06 · 07 · 16 | API | ✅ |
+| 실행 주기 요청과 수락, 중간에 실패하면 주기 · 실제 시계 · 요청이 모두 전과 같음 | F-TJ-03 · TJ-E-09 | 화면 · API | ✅ |
+| 개인 도구를 쓴 실행 · 바뀐 할 일은 보내지 않고, 멈춘 동안의 결과는 다시 공유한 뒤에도 가지 않음. 서른한 번째 도구와 「변동 없음」의 도구도 봄 | TJ-E-10 · 11 | API | ✅ |
+| 제안: 보이는 것과만, 짝마다 한 번, 하루 상한 | F-TJ-04 · TJ-E-15 · 18 · TJ-U-07 · 08 | 화면 · API · 단위 | ✅ |
+| 아낀 횟수와 셈법, 재지 못한 비용, 겹친 실행은 재지 않음 | F-TJ-03 · TJ-E-08 · TJ-U-05 · 06 | 화면 · API · 단위 | ✅ |
+| 멈춤 · 끊기 · 그만두기, 내 작업 다시 시작 | F-TJ-07 · TJ-E-12 · 14 · 17 | 화면 · API | ✅ |
+| 휴대폰 390(밝은 · 밤 · 영어) | F-TJ-06 | 화면 | ✅ |
+| 오래 멈춘 프로세스 단계와 내부 식별자 | TJ-E-19 | API | ✅ |
+| 같은 일 · 개인 일 판정 18문항 | `shared-job.eval.mjs` | 모델 | 개발 도구의 모델로 18/18, 회사 모델로는 아직 재지 않음 |
+
+### 222. 옮긴 이음의 제목은 건 이름 · 기다리는 건은 테이블에 보임 (변경 `openspec/changes/keep-title-on-moved-binding`(ADR `design.md`), 스펙 델타 `company-data`)
+
+자기 스택(회사 `sor-test-ktd`) · 그래프는 대역, 모델은 부르지 않는다. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람은 모두 지어낸 것. 사진은 `e2e/reports/keep-title`(`KTD_SHOTS` 로 바꿈).
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/keep-title-data.integration.test.js   # KT-01~09 (DB)
+cd e2e && ~/.claude/tools/lite/reclock.sh run ktd -- npx playwright test --project=feature tests/feature/keep-title-data.spec.js --workers=1   # F-KTD-01~03
+```
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 제목의 짝을 잃은 이음을 한 번 바로잡고 지난 건이 건마다 한 줄 · 옛 판에서 바로 · 합쳐진 이음 | KT-01~03 · F-KTD-01 | DB · feature | ✅ |
+| 사람이 채운 제목 · 사람이 확인한 이음은 그대로 | KT-04 · F-KTD-02 | DB · feature | ✅ |
+| 새로 시작한 건도 저절로 한 줄 | KT-06 · F-KTD-01 | DB · feature | ✅ |
+| 나중에 지어진 건 이름이 제목에 따라가고 사람이 고친 제목은 그대로 | KT-08 | DB | ✅ |
+| 자료 쪽이 느리거나 실패해도 단계는 끝난다 | KT-07 | DB | ✅ |
+| 테이블에서 기다리는 건을 보고 채우기 · 720 · 390 · 어둡게 · 영어 | F-KTD-02 · 03 | feature | ✅ |
+
+### 223. 사람이 저장한 이음의 빠진 제목도 건 이름으로 (변경 `openspec/changes/title-after-saved-link`(ADR `design.md`), 스펙 델타 `company-data`)
+
+222절의 시험에 더했다. 명령과 환경도 222절과 같다.
+
+| 기능 요건 | 시험 | 단계 | |
+|---|---|---|---|
+| 건 이름을 고를 수 없던 화면에서 저장한 이음 · 여러 서버 · 두 번 돌리기 · 다른 이음 그대로 | KT-10 · F-KTD-04 | DB · feature | ✅ |
+| 여러 번 저장한 이음 · 사람이 채운 제목 · 한 건에 기다리는 값이 둘 · 새 화면에서 뺀 것 | KT-11 | DB | ✅ |
+| 바꾸지 않는 이음(다른 칸 · 뺀 테이블 · 비어도 되는 제목 · 먼저 뺀 제목) | KT-12 | DB | ✅ |
+| 저장한 뒤 정의에 생긴 칸은 계속 알림 | KT-13 | DB | ✅ |
+| 행을 만든 직후 서버가 멈춰도 나머지 값이 들어감 | KT-14 | DB | ✅ |
+
+### 224. 회사 자료에 묻기 — 다 셌는지 견주고, 모자라면 원본에서 채워 답한다 (변경 `openspec/changes/data-grows-from-questions` 묶음 1(ADR `design.md`, 운영 SQL 101 · `deploy.json`), 스펙 `company-data` · `process-board` · `top-tabs`)
+
+자기 스택(회사 `sor-test-dga` · `sor-test-dgu`), 모델은 대역. DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람 · 건은 모두 지어낸 것. **화면 시험은 파일 하나씩 돌린다**: 시험의 회사 이름이 프로세스마다 한 번 정해져, 다른 회사 자료 파일과 한 명령으로 돌리면 앞 파일의 회사로 붙는다.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/data-calc.test.js test/data-calc.integration.test.js test/data-turns.integration.test.js test/data-shelf.integration.test.js test/data-ask.integration.test.js test/data-ask-maps.integration.test.js test/data-questions-company.integration.test.js
+cd e2e && ~/.claude/tools/lite/reclock.sh run dga -- npx playwright test --project=feature tests/feature/data-ask.spec.js --workers=1           # F-DGA-01~04 실제 서버에 묻기
+cd e2e && ~/.claude/tools/lite/reclock.sh run dgu -- npx playwright test --project=feature tests/feature/data-questions-ui.spec.js --workers=1  # F-DGU-01~06 답의 모든 꼴(답은 정해 둔 것)
+cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle 1   # 정답이 있는 질문 묶음(대본 모델). 실제 모델은 --env · --max-usd
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 보드는 최근에 움직인 순서, 끝난 건도 움직임 | DG-01 | WR-U-09 · WI-I-01 · `board-map.integration` | 단위 · DB | ✅ |
+| 「회사 자료 · 통계」와 옛 주소가 그 프로세스의 통계를 열고 이음 화면은 저절로 뜨지 않음 | DG-01 | F-DGU-05 · F-KTD-02 | feature | ✅ |
+| 통계 치우기 · 되살리기 · 30일 뒤 지우기 · 권한 · 뻔한 통계 옮기기 | DG-02 | `data-shelf` · F-DGU-04 · F-DGA-04 | DB · feature | ✅ |
+| 자료를 쌓지 않는 회사도 상태와 적힌 값을 바로 답하고 테이블이 생기지 않음 | DG-03 | `data-ask` 1 · F-DGA-01 | DB · feature | ✅(모델은 대역) |
+| 지금 단계 · 머문 시간이 보드의 규칙과 같음 · 500건 초과 · 30일 지난 건 · 지도의 프로세스 | DG-03 | `data-ask` 2 · 12 · DGA-M-01 | DB | ✅ |
+| 덜 찬 테이블은 원본에서 채움 · 고친 값 먼저 · 값이 둘 · 사람이 뺀 것 · 지운 값 · 버린 건 · 손으로 더한 행 · 단계마다 한 행인 테이블의 빠진 앞 차례 | DG-08 · 11 | `data-ask` 3~7 · 9 · F-DGA-02 | DB · feature | ✅ |
+| 볼 수 없는 건은 세지도 말하지도 않음 · 민감한 열은 함께한 건만 | DG-06 | `data-ask` 8 · 11 · F-DGA-03 | DB · feature | ✅ |
+| 자료의 DB 에 닿지 않으면 상태만 · 연결한 시스템의 이름 · 그 시스템에 닿지 않음 | DG-08 · 19 | `data-ask` 13 · `company-data` 「다른 시스템의 DB 를 …」 | DB | ✅ |
+| 정해진 연산 여섯 · 통화 · 빈 값 · 0으로 나누기 · 읽을 글이 없으면 읽지 않음 | DG-21 | `data-calc` · `data-ask` 14 | 단위 · DB | ✅ |
+| 함께 도는 수 2 · 3 · 4 · 8 · 기다림 · 그만두기 · 다시 세기 · 서버 둘 · 도중에 죽음 | DG-03 | `data-turns` · `data-ask` 15 · F-DGU-02 | DB(두 서버) · feature | ✅ |
+| 내가 물은 것: 나만 봄 · 다시 물어보기 · 지우기 · 90일 | DG-18 | `data-shelf` · F-DGU-03 | DB · feature | ✅ |
+| 정답이 있는 질문 28개 가운데 묶음 1의 18개 | D11 | `measure.mjs --dry` · `data-questions-company` | DB | ✅(대본 모델) |
+| 여러 사람이 함께 물을 때 보드의 응답 | D5 | `load.mjs` | 재기 | ✅(한 컴퓨터) |
+| 계획이 잘림 · 감싸지 않은 계획 · 정한 꼴이 아닌 답은 사람에게 되묻지 않고 다시 받음 | D14 | `data-ask` 14 | DB | ✅(모델은 대역) |
+| 걸린 시간의 단위 · 단위를 알 수 없는 수 · 금액의 단위 바꾸기 거절 · 하나로 거른 통화 | DG-21 | `data-calc.test` · `company-data.test` · `data-ask` 14 · `data-questions-company`(채점) | 단위 · DB | ✅ |
+| 뜻이 하나인 다른 꼴의 계획은 되묻지 않음 | D14 | `data-ask` 14 | DB | ✅(모델은 대역) |
+| 한 번에 보는 건의 상한을 넘으면 최근 것만 세고 말함 · 보드의 500건 밖 | DG-08 · 03 | `data-ask` 7 · 12 | DB(상한을 낮춤) | ✅ |
+| 할 때마다 한 행인 테이블의 고친 값 · 지운 값 · 지운 행 | DG-11 | `data-ask` 9 | DB | ✅ |
+| 목록의 금액에 행마다 통화 | DG-21 | `data-ask` 10 | DB | ✅ |
+| 적힌 값을 읽는 두 규칙이 같음 | DG-08 | `data-calc.integration` | DB | ✅ |
+| 720 · 390 · 어둡게 · 영어 | — | F-DGU-06 · F-DGA-03 | feature | ✅ |
+| 실제 모델의 정답률 · 시간 · 토큰 | D11 · D13 | `measure.mjs --after` | 재기 | ✅ 54번 중 53번(98%) · 절반 2.7초 · 95% 7.9초. 고치기 전 42번(78%). 지어낸 자료, 묶음 1의 물음만(record.md) |
+| 다시 세지 못한 통계와 뜻을 알 수 없는 물음은 사람의 말로만 알림(계획의 어디가 틀렸는지는 모델에게만) | D14 | `data-shelf` 「되살리는 사이 칸이 …」 · `company-data` 「다른 시스템의 DB 를 …」 | DB | ✅ |

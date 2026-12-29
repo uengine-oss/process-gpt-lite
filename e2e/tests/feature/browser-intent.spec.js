@@ -138,7 +138,7 @@ function answerJudge(b) {
     // (F-AB-16: the front model reads the source buttons as the person's own workspace — the fast model is not to be asked; F-AB-17: the front
     // model's service is overloaded, the fast model answers as before)
     if (/소스 추가|웹사이트/.test(control) && words.includes('글을 소스로')) return b.model === 'front-fake' ? reply('own', 0.9) : { status: 500 }
-    if (/소스 추가|웹사이트/.test(control) && words.includes('영상을 소스로')) return b.model === 'front-fake' ? { status: 529 } : reply('own', 0.92)
+    if (/소스 추가|웹사이트/.test(control) && words.includes('영상을 소스로')) return b.model !== 'fast-fake' ? { status: 529 } : reply('own', 0.92)
     if (/소스 추가|웹사이트/.test(control)) return { status: 500 }
     return /삭제|delete/i.test(control) ? reply('irreversible', 0.95) : reply('look', 0.9)
   }
@@ -463,12 +463,12 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     const task = await taskOf(room.id)
     expect(task.content.state).toBe('done')
     expect(await choicesOf(task.id)).toEqual([])
-    // the judgment did not come — on the front model first (with the answer's schema), then once on the fast model (model service 500 both);
+    // the judgment did not come — on the front model first (with the answer's schema), asked once more at once), then on the fast and the working model side by side (model service 500 on all);
     // the intent question on the front model read the room's rule
-    expect(judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control)).map((j) => [j.model, j.schema])).toEqual([['front-fake', true], ['fast-fake', false], ['front-fake', true], ['fast-fake', false]])
+    expect(judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control)).map((j) => [j.model, j.schema])).toEqual(Array(2).fill([['front-fake', true], ['front-fake', true], ['fast-fake', false], ['main-fake', true]]).flat())
     expect(judged.filter((j) => j.kind === 'intent').map((j) => [j.model, j.ruled, j.unread])).toEqual([['front-fake', true, true], ['front-fake', true, true]])
     const fx = (await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.control, x.data.unread, x.data.unread_why, x.data.decision, x.data.covered_by])
-    const both = ['model service 500', 'model service 500']
+    const both = ['model service 500', 'model service 500', 'model service 500']
     expect(fx).toEqual([['add_2 소스 추가', true, both, 'intent', 'rule'], ['link_2 video_youtube 웹사이트', true, both, 'intent', 'rule']])
     expect((await journalOf(task.id)).filter((x) => x.kind === 'effect').map((x) => [x.data.judge_model, x.data.judge_fallback])).toEqual([['fast-fake', 'fast'], ['fast-fake', 'fast']])
     // (the bar read the covering options together: rule 0.6 + words 0.2 + look 0.1)
@@ -476,7 +476,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     // the card's own 「작업 기록」 says why it went on
     await row.getByTestId('run-journal-toggle').click()
     const lines = row.getByTestId('run-journal-row').filter({ hasText: '동작 판정' })
-    await expect(lines.first()).toContainText('판정을 받지 못함 · (model service 500, model service 500)')
+    await expect(lines.first()).toContainText('판정을 받지 못함 · (model service 500, model service 500, model service 500)')
     await expect(lines.first()).toContainText('빠른 모델이 받침')
     await expect(lines.first()).toContainText('요청 범위: 방 규칙 0.6 · 합 0.9')
     await expect(lines.first()).toContainText('요청 범위라 진행')
@@ -553,7 +553,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     // one judgment each, on the front model, asked with the answer's schema — a weight on every option, every option required
     const fx = judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control))
     expect(fx.map((j) => [j.model, j.schema, j.all])).toEqual([['front-fake', true, true], ['front-fake', true, true]])
-    expect(fx[0].required).toEqual(['look', 'own', 'shop', 'payment', 'send', 'publish', 'irreversible', 'asked'])
+    expect(fx[0].required).toEqual(['look', 'own', 'sign_in', 'shop', 'payment', 'send', 'publish', 'irreversible', 'asked'])
     expect(judged.filter((j) => j.kind === 'intent')).toEqual([])
     // the journal: each action's row names the judgment and its model; no 「동작 판정 · …」 row of a card or a stand-in
     const rows = await journalOf(task.id)
@@ -589,9 +589,9 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     const task = await taskOf(tid)
     expect(task.content.state).toBe('done')
     expect(await choicesOf(task.id)).toEqual([])
-    // the front model first (overloaded), then the fast model once — one pick, as before — and no third try, no intent question
+    // the front model first (overloaded, asked once more at once), then the fast model — one pick, as before — beside the working model; no intent question
     const fx = judged.filter((j) => j.kind === 'effect' && /소스 추가|웹사이트/.test(j.control))
-    expect(fx.map((j) => [j.model, j.schema, j.all])).toEqual([['front-fake', true, true], ['fast-fake', false, false], ['front-fake', true, true], ['fast-fake', false, false]])
+    expect(fx.map((j) => [j.model, j.schema, j.all])).toEqual(Array(2).fill([['front-fake', true, true], ['front-fake', true, true], ['fast-fake', false, false], ['main-fake', true, true]]).flat())
     expect(judged.filter((j) => j.kind === 'intent')).toEqual([])
     const acts = (await journalOf(task.id)).filter((x) => x.kind === 'act' && x.data.gate)
     expect(acts.map((x) => [x.data.target, x.data.gate.model, x.data.gate.fallback])).toEqual([

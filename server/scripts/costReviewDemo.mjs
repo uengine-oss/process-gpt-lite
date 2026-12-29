@@ -79,7 +79,7 @@ export async function seedCostDefinitions(q, tenant) {
   // (with the XML Process GPT's designer would save with it — the board's 「BPMN」 view draws it: scripts/demoBpmn.mjs)
   await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,$6,$4,false,'bpmn',false,$5, now() - interval '2 days')`,
     [PID, DEFINITION.processDefinitionName, DEFINITION, tenant, DEFINITION.description, demoBpmn(DEFINITION)])
-  // (saved after the cost review: in the definitions' own order they come first — the hub orders by open cases, not by that)
+  // (saved after the cost review: in the definitions' own order they come first — the hub orders by what moved last, not by that)
   for (const d of SMALL_DEFS) {
     await q(`insert into proc_def (id, name, definition, bpmn, tenant_id, isdeleted, type, is_draft, description, saved_at) values ($1,$2,$3,$5,$4,false,'bpmn',false,null, now())`,
       [d.processDefinitionId, d.processDefinitionName, d, tenant, demoBpmn(d)])

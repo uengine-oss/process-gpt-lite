@@ -226,7 +226,7 @@ export async function install(user, jwt, id, { commit = '', engine = 'def', role
   if (S) for (const x of all) if (x.binding) await q('update pro_sor_processes set def_change=null, def_checked_at=now(), next_run_at=now() where id=$1', [x.binding.id]).catch(() => {})
   console.log(`[packages] ${id} ${p.manifest.version} · ${engine} · ${c.commit.slice(0, 7)}${pl.do === 'update' ? ` (was ${pl.from})` : ''}`)
   const last = all.at(-1)
-  return { ok: true, id, engine, version: p.manifest.version, updated: pl.do === 'update', name: last.name, board: boardOf(engine, last.key), map: mapOf(engine, last.key), data: last.binding ? `/data?process=${last.binding.id}` : null, also: all.slice(0, -1).map((x) => ({ id: x.spec.id, name: x.name, board: boardOf(engine, x.key) })), tables: !!last.binding }
+  return { ok: true, id, engine, version: p.manifest.version, updated: pl.do === 'update', name: last.name, board: boardOf(engine, last.key), map: mapOf(engine, last.key), data: last.binding ? `/data?tab=stats&process=${last.binding.id}` : null, also: all.slice(0, -1).map((x) => ({ id: x.spec.id, name: x.name, board: boardOf(engine, x.key) })), tables: !!last.binding }
 }
 // the record of this press, held for a while: two who press at once — one goes on
 async function take(user, run, list, { engine, c }) {

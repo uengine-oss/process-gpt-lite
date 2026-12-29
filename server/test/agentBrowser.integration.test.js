@@ -76,7 +76,7 @@ const judgeServer = await new Promise((r) => {
         serverIntents.push(String(b.state || ''))
         return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: { by_answer: 1 }, model: 'scripted' }))
       }
-      const p = keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 }
+      const p = keys.includes('missing') ? { [String(b.state || '').includes('빠뜨리고 끝낸다') ? 'missing' : 'covered']: 1 } : keys.includes('login_needed') ? { ok: 1 } : keys.includes('idle') ? { busy: 1 } : keys.includes('none') ? { none: 1 } : keys.includes('new') ? { new: 1 } : { other: 1 }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ probabilities: p, model: 'scripted' }))
     })
   })
@@ -130,7 +130,8 @@ const llm = http.createServer((req, res) => {
       const goal = (/Goal: (.*)/.exec(sys)?.[1] || '').trim()
       // (a move may take a while — what the page does meanwhile is part of the check)
       const move = (await scripts[goal]?.(b)) || ['finish', { summary: '끝났어요.' }]
-      message = { content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name: move[0], arguments: JSON.stringify(move[1]) } }] }
+      if (move[0] === 'say') message = { content: move[1] } // (an answer with no tool call)
+      else message = { content: null, tool_calls: [{ id: `c_${crypto.randomUUID().slice(0, 8)}`, type: 'function', function: { name: move[0], arguments: JSON.stringify(move[1]) } }] }
     } else if (names.length) message = { content: 'DELEGATE' }
     else if (sys.includes("You watch an assistant's work")) message = { content: JSON.stringify({ off: false, kind: 'none', confidence: 0.1, steps: [{ n: 1, state: 'done' }, { n: 2, state: 'done' }] }) }
     else message = { content: b.response_format ? '{}' : 'OK' }
@@ -469,6 +470,34 @@ test('AB-I-05 에이전트가 시작한 작업: 사람이 말하지 않은 지�
   assert.ok(effects.some((e) => e.state.includes('Control: "생성"')))
   const approvals = (await msgs(mainA)).filter((m) => m.kind === 'choice' && m.content.approval)
   assert.equal(approvals.length, 1, '승인 카드는 지우기 하나뿐')
+})
+
+test('AB-I-36 끝내기 전 확인: 도구 없이 글로 끝내도, finish 로 끝내도 빠진 일이 있으면 한 번만 이어 한다(2026-12-27)', { skip: !up }, async () => {
+  const { startNotebooks } = await import('./fixtures/notebooks.mjs')
+  const nb = await startNotebooks()
+  try {
+    for (const how of ['say', 'finish']) {
+      const GOAL = `빠뜨리고 끝낸다 ${how}`
+      let ends = 0
+      const heard = []
+      scripts[GOAL] = (b) => {
+        if (!b.messages.some((m) => m.role === 'tool')) return ['note', { text: '노트북 셋' }]
+        heard.push(b.messages.filter((m) => m.role === 'user' && /^Not finished yet/.test(String(m.content))).length)
+        ends++
+        return how === 'say' ? ['say', `글로 끝냄 ${ends}`] : ['finish', { summary: `글로 끝냄 ${ends}` }]
+      }
+      const n0 = streams.length
+      const p = runTurn({ user: { id: A.id, email: A_MAIL, name: '시험 에이' }, session: aSession, threadId: mainA, text: '노트북 사이트의 목록을 봐 줘' })
+      const h = await nth(n0 + 1)
+      await until(() => turns.agentTurnsOf(A.id).find((t) => t.conv === CONV))
+      const r = await outcome(mcp(aSession.access_token, CONV, 'browser_task', { goal: GOAL, start_url: `${nb.url}/notebooks?n=3` }))
+      assert.equal(r.out.state, 'done', r.text)
+      assert.match(r.out.summary, /^글로 끝냄 2/, how)
+      assert.deepEqual(heard, [0, 1], how)
+      answer(h, '봤어요.')
+      await p
+    }
+  } finally { await nb.close() }
 })
 
 test('AB-I-06 멈추기: 그 턴에서 에이전트가 시작한 작업도 멈추고, 이어 하기는 없다', { skip: !up }, async () => {

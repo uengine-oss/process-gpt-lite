@@ -132,9 +132,10 @@ export function stepsAt(rows = []) {
   return [...out.values()]
 }
 
-// The hub's order (change process-board-first-workitem-view — PO 12-25 「진행 중인 건들이 많은 것 위주로 해가지고 나열이 되면」): the processes with
-// the most open cases first; the same number — the one whose open cases moved most recently first; then the definitions' own order (newest
-// saved first). boards: [{open, last (ms | null), order}]
+// The hub's order (change data-grows-from-questions DG-01 — PO 12-27 「최근에 업데이트된 프로세스 인스턴스가 있는 해당 그것부터 보여주는게 맞지 않을까」): the
+// process a case moved in most recently first — started, on to another step, or finished (a finished case counts too); the same time — the
+// one with more open cases; then the definitions' own order (newest saved first). One without a case is last. boards: [{open, last (ms |
+// null), order}]
 export function hubOrder(boards = []) {
-  return [...boards].sort((a, b) => (b.open || 0) - (a.open || 0) || (b.last || 0) - (a.last || 0) || (a.order ?? 0) - (b.order ?? 0))
+  return [...boards].sort((a, b) => (b.last || 0) - (a.last || 0) || (b.open || 0) - (a.open || 0) || (a.order ?? 0) - (b.order ?? 0))
 }
