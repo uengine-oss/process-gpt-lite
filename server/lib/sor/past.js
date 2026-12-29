@@ -6,19 +6,19 @@
 import * as DB from './db.js'
 import { quoted, literal } from './types.js'
 import { TRIGGERS } from './provision.js'
-import { kept } from './kept.js'
+import { kept, placeOf } from './kept.js'
 
 // a transaction may have been open for this long when a day was marked: its lines have lower numbers and still come after it
 const OPEN = '6 hours'
 const SHAPE = `select c.oid::text as oid, c.relname as name, obj_description(c.oid, 'pg_class') as comment, greatest(c.reltuples, 0)::bigint::text as rows,
   (select json_agg(json_build_object('n', a.attnum, 'name', a.attname, 'type', format_type(a.atttypid, a.atttypmod), 'comment', col_description(c.oid, a.attnum)) order by a.attnum) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as cols,
   (select array_agg(g.tgname::text) from pg_trigger g where g.tgrelid = c.oid and not g.tgisinternal and g.tgenabled in ('O', 'A')) as triggers
-from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and c.relkind = 'r' order by c.relname`
+from pg_class c join pg_namespace n on n.oid = c.relnamespace where (n.nspname = $1 or (n.nspname = $2 and c.relname = 'grown_values')) and c.relkind = 'r' order by c.relname`
 const said = (x) => { try { const v = JSON.parse(x); return v && typeof v === 'object' ? v : {} } catch { return {} } }
 const SYSTEM = new Set(['id', 'created_at', 'updated_at'])
 // the tables of the company as the database has them: whose columns they are is told by the database's own number of each, which a new column of an old name does not get
 export async function shapes(c, conn) {
-  return (await c.query(SHAPE, [conn.schema_name])).rows.map((r) => {
+  return (await c.query(SHAPE, [conn.schema_name, DB.sysOf(conn)])).rows.map((r) => {
     const t = said(r.comment)
     return { id: t.id || `name:${r.name}`, name: r.name, label: t.label || r.name, oid: r.oid, rows: Number(r.rows), logged: TRIGGERS.every((g) => (r.triggers || []).includes(g)),
       columns: (r.cols || []).map((x) => { const m = said(x.comment); return { n: x.n, id: m.id || `name:${x.name}`, name: x.name, label: m.label || x.name, type: x.type, ...(SYSTEM.has(x.name) && !m.id ? { system: true } : {}) } }) }
@@ -70,7 +70,7 @@ export async function way(c, conn, m, t, { now = null, base = null, all = null }
   else if (live.oid !== t.oid || !holds(live.columns, t.columns, true)) why = 'structure'
   else if (moved(m.us, null)) why = moved(m.us, null)
   else if (await gap(m, null)) why = 'gap'
-  else return { from: 'now', rel: `${quoted(conn.schema_name)}.${quoted(live.name)}` }
+  else return { from: 'now', rel: `${quoted(placeOf(conn, live))}.${quoted(live.name)}` }
   // the kept set, from either side of the day
   const b = base?.tables.get(t.id)
   if (b && b.table.oid === t.oid && holds(b.table.columns, t.columns, true)) {
@@ -88,7 +88,7 @@ export const slicePart = part
 // the table of that day as a query: id, created_at, updated_at and the columns it had then. updated_at is not a value of the company and the log does not
 // keep it: it is told by the last line there is before that day
 export function rowsSql(conn, m, t, w, { slice = null } = {}) {
-  const sys = quoted(DB.sysOf(conn)), T = literal(t.id), cols = t.columns.filter((x) => x.name !== 'id').map((x) => x.name), out = (a) => ['id', ...cols].map((n) => `${a}.${quoted(n)}`).join(', ')
+  const sys = quoted(DB.sysOf(conn)), T = literal(t.id), cols = t.columns.filter((x) => x.name !== 'id').map((x) => x.name), out = (a) => ['id', ...cols].map((n) => `${a}.${quoted(n)}`).join(', '), only = kept(t).where ? ` and ${kept(t).where}` : ''
   if (w.from !== 'base' || w.back) {
     const end = w.from === 'now' ? '' : ` and not ${after(w.from === 'copy' ? { seq: w.seq } : w.mark)}`
     // of every row the lines since: a row whose first line put it in was not there; one that was taken out is made of what that line and the ones before it say
@@ -96,7 +96,7 @@ export function rowsSql(conn, m, t, w, { slice = null } = {}) {
       f as materialized (select row_id, (array_agg(op order by seq))[1] as first, min(seq) filter (where op = 'D') as cut from e group by row_id),
       k as (select distinct on (e.row_id, x.key) e.row_id, x.key, x.value from e join f using (row_id) cross join lateral jsonb_each(e.old) x where f.first <> 'I' and e.op <> 'I' and (f.cut is null or e.seq <= f.cut) order by e.row_id, x.key, e.seq),
       o as materialized (select row_id, jsonb_object_agg(key, value) as j from k group by row_id)
-      select ${out('a')} from ${w.rel} a where not exists (select 1 from f where f.row_id = a.id)${part('a.id', slice)}
+      select ${out('a')} from ${w.rel} a where not exists (select 1 from f where f.row_id = a.id)${only}${part('a.id', slice)}
       union all select ${out('r')} from ${w.rel} a join f on f.row_id = a.id left join o on o.row_id = a.id cross join lateral jsonb_populate_record(a.*, coalesce(o.j, '{}')) r where f.first <> 'I' and f.cut is null
       union all select ${out('r')} from f left join o using (row_id) cross join lateral jsonb_populate_record(null::${w.rel}, coalesce(o.j, '{}') || jsonb_build_object('id', f.row_id)) r where f.first <> 'I' and f.cut is not null`
   }
@@ -105,7 +105,7 @@ export function rowsSql(conn, m, t, w, { slice = null } = {}) {
     f as materialized (select row_id, (array_agg(op order by seq desc))[1] as last, max(seq) filter (where op = 'I') as made, max(seq) filter (where op = 'D') as gone, (array_agg(coalesce(made, at) order by seq desc) filter (where op = 'I'))[1] as since, max(at) as at from e group by row_id),
     k as (select distinct on (e.row_id, x.key) e.row_id, x.key, x.value from e join f using (row_id) cross join lateral jsonb_each(e.new) x where f.last <> 'D' and e.op <> 'D' and e.seq >= coalesce(f.made, 0) order by e.row_id, x.key, e.seq desc),
     o as materialized (select row_id, jsonb_object_agg(key, value) as j from k group by row_id)
-    select ${out('a')} from ${w.rel} a where not exists (select 1 from f where f.row_id = a.id)${part('a.id', slice)}
+    select ${out('a')} from ${w.rel} a where not exists (select 1 from f where f.row_id = a.id)${only}${part('a.id', slice)}
     union all select ${out('r')} from ${w.rel} a join f on f.row_id = a.id left join o on o.row_id = a.id cross join lateral jsonb_populate_record(a.*, coalesce(o.j, '{}') || jsonb_build_object('updated_at', f.at)) r where f.last <> 'D' and f.made is null
     union all select ${out('r')} from f left join o using (row_id) cross join lateral jsonb_populate_record(null::${w.rel}, coalesce(o.j, '{}') || jsonb_build_object('id', f.row_id, 'created_at', f.since, 'updated_at', f.at)) r where f.last <> 'D' and f.made is not null`
 }

@@ -2,6 +2,7 @@
 //   <s>        회사의 테이블들                주인: 구조 계정 <s>_own. 자료 계정 <s>_app 은 행만 읽고 쓴다
 //   <s>_sys    acts(누가 · 왜) · log(바뀐 기록) · inbox(받은 단계) · cases(건 ↔ 행) · structure(구조 변경) · backups + 백업 사본
 //              marks(날마다의 표시) · bases + base_parts(기준 사본) · checks(견준 결과) — past.js · base.js · check.js
+//              grown_values(모아 보는 테이블에서 사람이 고치거나 지우거나 뺀 것 — grown.js). 자료 계정은 읽기만 하고, 쓰기는 grown_put · grown_drop 으로만 한다
 // 트리거는 주인의 것이고 덧붙이기만 한다. 자료 계정은 끄지도 지우지도 못한다. 최고 관리자는 끌 수 있다 — 그때는 화면이 말한다(catalog.js logged).
 import { config } from '../../config.js'
 import { q } from '../supa.js'
@@ -10,7 +11,7 @@ import { quoted, literal } from './types.js'
 import * as DB from './db.js'
 
 // what a home is made of, as a number: one made by an earlier version is brought up by the server itself (upgrade)
-export const HOME = 'sor 2'
+export const HOME = 'sor 3', VALUES = '@values'
 export function homeSql(schema) {
   const s = quoted(schema), sys = quoted(`${schema}_sys`), own = quoted(`${schema}_own`), app = quoted(`${schema}_app`)
   const path = `set search_path = pg_catalog, ${sys}, pg_temp`
@@ -42,6 +43,15 @@ create table if not exists ${sys}.inbox (key text primary key, at timestamptz no
 create table if not exists ${sys}.cases (case_id text not null, table_id text not null, slot text not null default '', row_id uuid not null, at timestamptz not null default now(), primary key (case_id, table_id, slot));
 create index if not exists cases_row on ${sys}.cases (table_id, row_id);
 create table if not exists ${sys}.erased (table_id text not null, row_id uuid not null, col text not null, at timestamptz not null default clock_timestamp(), primary key (table_id, row_id, col));
+-- what a person corrected, erased or took out where the value stays in the step (change data-ask-anywhere, design D12). The key is the case, its step and
+-- its field, not a table. origin 'ai' is kept for what a model fills in (the next change); only a person's lines go into the log and the kept sets
+create table if not exists ${sys}.grown_values (
+  id uuid primary key default gen_random_uuid(), created_at timestamptz not null default clock_timestamp(), updated_at timestamptz not null default clock_timestamp(),
+  origin text not null default 'person' check (origin in ('person', 'ai')), state text not null check (state in ('fixed', 'erased', 'out', 'row_out')),
+  view_id text not null default '', proc text not null, step text not null default '', key text not null default '', case_id text not null,
+  value text, src_fp text, src_at timestamptz, by_id uuid, by_name text, unique (origin, state, view_id, proc, step, key, case_id));
+create index if not exists grown_case on ${sys}.grown_values (case_id);
+comment on table ${sys}.grown_values is '{"id":"@values","label":"고친 값"}';
 create table if not exists ${sys}.structure (
   id uuid primary key, at timestamptz not null default clock_timestamp(), actor uuid, actor_name text, ops jsonb not null, before jsonb not null, after jsonb not null, result jsonb, log_seq bigint not null default 0);
 create table if not exists ${sys}.backups (
@@ -66,7 +76,7 @@ create table if not exists ${sys}.checks (
   id bigint generated always as identity primary key, at timestamptz not null default clock_timestamp(), kind text not null, mark_id uuid, table_id text not null, label text not null,
   result text not null, why text, rows bigint, wrong bigint, detail jsonb, slices int not null default 1, part int not null default 0, ms int not null default 0);
 create index if not exists checks_at on ${sys}.checks (at);
-grant select on ${sys}.cases to ${app};
+grant select on ${sys}.cases, ${sys}.grown_values to ${app};
 
 -- the act of this transaction, said once by the server. Nobody else may call it
 create or replace function ${sys}.begin_act(a jsonb) returns bigint language plpgsql security definer ${path} as $f$
@@ -82,21 +92,21 @@ create or replace function ${sys}.filled(j jsonb) returns jsonb language sql imm
 create or replace function ${sys}.track_insert() returns trigger language plpgsql security definer ${path} as $f$
 begin
   insert into log (table_id, table_name, row_id, op, new, made, act)
-  select tg_argv[0], tg_table_name, (to_jsonb(n.*)->>'id')::uuid, 'I', ${sys}.filled(to_jsonb(n.*) - 'id' - 'created_at' - 'updated_at'), (to_jsonb(n.*)->>'created_at')::timestamptz, (select max(id) from acts where xid = pg_current_xact_id()) from new_rows n;
+  select tg_argv[0], tg_table_name, (to_jsonb(n.*)->>'id')::uuid, 'I', ${sys}.filled(to_jsonb(n.*) - 'id' - 'created_at' - 'updated_at'), (to_jsonb(n.*)->>'created_at')::timestamptz, (select max(id) from acts where xid = pg_current_xact_id()) from new_rows n where tg_nargs < 2 or to_jsonb(n.*)->>'origin' = tg_argv[1];
   return null;
 end $f$;
 create or replace function ${sys}.track_delete() returns trigger language plpgsql security definer ${path} as $f$
 begin
   insert into log (table_id, table_name, row_id, op, old, act)
-  select tg_argv[0], tg_table_name, (to_jsonb(o.*)->>'id')::uuid, 'D', ${sys}.filled(to_jsonb(o.*) - 'id' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from old_rows o;
+  select tg_argv[0], tg_table_name, (to_jsonb(o.*)->>'id')::uuid, 'D', ${sys}.filled(to_jsonb(o.*) - 'id' - 'updated_at'), (select max(id) from acts where xid = pg_current_xact_id()) from old_rows o where tg_nargs < 2 or to_jsonb(o.*)->>'origin' = tg_argv[1];
   return null;
 end $f$;
 create or replace function ${sys}.track_update() returns trigger language plpgsql security definer ${path} as $f$
 begin
   insert into log (table_id, table_name, row_id, op, old, new, made, act)
   select tg_argv[0], tg_table_name, coalesce(p.id, b.id), case when p.id is null then 'I'::"char" when b.id is null then 'D'::"char" else 'U'::"char" end, d.old, d.new, case when p.id is null then b.made end, (select max(id) from acts where xid = pg_current_xact_id())
-  from (select (to_jsonb(o.*)->>'id')::uuid as id, to_jsonb(o.*) - 'id' - 'updated_at' - 'created_at' as j from old_rows o) p
-  full join (select (to_jsonb(n.*)->>'id')::uuid as id, to_jsonb(n.*) - 'id' - 'updated_at' - 'created_at' as j, (to_jsonb(n.*)->>'created_at')::timestamptz as made from new_rows n) b on b.id = p.id
+  from (select (to_jsonb(o.*)->>'id')::uuid as id, to_jsonb(o.*) - 'id' - 'updated_at' - 'created_at' as j from old_rows o where tg_nargs < 2 or to_jsonb(o.*)->>'origin' = tg_argv[1]) p
+  full join (select (to_jsonb(n.*)->>'id')::uuid as id, to_jsonb(n.*) - 'id' - 'updated_at' - 'created_at' as j, (to_jsonb(n.*)->>'created_at')::timestamptz as made from new_rows n where tg_nargs < 2 or to_jsonb(n.*)->>'origin' = tg_argv[1]) b on b.id = p.id
   cross join lateral (select jsonb_object_agg(k, p.j->k) as old, jsonb_object_agg(k, b.j->k) as new
     from (select jsonb_object_keys(coalesce(p.j, '{}') || coalesce(b.j, '{}')) as k) x where p.j->k is distinct from b.j->k) d
   where d.old is not null or d.new is not null;
@@ -122,6 +132,21 @@ create or replace function ${sys}.last_writers(p_table text, p_row uuid) returns
 -- the cells a person asked to have erased, and when
 create or replace function ${sys}.erased_of(p_table text, p_row uuid) returns table (col text, at timestamptz) language sql stable security definer ${path} as $f$
   select e.col, e.at from erased e where e.table_id = p_table and e.row_id = p_row $f$;
+-- one line of what a person said of a value (grown.js): put in, or in the place of the same one. was: the line they were looking at ('' for none);
+-- another one there now is not written over → null
+create or replace function ${sys}.grown_put(a jsonb) returns uuid language plpgsql security definer ${path} as $f$
+declare r uuid; v text := coalesce(a->>'view', ''); had grown_values;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(concat_ws(' ', 'grown', a->>'proc', a->>'step', a->>'key', a->>'case'), 0));
+  select * into had from grown_values g where g.origin = 'person' and g.state = a->>'state' and g.view_id = v and g.proc = a->>'proc' and g.step = coalesce(a->>'step', '') and g.key = coalesce(a->>'key', '') and g.case_id = a->>'case';
+  if a ? 'was' and coalesce(had.value, '') is distinct from coalesce(a->>'was', '') then return null; end if;
+  insert into grown_values (origin, state, view_id, proc, step, key, case_id, value, src_fp, src_at, by_id, by_name)
+    values ('person', a->>'state', v, a->>'proc', coalesce(a->>'step', ''), coalesce(a->>'key', ''), a->>'case', a->>'value', a->>'fp', coalesce((a->>'at')::timestamptz, clock_timestamp()), (a->>'by')::uuid, left(a->>'name', 200))
+    on conflict (origin, state, view_id, proc, step, key, case_id) do update set value = excluded.value, src_fp = excluded.src_fp, src_at = excluded.src_at, by_id = excluded.by_id, by_name = excluded.by_name returning id into r;
+  return r;
+end $f$;
+create or replace function ${sys}.grown_drop(p_ids uuid[]) returns int language plpgsql security definer ${path} as $f$
+declare n int; begin delete from grown_values where id = any(p_ids) and origin = 'person'; get diagnostics n = row_count; return n; end $f$;
 -- how the columns of a table were called, change by change (was.js): the log keeps the names of its time
 create or replace function ${sys}.shapes(p_table text) returns table (seq bigint, was jsonb, now jsonb) language sql stable security definer ${path} as $f$
   select s.log_seq, b.cols, a.cols from structure s
@@ -149,13 +174,15 @@ create or replace function ${sys}.as_bool(v text) returns boolean language sql i
 
 comment on schema ${sys} is ${literal(HOME)};
 revoke all on all functions in schema ${sys} from public;
-grant execute on function ${sys}.receive(text, text), ${sys}.received(text, text[]), ${sys}.give_back(text[]), ${sys}.hold_case(text, text, text, uuid), ${sys}.last_writers(text, uuid), ${sys}.shapes(text), ${sys}.erased_of(text, uuid) to ${app};
+grant execute on function ${sys}.receive(text, text), ${sys}.received(text, text[]), ${sys}.give_back(text[]), ${sys}.hold_case(text, text, text, uuid), ${sys}.last_writers(text, uuid), ${sys}.shapes(text), ${sys}.erased_of(text, uuid), ${sys}.grown_put(jsonb), ${sys}.grown_drop(uuid[]) to ${app};
+${trackSql(`${schema}_sys`, 'grown_values', VALUES, { sys: `${schema}_sys`, origin: 'person' }).join(';\n')};
 reset role;
 `
 }
 // the triggers every table of the company carries (made with the table by the change plan)
-export function trackSql(schema, table, tableId) {
-  const t = `${quoted(schema)}.${quoted(table)}`, sys = quoted(`${schema}_sys`), a = literal(tableId)
+// origin: only the lines that say so are noted (what a model filled in is not)
+export function trackSql(schema, table, tableId, { sys: at = `${schema}_sys`, origin = null } = {}) {
+  const t = `${quoted(schema)}.${quoted(table)}`, sys = quoted(at), a = literal(tableId) + (origin ? `, ${literal(origin)}` : '')
   return ['drop trigger if exists sor_touch on ' + t, `create trigger sor_touch before update on ${t} for each row execute function ${sys}.touch()`,
     ...[['insert', 'referencing new table as new_rows'], ['update', 'referencing old table as old_rows new table as new_rows'], ['delete', 'referencing old table as old_rows']]
       .flatMap(([op, ref]) => [`drop trigger if exists sor_${op} on ${t}`, `create trigger sor_${op} after ${op} on ${t} ${ref} for each statement execute function ${sys}.track_${op}(${a})`]),

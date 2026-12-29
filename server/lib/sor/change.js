@@ -10,8 +10,8 @@ import * as DB from './db.js'
 import { read, own, tableOf, at, tableComment, columnComment } from './catalog.js'
 import { compile } from './plan.js'
 import { trackSql } from './provision.js'
-import { kept } from './kept.js'
-import { mark, marks, way, rowsSql } from './past.js'
+import { kept, placeOf } from './kept.js'
+import { mark, marks, way, rowsSql, shapes } from './past.js'
 import { err, quoted, literal, isNumeric } from './types.js'
 
 export const KEEP = { days: 30, changes: 20, daily: 7, past: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
@@ -43,7 +43,7 @@ async function backUp(c, conn, cat, tables, { change = null, kind }) { // (locke
   const { rows: [{ seq }] } = await c.query(`select coalesce(max(seq), 0)::text as seq from ${sys}.log`)
   for (const t of tables) {
     const copy = `b_${crypto.randomBytes(6).toString('hex')}`
-    await c.query(`create table ${sys}.${quoted(copy)} as table ${at(cat, t)}`)
+    await c.query(`create table ${sys}.${quoted(copy)} as select a.* from ${quoted(placeOf(conn, t))}.${quoted(t.name)} a where ${kept(t).where || 'true'}`)
     const { rows: [b] } = await c.query(`insert into ${sys}.backups (change_id, kind, table_id, table_name, copy, rows, bytes, structure, log_seq)
       select $1, $2, $3, $4, $5, (select count(*) from ${sys}.${quoted(copy)}), pg_total_relation_size(${literal(`${sys}.${quoted(copy)}`)}::regclass), $6, $7 returning id, rows::int as rows, bytes::text as bytes`,
     [change, kind, t.id, t.name, copy, JSON.stringify(structureOf(t)), seq])
@@ -264,8 +264,8 @@ export async function daily(conn, { copies = true, now = false } = {}) {
     if (!now && last.at && (Date.now() - new Date(last.at).getTime() < 20 * 3600_000 || last.seq === last.now)) return { made: 0 }
     const day = await mark(c, conn, { copied: copies })
     if (!copies) return { made: 0, marked: day.id }
-    const cat = await read(conn, c)
-    const { backups } = await backUp(c, conn, cat, cat.tables.filter(kept), { kind: 'daily', change: day.id })
+    const cat = await read(conn, c), values = (await shapes(c, conn)).filter((t) => t.id === '@values')
+    const { backups } = await backUp(c, conn, cat, [...cat.tables.filter(kept), ...values], { kind: 'daily', change: day.id })
     return { made: backups.length, marked: day.id, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
   }))
 }

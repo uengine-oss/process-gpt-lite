@@ -87,6 +87,12 @@ export async function tx(conn, { role = 'app', readOnly = false, act = null, sta
     throw e
   } finally { c.release(broken || undefined) }
 }
+// from here on in this transaction what is written is somebody else's doing (a value a person corrected, moved in with the step's own — outbox.js)
+export async function acting(c, conn, act, role = 'app') {
+  await c.query('reset role')
+  await c.query(`select ${quoted(sysOf(conn))}.begin_act($1::jsonb)`, [JSON.stringify(act)])
+  await c.query(`set local role ${quoted(role === 'own' ? ownRole(conn) : appRole(conn))}`)
+}
 // tries again while another session holds the table: gives way for a moment rather than making everybody behind it wait
 export async function patient(fn, { tries = 8 } = {}) {
   for (let i = 0; ; i++) {
