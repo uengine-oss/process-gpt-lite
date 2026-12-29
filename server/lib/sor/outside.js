@@ -4,12 +4,13 @@
 // 접속 정보는 암호화해 두고 화면 · 로그 · 오류 글에 다시 보이지 않는다.
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
-import { q } from '../supa.js'
+import { pool, q } from '../supa.js'
 import { L } from './say.js'
 import * as DB from './db.js'
 import * as AC from './access.js'
 import { read, tableOf, own } from './catalog.js'
-import { build } from './provision.js'
+import { build, upgrade } from './provision.js'
+import * as G from './grown.js'
 import { err, KINDS } from './types.js'
 import { pick } from './rows.js'
 
@@ -45,11 +46,31 @@ export async function connect(user, { name, address, schema = 'public', kind = '
   const seen = await look(user, { address })
   if (!seen.home) throw err(422, L('이 계정으로는 회사 자료의 집을 만들 수 없어요. 스키마와 계정을 만들 수 있는 계정(Supabase 는 postgres)으로 연결해 주세요.', "This account can't make the company's home. Connect with one that may create schemas and roles (postgres on Supabase)."), 'account')
   const had = await DB.home()
+  const kept = () => err(409, L('사람이 고치거나 지운 값이 있어서 집을 옮길 수 없어요. 먼저 정한 자리에 그대로 두고, 이 데이터베이스는 바깥 자료로 연결해 주세요.', 'People have corrected or erased values here, so the home stays where it is. Connect this database as outside data instead.'), 'home')
+  if (had) await upgrade(had)
+  if (had && await G.any(had)) throw kept()
   if (had && (await read(had)).tables.length) throw err(409, L('이미 만든 테이블이 있어서 집을 옮길 수 없어요. 먼저 정한 자리에 그대로 두고, 이 데이터베이스는 바깥 자료로 연결해 주세요.', 'There already are tables, so the home stays where it is. Connect this database as outside data instead.'), 'home')
   const conn = { id, kind: 'own', schema_name: DB.schemaFor(T()), secret, updated_at: new Date() }
   try { await build(conn) } catch (e) { throw why(e) } finally { await DB.forgetPool(id) }
-  if (had) await q(`delete from pro_sor_connections where id=$1 and not exists (select 1 from pro_sor_owners where connection_id=$1)`, [had.id])
-  await q(`insert into pro_sor_connections (id, tenant_id, kind, name, schema_name, secret, place, created_by) values ($1,$2,'own',$3,$4,$5,$6,$7)`, [id, T(), label, conn.schema_name, secret, place, user.id])
+  // (looked at once more with everybody who writes one kept out — grown.js hold: whoever comes after finds the new home. What is defined on the originals
+  // alone belongs to no database: it is let go of first, so it doesn't go with the old one)
+  const move = async (run) => {
+    if (had) {
+      await run('update pro_sor_queries set connection_id=null where connection_id=$1', [had.id])
+      await run(`delete from pro_sor_connections where id=$1 and not exists (select 1 from pro_sor_owners where connection_id=$1)`, [had.id])
+    }
+    await run(`insert into pro_sor_connections (id, tenant_id, kind, name, schema_name, secret, place, created_by) values ($1,$2,'own',$3,$4,$5,$6,$7)`, [id, T(), label, conn.schema_name, secret, place, user.id])
+  }
+  const lite = await pool.connect()
+  try {
+    await lite.query('begin')
+    if (had) await DB.tx(had, { role: 'own' }, async (c) => {
+      await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`sor-grown:${had.schema_name}`])
+      if (await G.any(had, c) || (await read(had, c)).tables.length) throw kept()
+      await move((s, v) => lite.query(s, v)); await lite.query('commit')
+    })
+    else { await move((s, v) => lite.query(s, v)); await lite.query('commit') }
+  } catch (e) { await lite.query('rollback').catch(() => {}); throw e } finally { lite.release() }
   return { id }
 }
 // what the company says of each table of another system: its name in plain words, who sees it, which columns are not sensitive

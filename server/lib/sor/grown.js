@@ -66,7 +66,7 @@ export async function history(conn, x) {
   return DB.tx(conn, { role: 'own', readOnly: true }, async (c) => (await c.query(`with mine as (select distinct l.row_id from ${sys}.log l where l.table_id = $1 and l.op in ('I', 'D') and coalesce(l.new, l.old)->>'case_id' = $2 and lower(coalesce(l.new, l.old)->>'proc') = lower($3) and coalesce(l.new, l.old)->>'step' = $4 and coalesce(l.new, l.old)->>'key' = $5)
       select l.seq::text as seq, l.at, l.op, l.row_id::text as id, l.old, l.new, a.actor::text as actor, a.actor_name, (select coalesce(i.new, i.old)->>'state' from ${sys}.log i where i.table_id = $1 and i.row_id = l.row_id and i.op in ('I', 'D') limit 1) as state
       from ${sys}.log l left join ${sys}.acts a on a.id = l.act where l.table_id = $1 and l.row_id in (select row_id from mine) order by l.seq desc limit 100`, [VALUES, x.case_id, x.proc, x.step, x.key])).rows)
-    .then((rows) => rows.map((r) => ({ seq: r.seq, at: r.at, op: r.op.trim(), id: r.id, state: r.state, actor: r.actor, name: r.actor_name, from: r.old?.value ?? null, to: r.new?.value ?? null, blank: !(r.old && 'value' in r.old) && !(r.new && 'value' in r.new) })))
+    .then((rows) => rows.map((r) => ({ seq: r.seq, at: r.at, op: r.op.trim(), id: r.id, state: r.state, actor: r.actor, name: r.actor_name, old: r.old, from: r.old?.value ?? null, to: r.new?.value ?? null, blank: !(r.old && 'value' in r.old) && !(r.new && 'value' in r.new) })))
 }
 
 // ---------- a person's data erased ----------
@@ -101,6 +101,9 @@ export const unread = (cases) => q(`update pro_sor_questions set read_values = n
 // the cases that are gone for good (not only thrown away): their corrected values go too, within a day (outbox.js days)
 export async function sweep(conn) {
   const ids = await DB.tx(conn, { readOnly: true }, (c) => c.query(`select distinct case_id from ${at(conn)}`)).then((r) => r.rows.map((x) => x.case_id)).catch(without)
+  // (the rows taken out of a gathered table go with it, 30 days after it was put away)
+  const views = (await DB.tx(conn, { readOnly: true }, (c) => c.query(`select distinct view_id from ${at(conn)} where state = 'row_out'`))).rows.map((r) => r.view_id), dead = views.length ? (await q('select k.id from unnest($1::text[]) k(id) where not exists (select 1 from pro_sor_queries s where s.id::text = k.id)', [views])).map((r) => r.id) : []
+  if (dead.length) await DB.tx(conn, { act: { via: 'hand' } }, async (c) => drop(c, conn, (await c.query(`select id::text as id from ${at(conn)} where state = 'row_out' and view_id = any($1)`, [dead])).rows.map((r) => r.id)))
   if (!ids.length) return 0
   const gone = (await q(`select k.id from unnest($2::text[]) k(id) where not exists (select 1 from bpm_proc_inst i where i.tenant_id = $1 and i.proc_inst_id = k.id) and not exists (select 1 from pro_po_cases p where p.tenant_id = $1 and p.id::text = k.id)`, [conn.tenant_id, ids])).map((r) => r.id)
   if (!gone.length) return 0

@@ -181,7 +181,7 @@ export function valueSql(s, c, v) {
 // only: the ids of the cases it is narrowed to (a project, one case, what everybody in a room may see)
 export function relation(s, { procs, uses, rows = null, only = null, cuts = [], gone = false }) {
   const has = (id) => uses.some((u) => u.column.id === id), fields = uses.filter((u) => u.column.field), far = uses.filter((u) => u.far), base = basesSql(s, procs, { gone })
-  const ctes = [only ? `base as materialized (select * from (${base}) b where b.id = any(${s.add(only)}::text[]))` : cuts.length ? `base as materialized (select * from (${base}) b where ${sinceSql(s, cuts)})` : `base as (${base})`, INSTS]
+  const cut = [only && `b.id = any(${s.add(only)}::text[])`, cuts.length && sinceSql(s, cuts)].filter(Boolean), ctes = [cut.length ? `base as materialized (select * from (${base}) b where ${cut.join(' and ')})` : `base as (${base})`, INSTS]
   const needNow = rows ? rows !== 'done' : ['step', 'entered_at', 'stayed_days'].some(has)
   if (needNow || rows) ctes.push(...nowSql(s, procs))
   const by = new Map() // (process, step) → its CTE

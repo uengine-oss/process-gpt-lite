@@ -251,8 +251,6 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     }
     await c.query(`update pro_sor_processes set binding_version=$2, state='on', def_change=null, def_checked_at=now(), next_run_at=now() where id=$1`, [proc.id, v])
     if (!proc.binding_version) for (const x of p.queries.slice(0, 10)) { let plan; try { const k = Q.check(p.after, x.plan); plan = Q.keep(k); if (SV.plain(k) && !packs.has(JSON.stringify(plan))) continue } catch { continue } await c.query('insert into pro_sor_queries (tenant_id, connection_id, name, plan, proc_kind, proc_key, created_by, put_away_by, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp())', [T(), conn.id, line(x.name, 60) || L('통계', 'Statistic'), JSON.stringify(plan), kind, key, user.id, SV.KEPT]) }
-    // what was asked about a field that now has a place, or was put aside, is answered
-    await c.query(`update pro_sor_issues set state='done', answered_at=now(), answered_by=$3 where process_id=$1 and kind='loose' and state='open' and (detail->>'step') || ' ' || (detail->>'source') = any($2)`, [proc.id, [...p.links, ...p.ignored].map((l) => `${l.step} ${l.source}`), user.id])
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
   await nudge(proc.id)
@@ -273,9 +271,8 @@ export async function checkDefinition(p) {
   if (SRC.isSnapshot(p.proc_kind, p.proc_key)) change = { missing: true } // (nobody knows whose definition it was: a person links the process again)
   else try { change = changeOf(b?.steps, snapshot((await SRC.stepsOf(p.proc_kind, p.proc_key)).steps), b?.links) } catch (e) { change = e.status === 404 ? { missing: true } : p.def_change }
   await q('update pro_sor_processes set def_change=$2, def_checked_at=now() where id=$1', [p.id, change ? JSON.stringify(change) : null])
-  // (asked before of a word the engine writes beside a step's items: there is no column to choose for it, so nobody is asked any more)
-  const named = (b?.steps || []).flatMap((s) => s.fields.map((f) => `${s.id} ${f.key}`))
-  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open' and detail->>'source' = any($2) and not ((detail->>'step') || ' ' || (detail->>'source') = any($3))`, [p.id, SRC.ENGINE_WORDS, named])
+  // (nobody is asked any more where a field goes: what no column holds is answered from the steps themselves. A server of the version before may still have asked)
+  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open'`, [p.id])
   return change
 }
 

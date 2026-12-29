@@ -57,7 +57,7 @@ const words = (x) => !!x && typeof x === 'object' && (typeof x.value === 'string
 const typed = (p, plan, closed = CLOSED) => p.where.some((x) => x.value !== undefined && !closed.includes(x.column?.kind)) || ['measures', 'group', 'where', 'list'].some((k) => (plan[k] || []).some((x) => words(x.calc)))
 const virtual = (id) => String(id).startsWith('@')
 
-async function open(user) {
+export async function open(user) {
   const w = await AC.who(user), cats = new Map()
   const catOf = async (id) => {
     if (!cats.has(id)) cats.set(id, id ? await (async () => { const conn = await DB.connection(id); return { conn, cat: await read(conn).catch(() => null), owns: await AC.owners(conn) } })()
@@ -86,9 +86,10 @@ async function open(user) {
   return { w, catOf, look }
 }
 const READ = `select s.* from pro_sor_queries s left join pro_sor_connections c on c.id = s.connection_id
-  where s.tenant_id=$1 and (s.connection_id is null or c.state='on') and (s.put_away_at is null or s.put_away_at > now() - make_interval(days => $2)) order by s.created_at`
-async function all(o) {
-  const get = () => q(READ, [T(), DAYS.away]), rows = await get()
+  where s.tenant_id=$1 and s.gathered = $3 and (s.connection_id is null or c.state='on') and (s.put_away_at is null or s.put_away_at > now() - make_interval(days => $2)) order by s.created_at`
+export async function all(o, { gathered = false } = {}) {
+  const get = () => q(READ, [T(), DAYS.away, gathered]), rows = await get()
+  if (gathered) return rows
   return await tidy(rows, o.catOf) ? get() : rows
 }
 // the processes that keep data, each with the tables it keeps or fills: [{id, kind, key, tables}]

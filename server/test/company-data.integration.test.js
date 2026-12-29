@@ -107,7 +107,7 @@ t('없는 고객 · 읽을 수 없는 날짜 · 모르는 칸은 버리지 않�
   const id = (await sql('select row_id from $sys.cases where case_id=$1', [inst]))[0].row_id, mine = (await S.issues.list(P.ops)).filter((x) => x.row === id || x.kind === 'loose')
   assert.equal((await row('t-incident', id))['i-customer'], null)
   for (const [kind, sent] of [['no_row', '가나정밀'], ['bad', '아주 높음'], ['bad', '다음 주쯤']]) assert.ok(mine.some((x) => x.kind === kind && x.sent === sent), `${kind} ${sent}`)
-  assert.ok(mine.some((x) => x.kind === 'loose' && x.source === 'floor'))
+  assert.ok(!mine.some((x) => x.kind === 'loose'), '이어지지 않은 칸은 묻지 않는다: 값은 단계에 있다(data-ask-anywhere)')
   const c = (await S.pick(P.ops, 't-customer', { search: '가나정밀' })).rows[0], no = mine.find((x) => x.kind === 'no_row')
   await assert.rejects(S.issues.answer(P.ops, no.id, { take: 'value', value: crypto.randomUUID() }), (e) => e.status === 422)
   const other = await customer('그사이상사'); await S.rows.edit(P.ops, null, 't-incident', id, { vals: { 'i-customer': other.id } })

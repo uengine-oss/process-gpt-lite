@@ -11,8 +11,8 @@ import * as Q from './query.js'
 import * as O from './origin.js'
 import * as C from './coverage.js'
 import * as TURNS from './turns.js'
-import { read, tableOf } from './catalog.js'
-import { err, isNumeric } from './types.js'
+import { read, tableOf, at as tableAt } from './catalog.js'
+import { err, isNumeric, quoted } from './types.js'
 import { pick } from './rows.js'
 import { nudge } from './outbox.js'
 
@@ -35,12 +35,15 @@ const slow = () => err(422, L('자료가 많아서 5초 안에 다 세지 못했
 const unreached = (conn) => err(503, conn?.kind === 'outside' ? L(`지금은 「${conn.name}」에 연결되지 않아 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.`, `"${conn.name}" can't be reached right now, so this can't be answered. Try again shortly.`) : L('지금은 회사 자료에 연결되지 않아 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "The company's data can't be reached right now, so this can't be answered. Try again shortly."), 'unreached')
 const reaching = (conn, p) => p.catch((e) => { if (e.code === '57014') throw slow(); if (away(e)) { console.warn('[company data] not reached', conn?.id, e.code || e.message); throw unreached(conn) } throw e })
 
+// one read of the originals in its turn, for the ones beside this file
+export const turn = async (user, w, fn, on = {}) => (await TURNS.count({ tenant: T(), user: w.id, signal: on.signal, onWait: () => on.live?.('wait') }, fn)).out
+// given.scope (scope.js): {procs: the processes it is about, cases: the cases it is about, room: the cases everybody in the room may see, gone} — null: everything this person may see
 // given: fresh — a model has just written the plan · live(phase) — 'wait' · 'count' as they come · signal: the screen is gone · w, cat: read already
 export async function run(user, connId, plan, given = {}) {
   const began = Date.now(), w = given.w || await AC.who(user)
   if (!w.member) throw AC.denied()
   let waited = 0, stood = 0 // (stood: in line for a turn. One question waits so long in all, however many times it reads)
-  const x = { user, w, turn: async (fn) => { const r = await TURNS.count({ tenant: T(), user: w.id, signal: given.signal, onWait: () => given.live?.('wait') }, (c) => { given.live?.('count'); return fn(c) }, { maxMs: Math.max(0, TURNS.WAIT.maxMs - stood) }).catch((e) => { throw e.code === '57014' ? slow() : e }); waited += r.waited; stood += r.waited; return r.out } }
+  const scope = given.scope || null, x = { user, w, only: scope?.cases ? new Set(scope.cases) : null, room: scope?.room ? new Set(scope.room) : null, gone: !!scope?.gone, procIds: scope?.procs || null, turn: async (fn) => { const r = await TURNS.count({ tenant: T(), user: w.id, signal: given.signal, onWait: () => given.live?.('wait') }, (c) => { given.live?.('count'); return fn(c) }, { maxMs: Math.max(0, TURNS.WAIT.maxMs - stood) }).catch((e) => { throw e.code === '57014' ? slow() : e }); waited += r.waited; stood += r.waited; return r.out } }
   const conn = connId ? await DB.connection(connId) : O.isVirtual(plan?.table) ? null : await DB.home()
   let at = O.isVirtual(plan?.table) && conn?.kind !== 'outside' ? await ofCases(x, plan, given) : await ofTables(x, conn, plan, given)
   // what a step said a moment ago and can't be read from the step itself (somebody else's case): its turn is brought forward, and waited for (design D2)
@@ -56,6 +59,7 @@ export async function run(user, connId, plan, given = {}) {
   const [got] = source === 'state' || source === 'step' ? await x.turn(async (c) => (await c.query(s.sql, s.params)).rows) : await reaching(at.conn, DB.tx(at.conn, { readOnly: true }, async (c) => (await c.query(s.sql, s.params)).rows))
   if (given.signal?.aborted) throw err(499, L('그만뒀어요.', 'Stopped.'), 'gone')
   const rows = got.rows, sum = got.total, narrowed = [...s.sees.values()].some((m) => m.narrowed)
+  if (given.page) return { at, rows, total: sum.page, x }
   if (!p.list && rows.length > Q.LIMITS.rows) throw err(422, L('나눠 센 결과가 너무 많아 모두 보여 드릴 수 없어요. 다른 기준으로 나누거나 조건을 좁혀 주세요.', 'There are too many results to show them all. Split by something else or narrow the conditions.'), 'many')
   for (const r of rows) p.measures.forEach((m, i) => { if (['avg', 'duration'].includes(m.op)) r[`v${i}`] = r[`n${i}`] ? divide(r[`v${i}`], r[`n${i}`], m.unit === 'hour' ? 1 : 2) : null })
   const groups = [...p.group, ...(p.currency ? [p.currency] : [])]
@@ -75,11 +79,13 @@ export async function run(user, connId, plan, given = {}) {
   if (sum.bad) notes.push(L(`계산에 쓸 수 없는 값이 적힌 ${sum.bad}건은 빼고 셌어요.`, `${sum.bad} with a value that can't be used are left out.`))
   if (sum.before) notes.push(L(`${sum.before}건은 아직 값을 적는 단계에 이르지 않아 값이 없어요.`, `${sum.before} have no value: they have not reached the step where it is written.`))
   if (sum.nocalc) notes.push(L(`계산에 필요한 값이 비어 있는 ${sum.nocalc}건은 빼고 셌어요.`, `${sum.nocalc} missing a value the calculation needs are left out.`))
-  if (told.two) notes.push(L(`사람이 고친 값과 단계에서 적은 값이 다른 건이 ${told.two}건 있어요. 테이블의 지금 값으로 셌어요.`, `In ${told.two}, the corrected value and the step's differ. The table's value is used.`))
+  if (told.two && source !== 'table') notes.push(L(`사람이 고친 값과 단계에서 적은 값이 다른 건이 ${told.two}건 있어요. 고친 값으로 셌어요.`, `In ${told.two}, the corrected value and the step's differ. The corrected value is used.`))
+  else if (told.two) notes.push(L(`사람이 고친 값과 단계에서 적은 값이 다른 건이 ${told.two}건 있어요. 테이블의 지금 값으로 셌어요.`, `In ${told.two}, the corrected value and the step's differ. The table's value is used.`))
   if (sum.old) notes.push(L(`프로세스 보드에 보이지 않는 오래된 ${sum.old}건도 셌어요.`, `This includes ${sum.old} old cases the process board no longer shows.`))
   if (sum.hand) notes.push(L(`이 가운데 ${sum.hand}행은 건 없이 사람이 직접 넣은 자료예요.`, `${sum.hand} of these rows were added by hand, not by a case.`))
-  if (base.limited || narrowed) notes.push(L('내가 함께한 건만 셌어요. 다른 사람이 물으면 숫자가 다를 수 있어요.', 'Only cases you are part of are counted. Others may get a different number.'))
-  else if (src?.virtual && !w.admin) notes.push(L('내가 볼 수 있는 건만 셌어요.', 'Only cases you can see are counted.'))
+  if (x.room) notes.push(L('이 방의 모두가 볼 수 있는 것만 셌어요.', 'Only what everybody in this room can see is counted.'))
+  else if (base.limited || narrowed) notes.push(L('내가 함께한 건만 셌어요. 다른 사람이 물으면 숫자가 다를 수 있어요.', 'Only cases you are part of are counted. Others may get a different number.'))
+  else if (src?.virtual && !w.admin && !x.only) notes.push(L('내가 볼 수 있는 건만 셌어요.', 'Only cases you can see are counted.'))
 
   const nameAll = (parts, valuesOf) => Promise.all(parts.map((g, i) => namesFor(user, g, [...new Set(valuesOf(i).filter((v) => v !== null && v !== undefined))], { w, at })))
   if (p.list) {
@@ -133,7 +139,7 @@ export async function again(user, { plan, connection = null, question = null, sa
     return { kind: 'busy', plan, connection, ...(question ? { id: question } : {}), message: e.message }
   }
 }
-async function namesFor(user, g, keys, { w, at }) {
+export async function namesFor(user, g, keys, { w, at }) {
   const c = g.column
   if (c.kind === 'choice') return new Map((c.choices || []).map((y) => [y.value, y.label]))
   if (c.kind === 'checkbox') return new Map([['true', L('예', 'Yes')], ['false', L('아니오', 'No')]])
@@ -147,6 +153,7 @@ async function namesFor(user, g, keys, { w, at }) {
   return new Map()
 }
 
+const outOf = () => err(422, L('여기서 묻는 프로세스에 없는 칸이에요.', 'That field is not of the process asked about here.'), 'query')
 // ---------- the cases and steps ----------
 async function ofCases(x, plan, given) {
   const cat = await O.catalog(x.user, { w: x.w, need: JSON.stringify(plan) }), home = cat.home
@@ -155,21 +162,24 @@ async function ofCases(x, plan, given) {
   const leaves = Q.leavesOf(p), fields = leaves.filter((l) => l.column.field), far = leaves.filter((l) => l.path.length)
   // (what a person corrected or took out can't be known: what the steps say is not told in its place)
   if (home.down && (fields.length || far.length)) throw unreached(home.conn)
+  const inScope = x.procIds && new Set(x.procIds)
+  if (inScope && [...fields.map((f) => f.column.field.proc)].some((id) => !inScope.has(id))) throw outOf()
   Object.assign(x, { home, procs: cat.procs, fields: cat.fields })
   // which processes: the ones whose fields are asked, or the ones it is narrowed to
   const named = p.where.filter((f) => f.op === 'is' && f.column.virtual && !f.path.length && ['process', 'step'].includes(f.column.id)).map((f) => new Set(f.value.map((v) => v.split('/').slice(0, 2).join('/'))))
   const filling = (tid) => home.procs.filter((b) => b.links.some((l) => l.table === tid)).map((b) => O.procId(b.proc_kind, b.proc_key).toLowerCase())
   let procs = fields.length || far.length ? cat.procs.filter((y) => fields.some((f) => f.column.field.proc === y.id) || far.some((f) => filling(f.path[0]).includes(y.id.toLowerCase()))) : cat.procs
+  if (inScope) procs = procs.filter((y) => inScope.has(y.id))
   for (const set of named) procs = procs.filter((y) => set.has(y.id))
   const uses = [], keyOf = (l) => `${l.path.join(' ')} ${l.column.id} ${l.currency || ''}`, byKey = new Map()
   for (const l of leaves) if (!byKey.has(keyOf(l))) { const u = { key: `f${uses.length}`, column: l.column, ...(l.path.length ? { far: true, path: l.path } : {}) }; byKey.set(keyOf(l), u); uses.push(u) }
   const told = home.conn && !home.down && (fields.length || far.length) ? await reaching(home.conn, C.ofCases(x, uses, procs)) : {}
   const st = p.table.id === O.STEPS ? p.where.find((f) => f.column.id === 'state' && f.op === 'is' && f.value.length === 1)?.value[0] || 'both' : null
-  const src = { virtual: true, cases: !!st, rel: (t, alias, { params }) => { const s = O.start(x.user); params.push(...s.params); return O.relation({ params, add: (v) => { params.push(v); return `$${params.length}` } }, { procs, uses, rows: st, cuts: told.cuts || [] }) },
+  const src = { virtual: true, page: given.page || null, cases: !!st, rel: (t, alias, { params }) => { const s = O.start(x.user); params.push(...s.params); return O.relation({ params, add: (v) => { params.push(v); return `$${params.length}` } }, { procs, uses, rows: st, cuts: told.cuts || [], only: x.only || x.room ? [...(x.only || x.room)].filter((id) => !x.only || !x.room || x.room.has(id)) : null, gone: x.gone }) },
     col: (l) => `s.${byKey.get(keyOf(l)).key}`, st: (l) => { const u = byKey.get(keyOf(l)); return u.far || u.column.field ? `s.${u.key}_st` : null } }
   const sees = new Map(cat.tables.map((t) => [t.id, t.virtual ? { sees: 'all', open: true } : AC.over(x.w, t, home.owns.get(t.id))]))
   const step = fields.length > 0 || far.length > 0
-  return { conn: null, home, cat, p, sees, src, told, source: step ? 'step' : 'state', from: !step ? L('지금 확인한 건의 정보로 셌어요.', 'Counted from what the cases say now.') : told.table ? L('단계에 적힌 값으로 셌어요. 테이블에서 사람이 고친 값은 그 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value in a table, that value is used.') : L('단계에 적힌 값으로 셌어요.', 'Counted from what the steps say.') }
+  return { conn: null, home, cat, p, sees, src, told, source: step ? 'step' : 'state', from: !step ? L('지금 확인한 건의 정보로 셌어요.', 'Counted from what the cases say now.') : told.fixed && !told.table ? L('단계에 적힌 값으로 셌어요. 사람이 고친 값은 그 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value, that value is used.') : told.table ? L('단계에 적힌 값으로 셌어요. 테이블에서 사람이 고친 값은 그 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value in a table, that value is used.') : L('단계에 적힌 값으로 셌어요.', 'Counted from what the steps say.') }
 }
 
 // ---------- the company's tables, or another system's ----------
@@ -183,10 +193,16 @@ async function ofTables(x, conn, plan, given) {
   const need = new Map([[p.table.id, new Map()]]), put = (t, c) => { if (!need.has(t)) need.set(t, new Map()); if (c && !c.system) need.get(t).set(c.id, c) }
   for (const l of Q.leavesOf(p)) { l.steps.forEach((c, i) => put(i ? l.steps[i - 1].ref.table : p.table.id, c)); put(l.table.id, l.column) }
   const from = L(`「${p.table.label}」 테이블의 행으로 셌어요.`, `Counted from the rows of the "${p.table.label}" table.`), ids = [...need.keys()].map((t) => owns.get(t)).filter(Boolean).map((o) => O.procId(o.kind, o.key))
+  // (asked about a project's or one case's: only the rows those cases made, and the ones they point to)
+  const within = x.only && ((alias, add) => {
+    const sys = quoted(DB.sysOf(conn)), all = (full || given.cat), k = `k.case_id = any(${add([...x.only])}::text[])`
+    const by = all.tables.flatMap((t) => t.columns.filter((c) => c.ref?.table === p.table.id).map((c) => `exists (select 1 from ${tableAt(all, t)} r join ${sys}.cases k on k.table_id = ${add(t.id)} and k.row_id = r.id where r.${quoted(c.name)} = ${alias}.id and ${k})`))
+    return `(${alias}.id is null or ${[`exists (select 1 from ${sys}.cases k where k.table_id = ${add(p.table.id)} and k.row_id = ${alias}.id and ${k})`, ...by].join(' or ')})`
+  })
   // (tables no process fills: their rows are all there is)
-  if (!ids.length) return { conn, cat, p, sees, src: null, told: {}, source: 'table', from }
+  if (!ids.length) return { conn, cat, p, sees, src: within ? { within } : null, told: {}, source: 'table', from }
   const m = await O.catalog(x.user, { w: x.w, need: ids, home: { conn, cat: full || await reaching(conn, read(conn)) } })
   Object.assign(x, { home: m.home, procs: m.procs, fields: m.fields })
   const whole = (t) => tableOf(m.home.cat, t), told = await reaching(conn, C.ofTable(x, whole(p.table.id), new Map([...need].map(([t, c]) => [t, [...c.values()].map((y) => whole(t).columns.find((z) => z.id === y.id))]))))
-  return { conn, cat, p, sees, src: told.src, told, source: 'table', from }
+  return { conn, cat, p, sees, src: within ? { ...told.src, within } : told.src, told, source: 'table', from }
 }

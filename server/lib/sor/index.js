@@ -23,6 +23,7 @@ import * as SH from './sheet.js'
 import * as OB from './outbox.js'
 import * as SRC from './sources.js'
 import * as SNAP from './snapshots.js'
+import * as GA from './gather.js'
 import { read, tableOf, columnOf, own, titleOf, at } from './catalog.js'
 import { ensureHome, upgrade } from './provision.js'
 import { compile } from './plan.js'
@@ -170,6 +171,8 @@ export async function undo(user, id, { values = false, token = null, dry = false
   const one = (await changes(user)).find((c) => c.id === id)
   if (!one?.may) throw AC.denied()
   if (!one.undo) throw err(410, L('이 변경은 되돌릴 수 없어요. 이미 되돌렸거나 백업의 보관 기한이 지났어요.', "This change can't be undone: it was already, or its backup is past its keeping."), 'gone')
+  // (a gathered table made a company table goes back to being one: what people did in it is kept — gather.js)
+  if (await GA.raisedBy(id)) return GA.unraise(user, id, { token, dry })
   const conn = await DB.connection(one.connection), had = await q('select * from pro_sor_owners where connection_id=$1', [conn.id])
   const r = await CH.undo(conn, id, { user, values, token, dry }).catch(async (e) => {
     if (!e.near) throw e
@@ -288,4 +291,4 @@ export async function madeBy(user, { case: caseId, table }) {
   const row = (await DB.tx(a.conn, { readOnly: true }, (c) => c.query(`select row_id::text as id from ${quoted(DB.sysOf(a.conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [String(caseId), a.t.id]))).rows[0]
   return row ? { row: (await R.pick(user, null, table, { ids: [row.id] }, { w: a.w, cat: a.cat })).rows[0] || null } : { row: null }
 }
-export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, SH as sheet, CH as change_, DB as db }
+export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, GA as gather, SH as sheet, CH as change_, DB as db }
