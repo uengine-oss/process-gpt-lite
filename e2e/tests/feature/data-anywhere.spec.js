@@ -106,14 +106,14 @@ test('F-DAA-05 말로 만든 회사 테이블과 자료가 온 곳', async ({ br
 test('F-DAA-06 채팅과 프로젝트 방', async ({ browser }) => {
   const p = await open(browser, X.SEO, WIDE, '/chat')
   X.M.read = 2500; await chat(p, READ); await expect(p.getByText(/46건 가운데 \d+건 읽었어요/).first()).toBeVisible({ timeout: 60_000 }); await shot(p, 'f1-chat-reading-1280'); await p.getByTestId('turn-data-stop').click()
-  const last = p.getByTestId('data-chat-answer').last(); await expect(last).toHaveAttribute('data-kind', 'stopped'); await shot(p, 'f2-chat-stopped-1280')
+  const last = p.getByTestId('data-chat-answer').last(); await expect(last).toHaveAttribute('data-kind', 'stopped'); await expect(p.getByText('이 요청을 처리하지 못했어요')).toHaveCount(0); await shot(p, 'f2-chat-stopped-1280')
   X.M.read = 0; X.M.batch = 0; await last.getByTestId('data-chat-read').click(); await expect(last).toHaveAttribute('data-kind', 'answer'); await last.getByTestId('data-chat-list').click(); await expect(last).toContainText('분석 · 원인'); await shot(p, 'f3-chat-answer-1280'); await done(p)
   const id = await X.room('설비 안정화(가상)', 5), r = await open(browser, X.SEO, WIDE, `/projects/${id}`)
   await chat(r, ROOM); const a = r.getByTestId('data-chat-answer').last(); await expect(r.getByText('방의 모두').first()).toBeVisible({ timeout: 60_000 }); await expect(a.getByTestId('data-chat-alone')).toBeVisible(); await shot(r, 'f4-room-1280')
   const g = await open(browser, X.GARAM, WIDE, `/projects/${id}`); await expect(g.getByText('방의 모두').first()).toBeVisible(); await expect(g.getByTestId('data-chat-alone')).toHaveCount(0); await done(g)
   await a.getByTestId('data-chat-alone').click(); await expect(a.getByTestId('data-chat-sent')).toBeVisible(); await a.getByRole('button', { name: '내 대화 열기' }).click(); await expect(r.getByText('방에서 물은 것').last()).toBeVisible(); await shot(r, 'f5-alone-1280'); await done(r)
   // one case: a value written in it is read off, not the whole company's
-  const c = await open(browser, X.SEO, WIDE, `/routines/${encodeURIComponent(X.LIST[3].id)}`); await c.getByTestId('work-ask').click(); await c.getByTestId('work-ask-box').locator('textarea, input').first().fill(COST); await c.getByTestId('work-ask-send').click(); await expect(c.getByTestId('work-answers')).toContainText('150,000'); await shot(c, 'f6-case-1280')
+  const c = await open(browser, X.SEO, WIDE, `/routines/${encodeURIComponent(X.LIST[3].id)}/work`); await c.getByTestId('work-ask').click(); await c.getByTestId('work-ask-box').locator('textarea, input').first().fill(COST); await c.getByTestId('work-ask-send').click(); await expect(c.getByTestId('work-answers')).toContainText('150,000'); await shot(c, 'f6-case-1280')
   X.M.read = 1500; X.M.batch = 0; await c.getByTestId('work-ask-box').locator('textarea').fill(READ); await c.getByTestId('work-ask-send').click(); await expect(c.getByTestId('work-ask-reading')).toBeVisible(); await shot(c, 'f7-case-reading-1280'); await c.getByTestId('work-ask-stop').click(); await expect(c.getByTestId('work-answers').getByTestId('data-chat-answer').first()).toHaveAttribute('data-kind', 'stopped')
   X.M.read = 0; X.M.batch = 0; await c.getByTestId('work-answers').getByTestId('data-chat-wide').first().click(); await expect(c.getByTestId('work-answers')).toContainText(`${hits}`); await shot(c, 'f8-case-wide-1280'); await done(c)
 })
