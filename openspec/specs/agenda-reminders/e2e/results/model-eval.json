@@ -44,7 +44,7 @@
     {
      "op": "update",
      "plan": "p-1",
-     "title": "시니어그룹 모임",
+     "title": "자문단 모임",
      "date": "2026-12-01",
      "start": "16:00",
      "allDay": false,
@@ -67,7 +67,7 @@
     {
      "op": "update",
      "plan": "p-1",
-     "title": "시니어그룹 모임",
+     "title": "자문단 모임",
      "date": "2026-12-01",
      "start": "15:00",
      "allDay": false,

@@ -10,7 +10,7 @@ const EVAL = process.env.AGENDA_PLACE_EVAL === '1'
 process.env.PRO_TENANT_ID = 'agenda-place-eval'
 process.env.PRO_BACKGROUND = '0'
 const CASES = [
-  ['시니어그룹 모임', '강남역 스타벅스', '', 'go'],
+  ['자문단 모임', '강남역 스타벅스', '', 'go'],
   ['리더십 특강', '대전 가람연수원 대강당', '', 'go'],
   ['12월 정기 모임', '강남역 11번 출구 앞 한우정', '', 'go'],
   ['고객사 방문', '판교 알파돔타워 3층', '', 'go'],

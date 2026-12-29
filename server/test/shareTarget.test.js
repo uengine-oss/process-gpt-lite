@@ -62,9 +62,9 @@ test('U-ST-03 넣지 못한 파일은 이름 · 크기와 까닭을 말한다 ·
   assert.match(skippedNotice([{ name: 'c', size: 1, why: 'many' }]), /한 번에 10개까지/)
   assert.match(skippedNotice([{ name: 'd', size: 1, why: 'total' }]), /200MB/)
   assert.equal(skippedNotice([{ name: '빈.txt', size: 0, why: 'empty' }]), '‘빈.txt’ 파일이 비어 있어서 넣지 못했어요.')
-  assert.equal(askTitle({ files: 1, text: false }, '시니어그룹', 'room'), '공유한 파일 1개를 ‘시니어그룹’에 넣을까요?')
+  assert.equal(askTitle({ files: 1, text: false }, '자문단', 'room'), '공유한 파일 1개를 ‘자문단’에 넣을까요?')
   assert.equal(askTitle({ files: 2, text: true }, 'Process GPT 채팅', 'chat'), '공유한 파일 2개와 글을 ‘Process GPT 채팅’에 넣을까요?')
-  assert.equal(askTitle({ files: 0, text: true }, '시니어그룹', 'room'), '공유한 글을 ‘시니어그룹’에 넣을까요?')
+  assert.equal(askTitle({ files: 0, text: true }, '자문단', 'room'), '공유한 글을 ‘자문단’에 넣을까요?')
   assert.equal(askTitle({ files: 1, text: true }, '영업 자료', 'folder'), '공유한 파일 1개를 ‘영업 자료’ 지식에 넣을까요?')
 })
 
@@ -90,7 +90,7 @@ test('U-ST-04 열려 있는 곳 — 메신저의 대화가 페이지보다 먼�
 test('U-ST-05 이 기기에 남기는 것은 종류 · id · 누구의 것 · 언제 — 다른 사람 · 다른 주소의 것은 없는 것, 로그아웃하면 잊는다', () => {
   const s = memStore()
   assert.equal(readLast(s, HY), null)
-  writeLast(s, { kind: 'room', id: 'r1', title: '시니어그룹', extra: 1 }, HY, 1000)
+  writeLast(s, { kind: 'room', id: 'r1', title: '자문단', extra: 1 }, HY, 1000)
   assert.deepEqual(JSON.parse(s.m.get(LAST_KEY)), { kind: 'room', id: 'r1', uid: 'u-hayun', t: 'acme.process-gpt.io', at: 1000 })
   assert.deepEqual(readLast(s, HY), { kind: 'room', id: 'r1', at: 1000 })
   // another person signed in on this phone, the same person at another company's address, nobody signed in: not theirs
@@ -165,21 +165,21 @@ test('U-ST-06 열려 있던 곳이 지금 받을 수 있으면 그곳(루틴도 
 test('U-ST-07 「어디에 넣을까요?」의 줄 — 마지막으로 연 곳(오래된) 먼저, 최근 대화, 내 채팅, 파일이면 쓸 수 있는 폴더', () => {
   const me = 'u-me'
   const rooms = [
-    { id: 'g1', kind: 'group', title: '시니어그룹', members: [{ id: me, name: '나' }, { id: 'u2', name: '김서연' }, { id: 'u3', name: '박도윤' }] },
+    { id: 'g1', kind: 'group', title: '자문단', members: [{ id: me, name: '나' }, { id: 'u2', name: '김서연' }, { id: 'u3', name: '박도윤' }] },
     { id: 'd1', kind: 'direct', title: '김서연', members: [{ id: me, name: '나' }, { id: 'u2', name: '김서연' }] },
   ]
   const folders = [{ slug: 'pub', name: '공지', role: 'viewer' }, { slug: 'new', name: '새 자료', role: 'editor' }, { slug: 'old', name: '영업 자료', role: 'owner' }]
   const r = chooserRows({ rooms, folders, recent: ['old', 'pub'], meId: me, files: 2 })
   assert.equal(r.first, null)
-  assert.deepEqual(r.rooms.map((x) => [x.id, x.title, x.sub]), [['g1', '시니어그룹', '단체방 · 3명'], ['d1', '김서연', '1:1 대화']])
+  assert.deepEqual(r.rooms.map((x) => [x.id, x.title, x.sub]), [['g1', '자문단', '단체방 · 3명'], ['d1', '김서연', '1:1 대화']])
   assert.equal(r.rooms[1].other.id, 'u2')
   assert.deepEqual(r.folders.map((x) => [x.id, x.sub]), [['old', '최근에 연 지식'], ['new', '지식']])
   assert.equal(r.chat.sub, 'AI에게 이 파일로 질문하기')
   // words only: no folders
   assert.deepEqual(chooserRows({ rooms, folders, recent: [], meId: me, files: 0 }).folders, [])
   // the place left a while ago comes first (and not again below)
-  const f = chooserRows({ rooms, folders, recent: [], meId: me, files: 1, first: { kind: 'room', id: 'g1', title: '시니어그룹' } })
-  assert.deepEqual([f.first.kind, f.first.id, f.first.title, f.first.sub, f.first.group], ['room', 'g1', '시니어그룹', '단체방 · 3명', true])
+  const f = chooserRows({ rooms, folders, recent: [], meId: me, files: 1, first: { kind: 'room', id: 'g1', title: '자문단' } })
+  assert.deepEqual([f.first.kind, f.first.id, f.first.title, f.first.sub, f.first.group], ['room', 'g1', '자문단', '단체방 · 3명', true])
   assert.deepEqual(f.rooms.map((x) => x.id), ['d1'])
   const c = chooserRows({ rooms, folders, recent: [], meId: me, files: 1, first: { kind: 'chat', id: '', title: 'Process GPT 채팅' } })
   assert.equal(c.chat, null)

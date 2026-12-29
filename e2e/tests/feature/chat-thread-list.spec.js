@@ -435,7 +435,7 @@ test.describe('예약 작업과 브리프는 자기 대화에', () => {
   const AGENT_PORT = Number(process.env.RT_FAKE_AGENT_PORT || 8986)
   const LLM_PORT = Number(process.env.RT_FAKE_LLM_PORT || 8987)
   const RUN = 'KOSPI 5일 +1.2%, ASTS 5일 -6.1% — ASTS 가 5% 넘게 내렸어요 · 출처: 네이버 증권'
-  const BRIEF = '박용주님이 uengine.org Tailscale 팀에 가입하도록 초대했어요. 나머지는 안내 메일이에요.'
+  const BRIEF = '박도윤님이 uengine.org Tailscale 팀에 가입하도록 초대했어요. 나머지는 안내 메일이에요.'
   const TASK = '주식 5일 누적 5% 급등락 감시(회귀)'
   const A = { said: '보고서 표 머리글 굵게 해 줘', answer: '머리글을 굵게 했어요.' }
   const B = { said: '부산 숙소 세 곳 비교해 줘', answer: '숙소 세 곳을 표로 비교했어요.' }
@@ -458,7 +458,7 @@ test.describe('예약 작업과 브리프는 자기 대화에', () => {
       const text = (b.messages || []).map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')
       // the mailbox's triage: one card for the seminar mail and the brief; anything else answers nothing
       const content = b.response_format && text.includes('demo-004')
-        ? JSON.stringify({ actions: [{ mail_id: 'demo-004', verb: 'Review', kind: 'task', text: '박용주(uengine.org)의 Tailscale 팀 가입 초대 확인', icon_domain: '', due: null, prompt: '초대를 확인해 줘' }], brief: BRIEF, drafts: [] })
+        ? JSON.stringify({ actions: [{ mail_id: 'demo-004', verb: 'Review', kind: 'task', text: '박도윤(uengine.org)의 Tailscale 팀 가입 초대 확인', icon_domain: '', due: null, prompt: '초대를 확인해 줘' }], brief: BRIEF, drafts: [] })
         : '{}'
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }))

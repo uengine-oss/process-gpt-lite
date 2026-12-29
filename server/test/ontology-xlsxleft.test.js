@@ -13,7 +13,7 @@ import { defaultRules } from '../lib/ontology/discovery.js'
 
 const R = defaultRules().formats || {}
 // a quote form as the company sent it for 바이켐 (the header names us, the sender)
-async function quote({ customer = '바이켐 김현석 팀장', day = '2026. 11. 10', note = '바이켐 ERP 서버 2대 기준', header = '유엔진솔루션즈 | 견적서', person = '정석진' } = {}) {
+async function quote({ customer = '바이켐 김현석 팀장', day = '2026. 11. 10', note = '바이켐 ERP 서버 2대 기준', header = '유엔진솔루션즈 | 견적서', person = '정하윤' } = {}) {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('견적서')
   ws.headerFooter.oddHeader = `&L${header.split(' | ')[0]}&R${header.split(' | ')[1] || ''}`
@@ -52,7 +52,7 @@ test('채운 엑셀에 남은 앞 건의 값: 고객 이름 · 날짜는 못 지
   assert.ok(!r.sourceCase.includes('유엔진솔루션즈'), '우리 회사(보낸 쪽)는 지난 건의 값이 아니다')
   assert.ok(!r.sourceCase.includes('㈜유엔진솔루션즈'), '업체명 옆의 우리 회사도 아니다')
   assert.ok(!r.sourceCase.includes('비고'), '표의 머리 줄(금액 | 비고)은 값이 아니다')
-  assert.ok(r.sourceCase.includes('정석진'), '담당자 옆의 사람 이름은 값')
+  assert.ok(r.sourceCase.includes('정하윤'), '담당자 옆의 사람 이름은 값')
   assert.deepEqual(r.left.sort(), ['2026. 11. 10', '바이켐'].sort())
   assert.deepEqual(r.leftWhere, ['시트 견적서'])
   const c = leftoverCheck(r)

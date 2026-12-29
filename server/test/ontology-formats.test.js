@@ -29,8 +29,8 @@ test('같은 자리의 글: 파일마다 다른 부분은 「…」, 같은 부�
   const p = commonPattern(['경남대학교 피지컬 AI PBL | 고모텍 물류 최적화 과제 정의서', '경남대학교 피지컬 AI PBL | 디케이 RPA 과제 정의서'])
   assert.equal(p.pattern, '경남대학교 피지컬 AI PBL | … 과제 정의서')
   assert.deepEqual(p.fixed, ['경남대학교 피지컬 AI PBL |', '과제 정의서'])
-  // 파일 이름은 _ 로 나눈다: 연차계산_박용주_20260112 · 연차계산_오순영_20260101
-  const n = commonPattern(['연차계산_박용주_20260112', '연차계산_오순영_20260101'], '_')
+  // 파일 이름은 _ 로 나눈다: 연차계산_박도윤_20260112 · 연차계산_김서연_20260101
+  const n = commonPattern(['연차계산_박도윤_20260112', '연차계산_김서연_20260101'], '_')
   assert.equal(n.pattern, '연차계산_…')
   assert.deepEqual(n.fixed, ['연차계산'])
   // 한 글자도 같지 않으면 고정 글이 없다
@@ -91,8 +91,8 @@ test('모델 답은 받은 후보에만: 지어낸 id 는 버리고, keep:false 
 test('모델에 가는 글: 사람 이름 · 고객 이름 · 연락처는 가린다', () => {
   const customers = customersOf(['LGD_26년MA견적서_유엔진솔루션즈.xlsx', 'LGD_27년MA견적서_업체명변경.xlsx'], '유지보수 견적서.xlsx')
   assert.ok(customers.includes('유엔진솔루션즈') || customers.includes('업체명변경'))
-  const t = maskText('유지보수 영업대표 정석진 전무 · 010-1234-5678 · kim@example.com · 고객 달빛커피', { customers: ['달빛커피'], people: R.people })
-  assert.ok(!/정석진/.test(t) && !/010-1234/.test(t) && !/kim@example/.test(t) && !/달빛커피/.test(t), t)
+  const t = maskText('유지보수 영업대표 정하윤 전무 · 010-1234-5678 · kim@example.com · 고객 달빛커피', { customers: ['달빛커피'], people: R.people })
+  assert.ok(!/정하윤/.test(t) && !/010-1234/.test(t) && !/kim@example/.test(t) && !/달빛커피/.test(t), t)
   assert.ok(/○○○ 전무/.test(t) && /\(고객\)/.test(t))
 })
 
