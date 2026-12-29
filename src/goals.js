@@ -142,9 +142,37 @@ export function draftDoc(d) {
   return { goals: list(d?.goals).map((g) => ({ ...g, wire: key(g.wire) })), stakeholders: list(d?.stakeholders).map((h) => ({ ...h, wire: key(h.wire) })) }
 }
 export const START_OPS = LIMITS.startOps
-const WHY = { limit: ['너무 길거나 많아서 다 읽지 못했어요', 'too long to read all of it'], open: ['열지 못했어요', "couldn't be opened"], kind: ['읽을 수 없는 형식이에요', "a format that can't be read"], picture: ['그림 속 글을 읽지 못했어요', "the words in its pictures couldn't be read"], time: ['시간 안에 읽지 못했어요', 'there was no time to read it'] }
+const WHY = { limit: ['너무 길거나 많아서 다 읽지 못했어요', 'too long to read all of it'], open: ['열지 못했어요', "couldn't be opened"], kind: ['읽을 수 없는 형식이에요', "a format that can't be read"], picture: ['그림 속 글을 읽지 못했어요', "the words in its pictures couldn't be read"], time: ['시간 안에 읽지 못했어요', 'there was no time to read it'], skip: ['목표와 관련이 없어 보여 건너뛰었어요', 'passed over: it looked unrelated to the goals'] }
 // a document that was not read, or not all of it: { name, why, place? } → its name and place, and why
 export const unreadText = (u, en = false) => ({ name: [u?.name, u?.place].filter(Boolean).join(' · '), why: (WHY[u?.why] || WHY.open)[en ? 1 : 0] })
+// What a reading brought beside the changes, for the person to know: { read, unread, conflicts: [{ title, id?, now?, dates: [{ starts?, due?, from? }] }] — the
+// material gives other days —, unplaced: [{ text, lead?, starts?, due?, from? }] — nothing on the board took it }
+export const foundOf = (r) => ({ read: r?.read || null, unread: list(r?.unread), conflicts: list(r?.conflicts), unplaced: list(r?.unplaced) })
+// A reading's changes onto a board that may have moved on since (it was read minutes, or a day, ago): what is on it already is left out — the same words, a
+// day or a person that was filled in meanwhile. Only the very same; whether two different sentences mean one thing was the reading's to judge
+export function stillNew(board, ops) {
+  const checks = list(board?.wires).flatMap((w) => w.levels.flatMap((l) => l.checks)), there = new Map()
+  return list(ops).flatMap((o) => {
+    const op = there.has(o.initiative) ? { ...o, initiative: there.get(o.initiative) } : o
+    if (op.op === 'add_initiative') { const i = board.initiatives.find((x) => x.title === op.title); if (i) { there.set(op.id, i.id); return [] } }
+    if (op.op === 'add_check' && checks.some((c) => c.text === op.text)) return []
+    if (op.op !== 'edit_check' && op.op !== 'edit_initiative') return [op]
+    const was = op.op === 'edit_check' ? checks.find((c) => c.id === op.check) : board.initiatives.find((i) => i.id === op.initiative)
+    const { op: kind, check, initiative, ...fields } = op, empty = Object.fromEntries(Object.entries(fields).filter(([k]) => was && !was[k]))
+    return Object.keys(empty).length ? [{ op: kind, ...(kind === 'edit_check' ? { check } : { initiative }), ...empty }] : []
+  })
+}
+// what 다시 읽기 found, looked at and done with: on this device, until it is read again
+const SEEN = (id) => `pgl-goals-reread:${id}`
+export const rereadSeen = (id) => { try { return localStorage.getItem(SEEN(id)) || '' } catch { return '' } }
+export const setRereadSeen = (id, job) => { try { localStorage.setItem(SEEN(id), job || '') } catch { /* a private window */ } }
+// which of them one is, whatever else of the list has gone since
+export const foundKey = (o) => o.id || `${o.op}:${o.check || o.initiative || ''}`
+// those chosen of them (keys) → [{ key, op }]: a checkpoint whose initiative was not chosen comes as everyone's
+export function chosenOf(ops, keys) {
+  const picked = new Set(keys), out = new Set(ops.filter((o) => o.op === 'add_initiative' && !picked.has(foundKey(o))).map((o) => o.id))
+  return ops.filter((o) => picked.has(foundKey(o))).map((o) => ({ key: foundKey(o), op: out.has(o.initiative) ? { ...o, initiative: null } : o }))
+}
 // 「대화 420개와 문서 14개를 읽었어요」
 export function readText(r, en = false) {
   const m = Number(r?.messages) || 0, f = Number(r?.files) || 0
@@ -188,15 +216,19 @@ export function backToForm(first, input) {
 export const staysWith = (e) => !!(e?.messageId || e?.mail || folderFile(e?.file))
 const FROM = { message: ['대화에서', 'From the chat'], file: ['파일에서', 'From a file'], mail: ['받은 메일에서', 'From a received mail'], principles: ['프로젝트 원칙에서', "From the project's principles"], topic: ['대화 주제 요약에서', "From a topic's summary"], milestone: ['마일스톤에서', 'From a milestone'], card: ['시작 카드에서', 'From the start card'] }
 export const sourceText = (e, en = false) => `${(FROM[e?.kind] || ['프로젝트 자료에서', "From the project's material"])[en ? 1 : 0]}${e?.name ? ` · ${e.name}` : ''}`
-// what is being read, a line a step: done · now · next
+// where one was found: the document and its place in it, the conversation, or the mail
+export const placeText = (e, en = false) => (e?.name ? [e.name, e.place].filter(Boolean).join(' · ') : e?.mail ? FROM.mail[en ? 1 : 0] : e?.messageId ? FROM.message[en ? 1 : 0] : e?.place || '')
+// how long it has been, once that is worth saying — a reading may take minutes
+export const sinceText = (job, en = false) => { const m = Math.floor((Number(job?.seconds) || 0) / 60); return m < 1 ? '' : en ? `${m} min so far` : `시작한 지 ${m}분 됐어요` }
+// what is being read, a line a step: done · now · next (file 0: no document of its own — choosing what to read, putting together what was read: name says so)
 export function readingSteps(job, en = false) {
   const p = job?.progress || {}, at = { chat: 0, files: 1, write: 2, lines: 3 }[p.step] ?? 0
-  const read = at > 1
+  const read = at > 1, part = p.chunks > 1 ? ` (${p.chunk}/${p.chunks})` : ''
   if (job?.status === 'queued') return [{ text: en ? 'Waiting for its turn — others are being read' : '차례를 기다리고 있어요. 앞의 초안이 끝나면 시작해요', state: 'now' }]
   const lines = [
-    read ? (en ? `Read ${p.messages} messages${p.topics ? ` · ${p.topics} topic summaries` : ''}` : `대화 ${p.messages}개${p.topics ? ` · 주제 요약 ${p.topics}개` : ''}를 읽었어요`) : (en ? 'Reading the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽고 있어요'),
-    read ? (en ? (p.files ? `Read ${p.files} files` : 'No files to read') : p.files ? `산출물 ${p.files}개를 읽었어요` : '읽을 산출물은 없어요') : p.step === 'files' ? (en ? `Reading files ${p.file}/${p.files} · ${p.name}` : `산출물 ${p.file}/${p.files} · ${p.name}`) : (en ? 'Files' : '산출물 읽기'),
-    ...(job?.kind === 'draft' ? [en ? 'Putting the goals in order' : '확인한 목표 정리하기', (en ? 'Writing the levels and what to confirm' : '단계마다 확인할 것 쓰기') + (p.step === 'lines' ? ` ${p.done}/${p.total}` : '')] : [en ? 'Writing a draft with its sources' : '근거를 붙여 초안 쓰기']),
+    read ? (en ? `Read ${p.messages} messages${p.topics ? ` · ${p.topics} topic summaries` : ''}` : `대화 ${p.messages}개${p.topics ? ` · 주제 요약 ${p.topics}개` : ''}를 읽었어요`) : at === 1 ? (en ? 'Read the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽었어요') : `${en ? 'Reading the chat, principles and milestones' : '대화 · 원칙 · 마일스톤을 읽고 있어요'}${p.step === 'chat' ? part : ''}`,
+    read ? (en ? (p.files ? `Read ${p.files} files` : 'No files to read') : p.files ? `산출물 ${p.files}개를 읽었어요` : '읽을 산출물은 없어요') : p.step === 'files' && !p.file && p.name ? `${p.name}${part}` : p.step === 'files' ? (en ? `Reading files ${p.file}/${p.files} · ${p.name}${part}` : `산출물 ${p.file}/${p.files} · ${p.name}${part}`) : (en ? 'Files' : '산출물 읽기'),
+    ...(job?.kind === 'draft' ? [en ? 'Putting the goals in order' : '확인한 목표 정리하기', (en ? 'Writing the levels and what to confirm' : '단계마다 확인할 것 쓰기') + (p.step === 'lines' ? ` ${p.done}/${p.total}` : '')] : job?.kind === 'reread' ? [en ? 'Comparing with the board' : '지금 보드와 비교하기'] : [en ? 'Writing a draft with its sources' : '근거를 붙여 초안 쓰기']),
   ]
   return lines.map((text, i) => ({ text, state: i < at ? 'done' : i === at ? 'now' : 'next' }))
 }

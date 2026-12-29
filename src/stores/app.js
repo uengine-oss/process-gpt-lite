@@ -830,23 +830,27 @@ export const useApp = defineStore('app', {
         if (!out.n && out.again) { out.again = false; this.loadBoard(threadId).catch(() => {}) }
       }
     },
-    // {rev, ops, via: 'screen' | 'words'}
+    // {rev, ops, via: 'screen' | 'words' | 'reread'}
     saveBoard(threadId, body) { return this.boardChange(threadId, '/ops', 'POST', body) },
     // {changeId} — the board's record · {chipId} — a chip in the room
     revertBoard(threadId, body) { return this.boardChange(threadId, '/revert', 'POST', body) },
     setPlanners(threadId, userIds) { return this.boardChange(threadId, '/planners', 'PUT', { userIds }) },
-    // (nothing is saved: what the words mean, as changes to look at first — {ops, note, asks?})
+    // the card a room's words got: {messageId, choice: save · cancel · answer · again, answers?} → its message as it is now (server lib/projectBoardChat.js)
+    async boardCard(threadId, body) { const r = await api(`/threads/${threadId}/board/card`, { method: 'POST', body }); if (r.board) this.loadBoard(threadId).catch(() => {}); return r.message },
+    // (nothing is saved: what the words mean, as changes to look at first — {ops, note, asks?}; ops: the changes on the screen that are not saved yet)
     sayBoard(threadId, body) { return api(`/threads/${threadId}/board/say`, { method: 'POST', body }) },
     // (these change nothing: a first set to look over, the skills for a wire)
     // 「목표 정하기」: the reading goes on behind (server lib/projectGoalJobs.js) — put in (or the one there is), and how it goes → its job or null
     startGoalsJob(threadId, body = { kind: 'start' }) { return api(`/threads/${threadId}/goals/job`, { method: 'POST', body }).then((r) => r.job) },
+    stopGoalsJob(threadId) { return this.startGoalsJob(threadId, { kind: 'stop' }) },
     goalsJob(threadId) { return api(`/threads/${threadId}/goals/job`).then((r) => r.job) },
     goalSkills(threadId, wireId) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/skills`, { method: 'POST', body: {} }) },
     // (kept for the record only: that it could not be kept stops nothing)
     goalPractice(threadId, wireId, body) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/practices`, { method: 'POST', body }).catch(() => null) },
     goalSkillsOutside(threadId, wireId, query) { return api(`/threads/${threadId}/goals/wires/${encodeURIComponent(wireId)}/skills/outside`, { method: 'POST', body: { query } }) },
     // 「목표 보기」 · 「전체 보기」: the sheet (App.vue), on a wire when one was pressed
-    showGoals(threadId, { view = 'sheet', wire = null } = {}) { this.goalsOpen = { threadId, view, wire } },
+    // (ops: changes to look at on the board, none of them saved — a card in the room)
+    showGoals(threadId, { view = 'sheet', wire = null, ops = null } = {}) { this.goalsOpen = { threadId, view, wire, ops } },
     async inviteToProject(threadId, userIds) {
       const r = await api(`/threads/${threadId}/members`, { method: 'POST', body: { userIds } })
       this.membersTick = { ...this.membersTick, [threadId]: (this.membersTick[threadId] || 0) + 1 }

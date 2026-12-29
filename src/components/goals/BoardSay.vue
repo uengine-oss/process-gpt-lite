@@ -1,14 +1,16 @@
 <script setup>
 // 말로 고치기: what the person says about the plan, laid on the board as changes to look at (POST /threads/:id/board/say — server lib/projectBoardSay.js).
 // Nothing is saved here: propose puts the changes into 계획 모드, and 「저장」 there saves them. When it cannot tell what is meant it asks, and the
-// answer goes back with what was said first. What the person changed by hand and did not save yet is not part of what is asked (said below the box).
+// answer goes back with what was said first. ops(): the changes on the board that are not saved — read together with it, so that they can be meant too; on a draft
+// (draft: before the goals are set) that is all there is, and what comes back stays in it until 「이대로 정하기」.
 import { computed, nextTick, ref } from 'vue'
 import Icon from '../Icon.vue'
 import { useGoals } from './ctx.js'
 import { answeredText } from '../../goals.js'
 import { eulReul } from '../../josa.js'
 
-const props = defineProps({ board: { type: Object, required: true }, dirty: Boolean, busy: Boolean, propose: { type: Function, required: true } })
+const props = defineProps({ board: { type: Object, required: true }, ops: { type: Function, default: () => [] }, draft: Boolean, busy: Boolean, propose: { type: Function, required: true } })
+const emit = defineEmits(['stale'])
 const { app, id, en } = useGoals()
 const text = ref('')
 const going = ref(false)
@@ -28,12 +30,13 @@ async function send(words, again = true) {
   if (going.value || props.busy) return
   going.value = true; err.value = ''; note.value = ''
   try {
-    const r = await app.sayBoard(id, { text: words, rev: props.board.rev })
+    const r = await app.sayBoard(id, { text: words, rev: props.draft ? null : props.board.rev, ops: props.ops() })
     note.value = r.note || ''
     asks.value = (r.asks || []).map((a) => ({ ...a, answer: '' }))
     if (asks.value.length) { first.value = words; await nextTick(); box.value?.querySelector('[data-test="board-say-option"], [data-test="board-say-answer"]')?.focus() } else if (r.ops.length) { props.propose(r.ops); text.value = ''; first.value = '' }
   } catch (e) {
     // (the board moved on while it was said: read again and asked once more — nothing was saved)
+    if (e.code === 'stale' && props.draft) return emit('stale')
     if (e.code === 'stale' && again) { await app.loadBoard(id).catch(() => {}); await nextTick(); going.value = false; return send(words, false) }
     err.value = e.message || '지금은 말을 알아듣지 못했어요. 잠시 뒤 다시 해 주세요.'
     if (e.code === 'not_planner') app.loadBoard(id).catch(() => {})
@@ -61,7 +64,6 @@ function drop() { asks.value = []; first.value = ''; note.value = ''; nextTick((
     </form>
     <p v-if="err" class="bad" role="alert" data-test="board-say-error">{{ err }}</p>
     <p v-else-if="note" class="note nt" role="status" data-no-i18n data-test="board-say-note">{{ note }}</p>
-    <p v-if="dirty && !asks.length" class="note" data-test="board-say-unsaved">저장된 보드를 기준으로 알아들어요. 아직 저장하지 않은 것은 말로 가리킬 수 없어요.</p>
   </section>
 </template>
 

@@ -1,8 +1,8 @@
 <script setup>
 // 프로젝트 목표, all of it: the board (goals/board/ProjectBoard.vue — change goals-board) — viewpoints, rows, levels, the milestones as lines across it —
-// with what the board does not do itself put into it: 말로 고치기 (BoardSay), who keeps the plan (BoardPlanners), what changed (BoardHistory); below it
+// with what the board does not do itself put into it: 말로 고치기 (BoardSay), 자료 다시 읽기 (GoalsReread, the owner's), who keeps the plan (BoardPlanners), what changed (BoardHistory); below it
 // the goals with their numbers, who has to be satisfied, and skills for a row that is short of its next milestone (WireSkills). The board asks no
-// server: what it wants done comes here and goes through the store. Mounted in App.vue (app.goalsOpen {threadId, view, wire}): the panel's group, the
+// server: what it wants done comes here and goes through the store. Mounted in App.vue (app.goalsOpen {threadId, view, wire, ops — changes to look at}): the panel's group, the
 // pile's box and a chip in the room open the same one. The owner changes things, a person given the plan changes the plan; everyone of the project reads.
 // view 'interview' · 'draft': the questions, or a first set to look over (goals/GoalsInterview.vue) — then this sheet's place is the panel's.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -12,6 +12,7 @@ import ProjectBoard from './goals/board/ProjectBoard.vue'
 import BoardSay from './goals/BoardSay.vue'
 import BoardPlanners from './goals/BoardPlanners.vue'
 import BoardHistory from './goals/BoardHistory.vue'
+import GoalsReread from './goals/GoalsReread.vue'
 import WireSkills from './goals/WireSkills.vue'
 import GoalForm from './goals/GoalForm.vue'
 import GoalLine from './goals/GoalLine.vue'
@@ -63,7 +64,13 @@ const propose = (ops) => {
   spoken = alone ? JSON.stringify(grid.value.pending()) : null
   return r
 }
-const save = (ops) => act(async () => { const r = await app.saveBoard(threadId, { rev: board.value.rev, ops, via: spoken === JSON.stringify(ops) ? 'words' : 'screen' }); spoken = null; return r })
+const reread = ref(null)
+const save = (ops) => act(async () => {
+  const via = spoken === JSON.stringify(ops) ? 'words' : grid.value.held.length && grid.value.held.length === ops.length ? 'reread' : 'screen'
+  const r = await app.saveBoard(threadId, { rev: board.value.rev, ops, via })
+  spoken = null; reread.value?.saved()
+  return r
+})
 const check = ({ check: id, action }) => act(async () => {
   const r = await app.goalCheck(threadId, id, action)
   await app.loadBoard(threadId)
@@ -76,6 +83,9 @@ watch(() => [app.goalsTick[threadId], app.milestonesTick[threadId], app.membersT
 watch(asking, (a) => { if (!a) read() })
 onMounted(async () => {
   await Promise.all([app.loadGoals(threadId), asking.value ? null : read()])
+  // (a card in the room: what it would change, on the board)
+  const brought = app.goalsOpen?.ops
+  if (brought?.length) nextTick(() => grid.value && propose(brought))
   if (app.goalsOpen?.wire) setTimeout(() => document.querySelector(`[data-test="goals-sheet"] [data-row="${CSS.escape(app.goalsOpen?.wire || '')}"]`)?.scrollIntoView({ block: 'center' }), 60)
 })
 
@@ -104,7 +114,8 @@ const used = computed(() => rows.value.filter((r) => r.wire.practices?.length))
     <div v-else class="all">
       <p class="sr" role="status" aria-live="polite" data-test="goals-said" data-no-i18n>{{ said }}</p>
       <ProjectBoard ref="grid" :board="board" mode="live" :busy="working" :failed="failed" @save="save" @check="check" @source="go" @dirty="dirty = $event" @close="shut">
-        <template v-if="board.canPlan" #say><BoardSay :board="board" :dirty="dirty" :busy="working" :propose="propose" /></template>
+        <template v-if="board.canPlan" #say><BoardSay :board="board" :ops="() => grid?.pending() || []" :busy="working" :propose="propose" />
+          <GoalsReread v-if="canEdit" ref="reread" :board="board" :held="grid?.held || []" :busy="working" :lay="(x) => grid.lay(x)" @ops="(x) => grid.propose(x)" @milestone="read" /></template>
         <template #people><BoardPlanners :board="board" :busy="working" /></template>
         <template #history><BoardHistory :list="board.history" :busy="working" @undo="undo" /></template>
       </ProjectBoard>

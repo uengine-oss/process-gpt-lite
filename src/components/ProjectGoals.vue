@@ -12,7 +12,7 @@ import Icon from './Icon.vue'
 import { useApp } from '../stores/app.js'
 import { isEnglish as en } from '../i18n/lang.js'
 import { foldedOf } from '../panelFolds.js'
-import { rowsOf, todoRows, metRows, segments, countsText, countsOf, rowWord, rowLabel, asksCount, isEmpty, msDay, msBadge } from '../goals.js'
+import { rowsOf, todoRows, metRows, segments, countsText, countsOf, rowWord, rowLabel, asksCount, isEmpty, rereadSeen, msDay, msBadge } from '../goals.js'
 import '../styles/goals.css'
 
 const props = defineProps({ thread: { type: Object, default: null }, place: { type: String, default: 'list' } })
@@ -33,6 +33,8 @@ const counts = computed(() => s.value?.next?.counts || countsOf(rows.value))
 const asks = computed(() => asksCount(s.value))
 const today = computed(() => s.value?.today)
 const jobNow = computed(() => ({ queued: 'going', running: 'going', done: 'done', failed: 'failed' })[s.value?.job?.status] || '')
+// (the goals are set and the material is being read again — or was, and what it found was not looked at yet)
+const again = computed(() => (owner.value && !empty.value && s.value?.job?.kind === 'reread' && jobNow.value !== '' && !(jobNow.value !== 'going' && s.value.job.id === rereadSeen(id.value)) ? jobNow.value : ''))
 const day = computed(() => msDay(next.value, { today: today.value, en }))
 const badge = computed(() => msBadge(next.value, { today: today.value, en }))
 const folded = computed(() => foldedOf('goals', { chosen: app.panelFolds.chosen, auto: props.place === 'list' ? app.panelAuto : [] }))
@@ -83,6 +85,7 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
           <button v-for="r in rows" :key="r.id" class="nr press" aria-haspopup="dialog" :aria-label="rowLabel(r, en)" data-test="goals-row" :data-status="r.status" :data-wire="r.id" data-no-i18n @click="show({ wire: r.id })"><span class="nm"><b>{{ r.title }}</b></span><em>{{ r.levelName || (en ? 'Not started' : '첫 단계 전') }}</em></button>
         </template>
       </div>
+      <button v-if="again" class="found press" aria-haspopup="dialog" data-test="goals-again-job" :data-status="s.job.status" @click="show()"><span v-if="again === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="again === 'failed'" name="alert" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status">{{ { going: '자료를 다시 읽고 있어요…', failed: '자료를 다시 읽지 못했어요', done: '자료를 다시 읽었어요' }[again] }}</span><b>{{ { going: '보기', failed: '까닭 보기', done: '찾은 것 보기' }[again] }}</b></button>
       <button v-if="!empty && asks" class="ask press" aria-haspopup="dialog" data-test="goals-asks" @click="show()"><span aria-hidden="true">✦</span><span data-no-i18n>{{ en ? `${asks} to confirm` : `확인할 것 ${asks}개` }}</span><small v-if="!owner">주인이 확인해요</small><Icon name="chevron" :size="12" class="go2" /></button>
     </div>
   </section>

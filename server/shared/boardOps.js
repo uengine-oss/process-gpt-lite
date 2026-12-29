@@ -42,7 +42,7 @@ export const WORDS = {
   too_many_initiatives: [`과제는 ${LIMITS.initiatives}개까지예요.`, `Up to ${LIMITS.initiatives} initiatives.`],
   too_many_wires: [`따로 더하는 줄은 ${LIMITS.customWires}개까지예요.`, `Up to ${LIMITS.customWires} rows of your own.`],
   bad_levels: [`단계는 ${LIMITS.levels[0]}~${LIMITS.levels[1]}개이고, 단계마다 이름이 있어야 해요.`, `A row has ${LIMITS.levels[0]}–${LIMITS.levels[1]} levels, each with a name.`],
-  empty_wire: ['줄마다 확인할 것이 하나는 있어야 해요.', 'Every row needs at least one checkpoint.'],
+  empty_wire: ['줄마다 확인할 것이 하나 이상 있어야 해요.', 'Every row needs at least one checkpoint.'],
   owner_only: ['프로젝트 주인만 할 수 있어요.', "Only the project's owner can do this."],
 }
 export class BoardError extends Error {

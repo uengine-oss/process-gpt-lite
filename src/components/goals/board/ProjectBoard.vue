@@ -148,7 +148,19 @@ function propose(more) {
   tell(note.value)
   return { laid: n, left: out.value }
 }
-defineExpose({ propose, pending })
+// what a reading found (다시 읽기), those chosen of it: [{ key, op }] — put in under what the person changed, and in place of those put in before
+const brought = shallowRef([])
+function lay(items) {
+  const mine = items.map(({ key, op }) => ({ key, op: JSON.parse(JSON.stringify(op)) })), old = new Set(brought.value.map((x) => x.op))
+  const r = layOps(props.board, [...mine.map((x) => x.op), ...ops.value.filter((o) => !old.has(o))], { owner: owner.value })
+  if (mine.length && !plan.value) start()
+  err.value = ''; note.value = ''
+  brought.value = mine; ops.value = r.ops; out.value = leftOut(r.dropped, new Map())
+}
+// (one the person changed further is one op with theirs: it still stands)
+const within = (o, x) => x === o || (x.op === o.op && Object.keys(o).every((k) => JSON.stringify(x[k]) === JSON.stringify(o[k])))
+const held = computed(() => brought.value.filter(({ op }) => ops.value.some((x) => within(op, x))).map((x) => x.key))
+defineExpose({ propose, pending, lay, held })
 provideBoard({ b, whole, en, plan, draft, owner, narrow, busy: computed(() => props.busy), add, badge, pick, drag, open, show, follow, of, warnsAt, act: (c, action) => emit('check', { check: c.id, action }), source: (ev) => emit('source', ev) })
 </script>
 

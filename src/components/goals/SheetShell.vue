@@ -17,9 +17,9 @@ function onKey(e) {
   if (open.at(-1) !== me) return
   if (e.key === 'Escape') {
     // (something open inside that closes first by itself — the board's card, a drag, changes not saved: [data-holds-escape], goals/board/ProjectBoard.vue —
-    //  is given the key; also when the focus is nowhere in particular, as after a press on plain ground)
+    //  is given the key, wherever in the sheet the focus is: nowhere in particular, as after a press on plain ground, or on a button beside the board)
     if (e.isComposing || e.target.closest?.('[data-holds-escape]')) return
-    const holds = (e.target === document.body || e.target === el.value) && el.value.querySelector('[data-holds-escape]')
+    const holds = el.value.querySelector('[data-holds-escape]')
     e.preventDefault(); e.stopImmediatePropagation()
     if (!holds || holds.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))) close()
     return

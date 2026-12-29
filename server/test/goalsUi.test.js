@@ -155,7 +155,7 @@ test('GOU-U-11 초안의 연산을 빈 보드에', () => {
   assert.ok(applyOps(some.board, fill, { owner: true }).board.wires.every((w) => w.levels.some((l) => l.checks.length)))
   assert.deepEqual(G.fillOps(all.board), [])
   const doc = G.draftDoc({ goals: [{ id: 'g', title: '하나', wire: 'w9' }, { id: 'h', title: '둘', wire: 'x' }], stakeholders: [{ id: 's', role: '센터장', wire: 'stakeholders' }], wires: [{ id: 'w9', key: 'result' }, { id: 'x', key: 'custom' }, { id: 'st', key: 'stakeholders' }] })
-  assert.deepEqual([doc.goals.map((g) => g.wire), doc.stakeholders[0].wire, Object.keys(doc)], [['result', null], 'stakeholders', ['goals', 'stakeholders']])
+  assert.deepEqual([doc.goals.map((g) => g.wire), doc.stakeholders[0].wire, Object.keys(doc)], [['result', 'new:x'], 'stakeholders', ['goals', 'stakeholders']])
 })
 test('GOU-U-12 근거와 읽은 것의 말', () => {
   const texts = [{ mail: 'a', ownerOnly: true }, { file: 'hidden', ownerOnly: true }, { messageId: 'm', ownerOnly: true }].map((e) => G.shutText(e))
@@ -165,6 +165,23 @@ test('GOU-U-12 근거와 읽은 것의 말', () => {
   assert.deepEqual([G.folderFile('hidden'), G.folderFile(null)], [null, null])
   assert.deepEqual(G.unreadText({ name: '일정.pdf', place: '21~40쪽', why: 'limit' }), { name: '일정.pdf · 21~40쪽', why: '너무 길거나 많아서 다 읽지 못했어요' })
   assert.ok(G.unreadText({ name: 'x', why: '새 까닭' }).why.length > 3)
+  assert.equal(G.unreadText({ name: '점심 메뉴.xlsx', why: 'skip' }).why, '목표와 관련이 없어 보여 건너뛰었어요')
+  assert.equal(G.readingSteps({ kind: 'reread', progress: { step: 'files', files: 0, file: 0, name: '읽은 내용을 합치는 중' } })[1].text, '읽은 내용을 합치는 중')
   assert.deepEqual([G.readText({ messages: 420, files: 14 }), G.readText({ messages: 0, files: 1 }, true), G.readText(null)], ['대화 420개와 문서 14개를 읽었어요.', 'Read 1 document.', ''])
   assert.equal(G.answeredText('시연을 옮겨 줘', [{ text: '어느 시연인가요?', answer: ' 1차 시연 ' }]), '시연을 옮겨 줘\n(물음: 어느 시연인가요? 답: 1차 시연)')
+})
+
+test('GBS-V-01 다시 읽어 찾은 것: 보드에 이미 있는 것은 빼고, 고른 것만', async () => {
+  const { sample } = await import('./fixtures/goalsBoard.mjs'), b = sample(), old = b.wires[0].levels[0].checks[0]
+  const ops = [{ op: 'add_initiative', id: 'new:i1', title: b.initiatives[0].title }, { op: 'add_initiative', id: 'new:i2', title: '반품 처리' }, { op: 'add_check', id: 'new:k1', wire: 'work', level: 2, text: old.text }, { op: 'add_check', id: 'new:k2', wire: 'work', level: 2, text: '반품 규칙을 정했다', initiative: 'new:i1' },
+    { op: 'add_check', id: 'new:k3', wire: 'work', level: 2, text: '반품 상자를 읽는다', initiative: 'new:i2' }, { op: 'edit_check', check: 'result-3-1', due: '2027-05-01', assignee: { text: '다른 팀' } }, { op: 'edit_check', check: old.id, due: '2027-05-01' }, { op: 'edit_check', check: 'gone', due: '2027-05-01' }]
+  const left = G.stillNew(b, ops)
+  assert.deepEqual(left.map((o) => [G.foundKey(o), o.initiative || null]), [['new:i2', null], ['new:k2', b.initiatives[0].id], ['new:k3', 'new:i2'], [`edit_check:${old.id}`, null]])
+  assert.deepEqual(G.chosenOf(left, ['new:k3', 'new:k2']).map((x) => [x.key, x.op.initiative]), [['new:k2', b.initiatives[0].id], ['new:k3', null]], '과제를 고르지 않으면 모두의 것으로')
+  assert.deepEqual(G.chosenOf(left, ['new:i2', 'new:k3']).map((x) => x.op.initiative), [undefined, 'new:i2'])
+  assert.deepEqual(G.foundOf(null), { read: null, unread: [], conflicts: [], unplaced: [] })
+  const going = G.readingSteps({ kind: 'reread', status: 'running', progress: { step: 'files', files: 9, file: 3, name: '계획.docx', chunk: 4, chunks: 40 } })
+  assert.deepEqual(going.map((x) => [x.text, x.state]), [['대화 · 원칙 · 마일스톤을 읽었어요', 'done'], ['산출물 3/9 · 계획.docx (4/40)', 'now'], ['지금 보드와 비교하기', 'next']])
+  assert.deepEqual([G.sinceText({ seconds: 59 }), G.sinceText({ seconds: 185 })], ['', '시작한 지 3분 됐어요'])
+  assert.deepEqual([G.placeText({ name: 'a.docx', place: '표 2' }), G.placeText({ messageId: 'm' }), G.placeText({ mail: 'm' }), G.placeText(null)], ['a.docx · 표 2', '대화에서', '받은 메일에서', ''])
 })

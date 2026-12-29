@@ -154,7 +154,7 @@
 .pgb .wl summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; color: var(--g-stuck); font-weight: 600; }
 .pgb .wl li { padding: 6px 0; border-top: 1px solid var(--hairline); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; overflow-wrap: anywhere; }
 .pgb .more { margin-top: 14px; }
-.pgb .bar { position: sticky; bottom: -6px; z-index: 6; margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: var(--g-paper); box-shadow: 0 0 0 1px var(--g-line), 0 -4px 22px rgba(0, 0, 0, .18); }
+.pgb .bar { position: sticky; bottom: 2px; z-index: 6; margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: var(--g-paper); box-shadow: 0 0 0 1px var(--g-line), 0 -4px 22px rgba(0, 0, 0, .18); }
 .pgb .bl { display: flex; align-items: center; gap: 8px; }
 .pgb .cn { text-decoration: none; font-weight: 600; font-size: 14px; } .pgb .cn svg { transition: rotate .15s; } .pgb .cn .dw { rotate: 90deg; }
 .pgb .chs { max-height: min(34vh, 260px); overflow-y: auto; margin-bottom: 8px; }

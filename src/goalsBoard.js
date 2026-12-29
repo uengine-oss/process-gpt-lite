@@ -117,7 +117,7 @@ export function renamed(ops, taken) {
   const used = new Set(taken.map((o) => o.id).filter(Boolean)), map = new Map()
   for (const o of ops) if (o.id && used.has(o.id)) map.set(o.id, newId())
   const to = (x) => map.get(x) || x
-  return !map.size ? plain(ops) : ops.map((o) => { const n = plain(o); for (const k of ['id', 'check', 'initiative', 'before']) if (typeof n[k] === 'string') n[k] = to(n[k]); return n })
+  return !map.size ? plain(ops) : ops.map((o) => { const n = plain(o); for (const k of ['id', 'check', 'initiative', 'before', 'wire']) if (typeof n[k] === 'string') n[k] = to(n[k]); return n })
 }
 // a milestone without a line gets one along where the rows are now (at least their first level), to be moved from there
 export const newLine = (b, id) => b.wires.map((w) => ({ op: 'set_target', milestone: id, wire: w.id, level: Math.max(1, w.level) }))

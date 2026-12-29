@@ -5,6 +5,9 @@
 //   GBS-S-05 맡기기: 주인이 맡기면 그 사람의 화면이 바뀌고, 거두면 돌아간다 · 읽기만 하는 사람   GBS-S-06 확인 · 근거로 가기 · 줄에서 열기
 //   GBS-S-07 「이렇게 이해했어요」: 초안의 연산이 보드로 · 못 읽은 것 · 고친 것까지 한 번에 정함 · 닫았다 열어도 남음     GBS-S-08 옛 일거리는 전의 화면으로
 //   GBS-S-09 방의 칩: 맡은 사람도 계획을 되돌린다     GBS-S-10 Escape: 카드 → 묻기 → 시트, 위에 뜬 시트가 먼저, 보드 없는 시트는 전과 같이
+//   GBS-S-12 초안에서 말로 고치기: 저장 전 그대로, 초안이 더한 줄까지 가리키고, 정하면 함께 남는다 · 초안의 날짜가 다른 일 · 넣지 못한 일
+//   GBS-S-13 다시 읽기: 읽는 중(닫았다 열어도) → 보드에 얹어 보기 → 고른 것만 저장 · 같은 것은 다시 나오지 않는다 · 읽는 사이 바뀐 보드 · 실패
+//   GBS-S-14 방의 카드: 저장 · 되물음 · 취소 · 그사이 바뀜 · 다른 사람에게는 단추가 없다 · 보드에서 보기
 //   GBS-S-11 휴대폰 · 영어 · 밤: 옆으로 넘치지 않고, 영어판에 한국어 화면 글이 남지 않는다
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=240000 test/projectBoardSayUi.test.js   (GBS_SHOTS=<폴더>: 사진)
 import test, { after } from 'node:test'
@@ -49,7 +52,7 @@ const skip = !there ? 'no database' : !there.t ? '107_goals_board is not applied
 const people = [], files = new Map(), ORIGIN = 'http://goals-sheet.test'
 const app = express(), auth = (req, _res, next) => { req.user = { id: req.get('x-user') }; next() }
 app.use(express.json({ limit: '4mb' }))
-for (const [f, k] of [['projectBoard', 'projectBoardRoutes'], ['projectGoals', 'projectGoalRoutes'], ['projectChanges', 'projectChangeRoutes']]) { const m = await import(`../routes/${f}.js`); app.use('/api', (m[k] || Object.values(m).find((x) => typeof x === 'function'))(auth)) }
+for (const [f, k] of [['projectBoard', 'projectBoardRoutes'], ['projectGoals', 'projectGoalRoutes'], ['projectChanges', 'projectChangeRoutes'], ['projectMilestones', 'projectMilestoneRoutes']]) { const m = await import(`../routes/${f}.js`); app.use('/api', (m[k] || Object.values(m).find((x) => typeof x === 'function'))(auth)) }
 const server = app.listen(0, '127.0.0.1')
 await new Promise((ok) => { server.once('listening', ok) })
 after(async () => {
@@ -74,12 +77,16 @@ import ProjectGoalsSheet from '${ROOT}/src/components/ProjectGoalsSheet.vue'
 import ProjectGoals from '${ROOT}/src/components/ProjectGoals.vue'
 import SheetShell from '${ROOT}/src/components/goals/SheetShell.vue'
 import ProjectChangeChip from '${ROOT}/src/components/ProjectChangeChip.vue'
+import BoardSayCard from '${ROOT}/src/components/goals/BoardSayCard.vue'
 import { useApp } from '${ROOT}/src/stores/app.js'
 const cfg = window.__cfg, Blank = { render: () => h('p', { 'data-test': 'place' }, 'x') }
 const router = createRouter({ history: createWebHistory(), routes: [{ path: '/', component: Blank }, { path: '/projects/:id', component: Blank }, { path: '/folders/:slug', component: Blank }] })
 const over = window.__over = ref(false)
 const Page = { setup() { const app = useApp(); window.__app = app; window.__router = router
+  if (cfg.me) app.me = { user: { id: cfg.me } }
+  if (cfg.card) app.messages[cfg.tid] = [cfg.card]
   return () => h('div', { style: 'width:320px;padding:12px' }, [h(RouterView), h(ProjectGoals, { thread: { id: cfg.tid, kind: 'project' } }), cfg.chip ? h(ProjectChangeChip, { msg: { id: cfg.chip.id, thread_id: cfg.tid, content: { projectChange: { changeId: cfg.chip.change } } } }) : null,
+    ...(cfg.card ? app.messages[cfg.tid].map((m) => h(BoardSayCard, { key: m.id, msg: m })) : []),
     app.goalsOpen ? h(ProjectGoalsSheet, { key: app.goalsOpen.threadId }) : null, over.value && app.goalsOpen ? h(SheetShell, { top: true, title: 'x', test: 'over', onClose: () => { over.value = false } }, () => 'x') : null]) } }
 if (isEnglish) await import('${ROOT}/src/i18n/english.js').then((m) => m.installEnglish())
 createApp(Page).use(createPinia()).use(router).mount('#app')
@@ -151,7 +158,7 @@ const say = async (p, text) => { await T(p, 'board-say-text').fill(text); await 
 
 test('GBS-S-01 말로 고치면 먼저 보이고, 저장은 사람이 한다', { skip }, async () => {
   const { owner, tid, ms } = await project(), was = await boardOf(owner, tid), p = await sheet(owner, tid)
-  answers = [{ ops: [op({ op: 'set_target', item: 'm2', wire: 'result', level: 4 })], asks: [], note: '2차 시연의 프로덕트를 4단계까지로 옮길게요.' }]
+  answers = [{ ops: [op({ op: 'set_target', item: 'm2', wire: 'w4', level: 4 })], asks: [], note: '2차 시연의 프로덕트를 4단계까지로 옮길게요.' }]
   await say(p, '두 번째 마일스톤을 내보낼 준비 됨까지로 옮겨 줘')
   await until(() => T(p, 'board-save').isEnabled(), '「저장」')
   assert.ok((await T(p, 'board-say-note').textContent()).includes('옮길게요'))
@@ -172,14 +179,14 @@ test('GBS-S-01 말로 고치면 먼저 보이고, 저장은 사람이 한다', {
 
 test('GBS-S-02 분명하지 않으면 묻는다', { skip }, async () => {
   const { owner, tid } = await project(), p = await sheet(owner, tid)
-  answers = [{ ops: [], asks: [{ text: '어느 시연인가요?', options: ['1차 시연', '2차 시연'] }], note: '' }, { ops: [op({ op: 'set_target', item: 'm1', wire: 'result', level: 3 })], asks: [], note: '1차 시연을 옮길게요.' }]
+  answers = [{ ops: [], asks: [{ text: '어느 시연인가요?', options: ['m1', 'm2'].map((item) => ({ text: '', wire: null, level: null, item })) }], note: '' }, { ops: [op({ op: 'set_target', item: 'm1', wire: 'w4', level: 3 })], asks: [], note: '1차 시연을 옮길게요.' }]
   await say(p, '시연을 쓸 수 있음까지로')
   await T(p, 'board-say-ask').waitFor()
   assert.equal(await T(p, 'board-save').count() ? await T(p, 'board-save').isEnabled() : false, false, '묻는 동안 바뀔 것은 없다')
   await shot(p, 'say-ask')
   await T(p, 'board-say-option').first().click()
   await until(async () => await T(p, 'board-save').count() && T(p, 'board-save').isEnabled(), '바뀔 것')
-  assert.ok(heard.at(-1).endsWith('시연을 쓸 수 있음까지로\n(물음: 어느 시연인가요? 답: 1차 시연)'))
+  assert.ok(heard.at(-1).endsWith('시연을 쓸 수 있음까지로\n(물음: 어느 시연인가요? 답: 「1차 시연」)'))
   await done(p)
 })
 
@@ -187,7 +194,7 @@ test('GBS-S-03 겹쳐 고침', { skip }, async () => {
   const { owner, mate, tid } = await project()
   await call(owner, 'PUT', `${tid}/board/planners`, { userIds: [mate.id] })
   const p = await sheet(mate, tid), b = await boardOf(mate, tid), work = row(b, 'work').levels[0].checks[0]
-  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'work', level: 2 })], asks: [], note: '옮길게요.' }]
+  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'w5', level: 2 })], asks: [], note: '옮길게요.' }]
   await say(p, '1차 시연까지 일은 준비됨까지')
   await until(async () => await T(p, 'board-save').count() && T(p, 'board-save').isEnabled(), '바뀔 것')
   const theirs = await call(owner, 'POST', `${tid}/board/ops`, { rev: b.rev, ops: [{ op: 'edit_check', check: work.id, text: '주인이 먼저 고친 글' }] })
@@ -204,7 +211,7 @@ test('GBS-S-03 겹쳐 고침', { skip }, async () => {
   // said on a board that moved on meanwhile: read again and asked once more by itself
   await call(owner, 'POST', `${tid}/board/ops`, { rev: now.rev, ops: [{ op: 'edit_check', check: work.id, text: '또 고친 글' }] })
   const n = heard.length
-  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'team', level: 2 })], asks: [], note: '팀도 옮길게요.' }]
+  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'w6', level: 2 })], asks: [], note: '팀도 옮길게요.' }]
   await say(p, '팀도 2단계까지')
   await until(async () => (await T(p, 'board-say-note').count()) && (await T(p, 'board-say-note').textContent()).includes('팀도'), '답')
   assert.equal(heard.length, n + 1)
@@ -213,7 +220,7 @@ test('GBS-S-03 겹쳐 고침', { skip }, async () => {
 
 test('GBS-S-04 저장하지 않고 닫으려 하면 한 번 묻는다', { skip }, async () => {
   const { owner, tid } = await project(), p = await sheet(owner, tid), was = (await boardOf(owner, tid)).rev
-  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'work', level: 2 })], asks: [], note: '옮길게요.' }]
+  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'w5', level: 2 })], asks: [], note: '옮길게요.' }]
   await say(p, '1차 시연까지 일은 준비됨까지')
   await until(async () => await T(p, 'board-save').count() && T(p, 'board-save').isEnabled(), '바뀔 것')
   await T(p, 'goals-sheet-close').click()
@@ -246,7 +253,7 @@ test('GBS-S-05 맡기기와 맡은 사람의 화면', { skip }, async () => {
   assert.equal(await T(m, 'board-planner').count(), 0)
   await shot(m, 'planner')
   // taken back while they have something not saved: the server refuses it, and the screen says why
-  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'work', level: 2 })], asks: [], note: '옮길게요.' }]
+  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'w5', level: 2 })], asks: [], note: '옮길게요.' }]
   await say(m, '1차 시연까지 일은 준비됨까지')
   await until(async () => await T(m, 'board-save').count() && T(m, 'board-save').isEnabled(), '바뀔 것')
   await T(p, 'board-planner').click()
@@ -272,12 +279,12 @@ test('GBS-S-06 확인 · 근거로 가기 · 줄에서 열기', { skip }, async 
 })
 
 // a draft as the work leaves it: result.draft as today, ops · read · unread beside it
-async function drafted({ ops = true, missing = [] } = {}) {
+async function drafted({ ops = true, missing = [], more = [], extra = {} } = {}) {
   const x = await project({ set: false }), { rules: R } = await PG.goalsSkill()
   const wires = R.wires.map((w) => ({ id: crypto.randomBytes(4).toString('hex'), key: w.key, view: w.view, title: w.ko, about: '', levels: w.levels.ko.map((name) => ({ id: crypto.randomBytes(4).toString('hex'), name, checks: [{ id: crypto.randomBytes(4).toString('hex'), text: `${name}에 이르렀다`, state: 'open', by: 'assistant' }] })) }))
   const draft = { goals: [{ id: 'aaaaaaaa', title: '검수를 네 시간 안에 끝낸다', wire: wires[3].id, by: 'assistant' }], wires, targets: {}, stakeholders: [{ id: 'bbbbbbbb', role: '센터장', key: true, name: '', wants: '' }] }
   const list = x.ops.filter((o) => !missing.includes(o.wire))
-  const result = { draft, ...(missing.length ? { missing: wires.filter((w) => missing.includes(w.key)).map((w) => w.id) } : {}), ...(ops ? { ops: list, read: { messages: 42, files: 3 }, unread: [{ name: '일정.pdf', place: '21~40쪽', why: 'limit' }] } : {}) }
+  const result = { draft, ...(missing.length ? { missing: wires.filter((w) => missing.includes(w.key)).map((w) => w.id) } : {}), ...(ops ? { ...extra, ops: [...list, ...more], read: { messages: 42, files: 3 }, unread: [{ name: '일정.pdf', place: '21~40쪽', why: 'limit' }] } : {}) }
   await q(`insert into pro_project_goal_jobs(tenant_id, project_id, user_id, kind, status, input, result, finished_at) values ($1,$2,$3,'draft','done',$4,$5,now())`, [TENANT, x.tid, x.owner.id, { answers: [] }, result])
   return x
 }
@@ -358,7 +365,7 @@ test('GBS-S-10 Escape', { skip }, async () => {
   await T(p, 'goals-sheet').evaluate((e) => e.focus())
   await p.keyboard.press('Escape'); await gone('board-level'); await here()
   // changes not saved: asked, and Escape there goes back to them
-  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'work', level: 2 })], asks: [], note: '옮길게요.' }]
+  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'w5', level: 2 })], asks: [], note: '옮길게요.' }]
   await say(p, '1차 시연까지 일은 준비됨까지')
   await until(async () => await T(p, 'board-save').count() && T(p, 'board-save').isEnabled(), '바뀔 것')
   await T(p, 'goals-sheet').evaluate((e) => e.focus())
@@ -371,6 +378,143 @@ test('GBS-S-10 Escape', { skip }, async () => {
   await i.keyboard.press('Escape')
   await T(i, 'goals-interview').waitFor({ state: 'detached' })
   await done(i)
+})
+
+const pending = (p) => p.evaluate(() => { let v = document.querySelector('[data-test="project-board"]').__vueParentComponent; while (!v.exposed?.propose) v = v.parent; return v.exposed.pending() })
+test('GBS-S-12 초안에서 말로 고치기', { skip }, async () => {
+  const from = { file: 'folder:daon:추진 계획서.docx', name: '추진 계획서.docx', place: '표 2', text: '검수 화면 3/5' }
+  const { owner, tid } = await drafted({ more: [{ op: 'add_wire', id: 'new:safe', title: '안전', view: 'work', levels: ['앎', '배움', '이어짐'], by: 'assistant' }, { op: 'add_check', id: 'new:safe-1', wire: 'new:safe', level: 1, text: '위험한 자리를 적었다', by: 'assistant' }],
+    extra: { conflicts: [{ title: '검수 화면', dates: [{ due: '2027-03-05', from }, { due: '2027-03-12' }] }], unplaced: [{ text: '전산 심사', due: '2030-05-20', from }, { text: '장비 임대 알아보기', lead: '총무팀' }] } })
+  const p = await interview(owner, tid)
+  await T(p, 'project-board').waitFor()
+  answers = [{ ops: [op({ op: 'set_target', item: 'm1', wire: 'w8', level: 1 }), op({ op: 'add_check', item: 'n1', wire: 'w8', level: 2, fields: [{ name: 'text', value: '장비 교육을 받았다' }] })], asks: [], note: '안전 줄을 1차 시연까지 앎으로 하고 하나를 더할게요.' }]
+  await say(p, '안전은 1차 시연까지 앎으로, 배움에는 장비 교육을 더해 줘')
+  await until(async () => (await pending(p)).length === 2, '초안에 얹은 것')
+  await shot(p, 'draft-say')
+  assert.equal((await boardOf(owner, tid)).empty, true)
+  // …and the next words know of it
+  const n = heard.length
+  answers = [{ ops: [], asks: [], note: '이미 그래요.' }]
+  await say(p, '장비 교육 담당을 비워 줘')
+  await until(() => heard.length > n, '다음 말')
+  assert.ok(heard.at(-1).includes('장비 교육을 받았다'))
+  // what the reading leaves for the person
+  await T(p, 'read-conflicts').locator('summary').click(); await T(p, 'read-unplaced').locator('summary').click()
+  assert.deepEqual([await T(p, 'read-date').count(), await T(p, 'read-loose').count(), await T(p, 'read-milestone').count(), await T(p, 'read-use').count()], [2, 2, 1, 0])
+  assert.ok((await T(p, 'read-conflicts').textContent()).includes('추진 계획서.docx · 표 2'))
+  await T(p, 'read-notes').scrollIntoViewIfNeeded()
+  await shot(p, 'draft-notes')
+  await T(p, 'read-milestone').click()
+  await until(async () => (await PMS.readFor(owner.id, tid)).items.some((i) => i.title === '전산 심사'), '마일스톤')
+  await until(async () => (await T(p, 'board-milestones').textContent()).includes('전산 심사'), '보드의 마일스톤')
+  assert.equal((await pending(p)).length, 2, '고친 것은 그대로')
+  await T(p, 'goals-keep').click()
+  await T(p, 'goals-sheet').waitFor()
+  const b = await boardOf(owner, tid), safe = b.wires.at(-1)
+  assert.deepEqual([safe.title, safe.levels.map((l) => l.checks.map((c) => c.text)), b.targets[b.milestones[0].id][safe.id]], ['안전', [['위험한 자리를 적었다'], ['장비 교육을 받았다'], []], 1])
+  await done(p)
+})
+
+const rereading = async (x, o) => { await q('delete from pro_project_goal_jobs where project_id=$1', [x.tid]); return (await q(`insert into pro_project_goal_jobs(tenant_id, project_id, user_id, kind, status, input, progress, result, error, lease_until, worker, created_at, finished_at) values ($1,$2,$3,'start',$4,'{"reread":true}',$5,$6,$7,now() + interval '1 hour','test',now() - interval '3 minutes',$8) returning id::text as id`,
+  [TENANT, x.tid, x.owner.id, o.status, o.progress || {}, o.result || null, o.error || null, o.status === 'running' ? null : new Date()]))[0].id }
+test('GBS-S-13 다시 읽기', { skip }, async () => {
+  const x = await project(), { owner, mate, tid, ms } = x, b0 = await boardOf(owner, tid), work = row(b0, 'work'), first = work.levels[0].checks[0]
+  const m = await sheet(mate, tid)
+  assert.equal(await T(m, 'goals-reread-box').count(), 0, '주인만')
+  await done(m)
+  await rereading(x, { status: 'running', progress: { step: 'files', files: 14, file: 3, name: '일정.pptx', chunk: 12, chunks: 80 } })
+  let p = await open(owner, tid)
+  assert.equal(await T(p, 'goals-again-job').getAttribute('data-status'), 'running')
+  await T(p, 'goals-again-job').click()
+  await until(async () => (await T(p, 'reread-step').nth(1).textContent()).includes('산출물 3/14 · 일정.pptx (12/80)'), '읽는 중인 것')
+  assert.ok((await T(p, 'goals-reread-box').textContent()).includes('3분 됐어요'))
+  await shot(p, 'reread-going')
+  // stopped: asked of the server once, and said until it has (the stand-in answers as lib/projectGoalJobs.js does)
+  const stops = []
+  await p.route('**/goals/job', async (r) => { const b = r.request().postDataJSON?.(); if (b?.kind !== 'stop') return r.fallback(); stops.push(b); await r.fulfill({ json: { job: { id: '00000000-0000-4000-8000-000000000001', kind: 'reread', status: 'running', stopping: true, seconds: 1, progress: {} } } }) })
+  await T(p, 'reread-halt').click()
+  await until(async () => (await T(p, 'reread-halt').textContent()).includes('멈추는 중'), '멈추는 중')
+  assert.deepEqual([stops, await T(p, 'reread-halt').isDisabled()], [[{ kind: 'stop' }], true])
+  await p.unroute('**/goals/job')
+  await T(p, 'goals-sheet-close').click()
+  const from = { messageId: x.m1, name: '일정.pptx', place: '2쪽 그림', text: '반품 4/2' }
+  const result = { mode: 'reread', rev: b0.rev, read: { messages: 50, files: 4 }, unread: [{ name: '큰 표.xlsx', why: 'limit' }], conflicts: [{ title: first.text, id: first.id, now: {}, dates: [{ due: '2027-04-02', from }] }], unplaced: [],
+    ops: [{ op: 'add_initiative', id: 'new:i1', title: '반품 처리', from, by: 'assistant' }, { op: 'add_check', id: 'new:k1', wire: work.id, level: 2, text: '반품 규칙을 정했다', initiative: 'new:i1', from, by: 'assistant' }, { op: 'add_check', id: 'new:k2', wire: work.id, level: 3, text: '반품 상자를 읽는다', initiative: 'new:i1', by: 'assistant' }, { op: 'edit_check', check: work.levels[1].checks[0].id, due: '2027-03-02' }] }
+  await rereading(x, { status: 'done', result })
+  // (someone fixed something while it was read: what was found still stands)
+  assert.equal((await call(owner, 'POST', `${tid}/board/ops`, { rev: b0.rev, ops: [{ op: 'edit_check', check: work.levels[1].checks[0].id, due: '2027-02-20' }] })).status, 200)
+  await told(p, tid)
+  await until(async () => await T(p, 'goals-again-job').getAttribute('data-status') === 'done', '패널')
+  await T(p, 'goals-again-job').click()
+  await T(p, 'reread-count').waitFor()
+  assert.ok((await T(p, 'reread-count').textContent()).includes('3가지'), '사람이 채운 날짜는 다시 묻지 않는다')
+  assert.deepEqual([await T(p, 'reread-partial').count(), await T(p, 'board-bar').count()], [1, 0], '보기 전에는 계획 고치기가 아니다')
+  await T(p, 'reread-lay').click()
+  await until(async () => (await pending(p)).length === 3, '얹은 것')
+  await shot(p, 'reread-pick')
+  // the initiative left out: its checkpoints come as everyone's; one more left out
+  await T(p, 'reread-pick').nth(0).click()
+  await until(async () => (await pending(p)).length === 2, '과제를 뺀 것')
+  await T(p, 'reread-pick').nth(2).click()
+  await until(async () => (await pending(p)).length === 1, '하나 더 뺀 것')
+  assert.deepEqual([(await pending(p))[0].text, (await pending(p))[0].initiative, await T(p, 'reread-pick').evaluateAll((l) => l.map((e) => e.checked))], ['반품 규칙을 정했다', null, [false, true, false]])
+  await T(p, 'board-save').click()
+  await until(async () => row(await boardOf(owner, tid), 'work').levels[1].checks.length === 2, '저장')
+  const now = await boardOf(owner, tid)
+  assert.deepEqual([now.initiatives, row(now, 'work').levels[2].checks.length, (await q('select detail->>\'via\' as via from pro_project_changes where id=$1', [now.rev]))[0].via], [[], 1, 'reread'])
+  await until(async () => (await T(p, 'reread-start').count()) === 1, '다 본 것은 치운다')
+  await done(p)
+  // a day chosen of those that differ · nothing to add · a reading that failed
+  await rereading(x, { status: 'done', result: { ...result, rev: now.rev, ops: [] } })
+  p = await sheet(owner, tid)
+  await T(p, 'read-conflicts').locator('summary').click()
+  await T(p, 'read-use').click()
+  assert.deepEqual((await pending(p)).map((o) => [o.op, o.check, o.due]), [['edit_check', first.id, '2027-04-02']])
+  await done(p)
+  await rereading(x, { status: 'failed', error: 'timeout' })
+  p = await sheet(owner, tid)
+  await T(p, 'reread-fail').waitFor()
+  await shot(p, 'reread-failed')
+  await T(p, 'reread-start').click()
+  await until(async () => ['queued', 'running'].includes(await T(p, 'goals-reread-box').getAttribute('data-status')), '다시 읽기')
+  await done(p)
+  assert.ok(ms.length)
+})
+
+test('GBS-S-14 방의 카드', { skip }, async () => {
+  const BC = await import('../lib/projectBoardChat.js'), { owner, mate, tid, ms } = await project()
+  const move = (level) => ({ ops: [op({ op: 'set_target', item: 'm2', wire: 'w4', level })], asks: [], note: '2차 시연의 프로덕트를 옮길게요.' }), offer = () => BC.offer(owner, { threadId: tid, said: '2차 시연을 옮겨 줘', args: { request: '2차 시연을 옮겨 줘' }, own: true }).then((x) => JSON.parse(JSON.stringify(x)))
+  const target = async () => { const b = await boardOf(owner, tid); return b.targets[ms[1]][row(b, 'result').id] }
+  answers = [move(4)]
+  const card = await offer(), other = await open(mate, tid, { me: mate.id, card })
+  assert.deepEqual([await T(other, 'board-card-lines').locator('li').count(), await T(other, 'board-card-save').count()], [1, 0])
+  await done(other)
+  const p = await open(owner, tid, { me: owner.id, card })
+  await shot(p, 'card')
+  // looked at on the board, put away, then saved from the card
+  await T(p, 'board-card-open').click()
+  await until(async () => (await T(p, 'project-board').count()) && (await pending(p)).length === 1, '보드에서 보기')
+  await T(p, 'goals-sheet-close').click(); await T(p, 'goals-leave-go').click()
+  assert.equal(await target(), 3)
+  await T(p, 'board-card-save').click()
+  await until(async () => await T(p, 'board-card').getAttribute('data-state') === 'saved', '저장')
+  assert.equal(await target(), 4)
+  await done(p)
+  // asked, answered, and the board moved on before the save
+  answers = [{ ops: [], asks: [{ text: '몇 단계까지 옮길까요?', options: [{ text: '', wire: 'w4', level: 2, item: null }, { text: '', wire: 'w4', level: 3, item: null }] }], note: '' }, move(2), move(2)]
+  const ask = await offer(), a = await open(owner, tid, { me: owner.id, card: ask })
+  await shot(a, 'card-ask')
+  await T(a, 'board-card-option').first().click()
+  await until(async () => await T(a, 'board-card').getAttribute('data-state') === 'pending', '답')
+  const b = await boardOf(owner, tid)
+  await call(owner, 'POST', `${tid}/board/ops`, { rev: b.rev, ops: [{ op: 'edit_check', check: row(b, 'work').levels[0].checks[0].id, text: '그사이 고친 글' }] })
+  await T(a, 'board-card-save').click()
+  await T(a, 'board-card-look').click()
+  await until(async () => await T(a, 'board-card').getAttribute('data-state') === 'pending', '다시 보기')
+  await T(a, 'board-card-cancel').click()
+  await until(async () => await T(a, 'board-card').getAttribute('data-state') === 'cancelled', '취소')
+  assert.equal(await target(), 4)
+  await done(a)
 })
 
 test('GBS-S-11 휴대폰 · 영어 · 밤', { skip }, async () => {
