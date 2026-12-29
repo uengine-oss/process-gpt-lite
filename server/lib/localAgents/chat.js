@@ -34,6 +34,7 @@ import * as H from './hub.js'
 import * as D from './devices.js'
 import * as R from './relay.js'
 import * as ST from './steps.js'
+import * as N from './needs.js'
 import { josa, eulReul } from '../josa.js'
 import { latestDesktop, older, offersOff, DOWNLOAD } from './desktopRelease.js'
 import { pageRefs } from '../attachments.js'
@@ -844,7 +845,7 @@ async function carryOver(job) {
 // a run that is on while its desktop's link is gone (the desktop app quit, the PC slept) — said from the hub's presence, not only from the
 // moment it went (onOffline's note): a later change of the card still says so
 const linkLost = (job) => ['running', 'offered'].includes(job.state) && (job.why === 'link-lost' || (!!job.device_id && !H.linkOf(T(), String(job.device_id))))
-export function stateText(job) {
+export function stateText(job, need = null) {
   const a = LABEL(job.agent)
   const dev = (job.device_id ? H.linkOf(T(), String(job.device_id))?.name : '') || job.device_name || ''
   const same = !!job.chat?.resumeOf
@@ -855,6 +856,7 @@ export function stateText(job) {
     case 'offered': return L(`내 PC${dev ? `(${dev})` : ''}에 보냈어요 — 시작을 기다려요`, `Sent to my PC${dev ? ` (${dev})` : ''} — waiting for it to start`)
     case 'running':
       if (linkLost(job)) return L(`PC 앱 연결이 끊겼어요 — ${a}${josa(a, '은', '는')} 계속 실행 중일 수 있어요. 다시 연결되면 이어서 알려요`, `The desktop app's link dropped — ${a} may still be running; it reports when it is back`)
+      if (need) return N.needText(job.agent, need)
       return L(`내 PC 에서 ${a} 실행 중${dev ? ` (${dev})` : ''}${same ? ' · 같은 세션을 이어서' : ''}`, `${a} running on my PC${dev ? ` (${dev})` : ''}${same ? ' · same session' : ''}`)
     case 'done': return L('세션을 닫았어요 — 다음 메시지는 같은 세션을 이어요', 'Session closed — the next message goes on in the same session')
     case 'failed': return L(`멈췄어요: ${String(job.error || '').slice(0, 200)}`, `Stopped: ${String(job.error || '').slice(0, 200)}`)
@@ -908,7 +910,7 @@ export function cardOf(job, { worker = false } = {}) {
     followupMessageId: anchor ? String(last.id) : null,
     followupSteerId: anchor && steer ? steer.id : null,
     ...base, chat: true, kind: KIND, threadId: job.thread_id ? String(job.thread_id) : null, conv: c.conv || null, instId: null, activity: c.title || '',
-    text: stateText(job),
+    text: stateText(job, base.need),
     // (a run that lived before its kind was known by the card: the step's rule — its terminal is a 'chat' session here)
     conversation: (Array.isArray(job.transcript) && job.transcript.length > 0) || (live && !!(job.device_id && H.linkOf(T(), String(job.device_id))?.caps?.conversation)) || (R.stats(R.find(T(), KIND, job.id))?.items || 0) > 0,
     folder: c.folderId ? { name: c.folderName || '', slug: c.folderSlug || '', mode: c.mode || 'personal' } : null,
@@ -1001,5 +1003,6 @@ export function wireChat() {
       return { buf: j.screen || '', cols: j.screen_size?.cols, rows: j.screen_size?.rows, agent: j.agent, tx: j.transcript || [] }
     },
     pending: async (ref) => { const j = await J.byId(ref); return !!j && ['offered', 'running'].includes(j.state) && !j.terminal && terminalDesk(j) },
+    ...N.hooks({ byId: J.byId, note, urlOf: async (j) => (await import('../askPerson.js')).placeOf(j.thread_id, j.message_ids?.[String(j.user_id)] || null) }),
   })
 }

@@ -17,9 +17,17 @@
 //     output has been quiet for a moment (waitQuietMs), the screen as it is now goes to the model (startWait.js — once per distinct
 //     screen, at most waitJudgeMax a session, never while output flows) and every viewer gets {type: 'wait', wait: {lines, explain, key,
 //     at}} — the screen's lines, the model's line, the key it recommends (only when sure) — until the first message is taken or the
-//     CLI ends (wait: null). The trigger is the session's shape only; what the screen means is the model's. The key is pressed by the
-//     owner, as any key (input) — the server never types. A screen that asks the person to grant something (trust, tools, permissions,
-//     a key, a payment — the model's 'consent') gets no recommended key: the person reads it and chooses.
+//     CLI ends (wait: null). The trigger is the session's shape only; what the screen means is the model's. The key on the card is pressed by
+//     the owner, as any key (input). A screen that asks the person to grant something (trust, tools, permissions, a key, an account, terms, a
+//     payment, deleting, sending — the model's 'consent') gets no recommended key: the person reads it and chooses.
+//   · The server chooses by itself only there, before the first message, on a screen that informs or picks a look (change local-agent-no-stall,
+//     2026-12-29 — a step's run waited for hours on the theme choice): autoPress below — the model names one of the screen's own lines, sure
+//     (waitAutoSure), the highlight is seen on that line, then Enter; once per screen, waitAutoMax a session (0: never), and what was
+//     chosen and why goes into the conversation. Everything else — unsure, a failed judge, a screen that did not move — is the person's.
+//   · A turn that has been quiet for stallQuietMs without a question the CLI told about: the screen is read (stallJudgeMax a session) and shown
+//     as a wait (wait.mid) — nothing is ever pressed there.
+//   · What the run waits for from its person — a question of the CLI, or such a screen — is S.need, told to the session's kind (needs: the
+//     card says it; needNotify: a notice after needNotifyMs, once per wait).
 //     Budgets: the screen text the model reads is capped (WAIT_TEXT_LINES × WAIT_TEXT_COLS); model calls per session (waitJudgeMax), and
 //     an hour per person, per company (tenant) and for this server process (waitUserHour · waitTenantHour · waitAllHour — in memory, per
 //     process, like the sessions themselves; 0 turns one off); a call is charged only when a model can answer; only the newest session of
@@ -58,6 +66,9 @@ const limits = { keepMs: Number(process.env.PRO_LOCAL_TERM_KEEP_MS || 10 * 60_00
   txItems: Number(process.env.PRO_LOCAL_TX_ITEMS || 2000), txBytes: Number(process.env.PRO_LOCAL_TX_BYTES || 1536 * 1024),
   waitQuietMs: Number(process.env.PRO_LOCAL_WAIT_QUIET_MS || 2000), waitJudgeMax: Number(process.env.PRO_LOCAL_WAIT_JUDGE_MAX || 6),
   waitSure: Number(process.env.PRO_LOCAL_WAIT_SURE || 0.7), waitUserHour: Number(process.env.PRO_LOCAL_WAIT_USER_HOUR || 30),
+  waitAutoMax: Number(process.env.PRO_LOCAL_WAIT_AUTO_MAX || 4), waitAutoSure: Number(process.env.PRO_LOCAL_WAIT_AUTO_SURE || 0.8), handsMs: 60_000, waitMoveMs: 1500, waitAfterMs: 4000,
+  stallQuietMs: Number(process.env.PRO_LOCAL_STALL_QUIET_MS || 30_000), stallJudgeMax: Number(process.env.PRO_LOCAL_STALL_JUDGE_MAX || 6),
+  needNotifyMs: Number(process.env.PRO_LOCAL_NEED_NOTIFY_MS || 15_000),
   waitTenantHour: Number(process.env.PRO_LOCAL_WAIT_TENANT_HOUR || 100), waitAllHour: Number(process.env.PRO_LOCAL_WAIT_ALL_HOUR || 1000) }
 export function setLimits(next = {}) { const was = { ...limits }; Object.assign(limits, next); return was }
 const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -65,7 +76,7 @@ const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const events = new EventEmitter() // 'open' · 'hook' · 'files' · 'exit' — ({tenant, sid, kind, ref, userId, …})
 events.setMaxListeners(50)
 const sessions = new Map() // `${tenant}:${sid}` → session
-const kinds = new Map()    // kind → { open(link, ref), view(user, ref), opened(S), exit(S), stored(ref), pending(ref) }
+const kinds = new Map()    // kind → { open(link, ref), view(user, ref), opened(S), exit(S), stored(ref), pending(ref), needs(S, need), needNotify(S, need) }
 const parked = new Map()   // `${tenant}:${kind}:${ref}` → Set of {ws, t, streams} — viewers that came before the terminal
 export function registerKind(kind, spec) { kinds.set(kind, spec) }
 
@@ -103,7 +114,8 @@ export async function receive(link, msg) {
       S = { tenant: link.tenant, sid, kind, ref, userId: link.userId, deviceId: link.id, deviceName: link.name, agent: String(msg.agent || '').slice(0, 20),
         cli: msg.cli ? String(msg.cli).slice(0, 100) : null, cols: clamp(msg.cols, 20, 400, 100), rows: clamp(msg.rows, 5, 200, 30), buf: '', viewers: new Set(),
         screen: null, hooks: [], files: new Map(), exited: false, code: null, dropped: 0, inputs: 0, openedAt: Date.now(), tx: [], txBytes: 0, asks: new Map(), kept: null,
-        took: false, wait: null, waitSeen: new Map(), waitCalls: 0, quietTimer: null, mask: !!allowed?.mask }
+        took: false, wait: null, waitSeen: new Map(), waitCalls: 0, quietTimer: null, autoDone: new Set(), autoCount: 0, turnOn: false, stallCalls: 0, stallSeen: new Map(),
+        waitId: null, need: null, needTimer: null, mask: !!allowed?.mask }
       if (Headless) S.screen = new Headless({ cols: S.cols, rows: S.rows, scrollback: 2000, allowProposedApi: true })
       sessions.set(keyOf(S.tenant, sid), S)
     }
@@ -135,6 +147,10 @@ export async function receive(link, msg) {
     const added = pushTx(S, msg.items, { replay: !!msg.replay })
     if (added.length) broadcast(S, { type: 'tx', items: added }, 'tx')
     if (!S.took && added.some((it) => tookMessage(S, it))) taken(S)
+    // (its records go on, or the turn ended: it does not wait on that screen any more)
+    if (added.length && S.wait?.mid) setWait(S, null)
+    needChanged(S)
+    if (S.took) armWait(S)
     return
   }
   // the screen to keep (a turn ended; the run is about to close the CLI): a snapshot of the screen model as it is now
@@ -144,7 +160,9 @@ export async function receive(link, msg) {
     S.exited = true
     S.code = Number.isFinite(msg.code) ? msg.code : null
     S.asks.clear()
+    S.turnOn = false
     taken(S)
+    needChanged(S)
     // (the screen a viewer keeps is the one kept at the last turn's end — the CLI clears its own on its way out)
     if (S.kept) {
       await flushed(S)
@@ -163,7 +181,8 @@ export async function receive(link, msg) {
     S.hooks.push(h)
     if (S.hooks.length > HOOKS_KEPT) S.hooks.splice(0, S.hooks.length - HOOKS_KEPT)
     // (Claude Code took a message: no history replays a hook)
-    if (h.event === 'UserPromptSubmit') taken(S)
+    if (h.event === 'UserPromptSubmit') { taken(S); S.turnOn = true; armWait(S) }
+    else if (h.event === 'Stop' || h.event === 'StopFailure') S.turnOn = false
     events.emit('hook', { ...view(S), ...h })
     return
   }
@@ -182,7 +201,7 @@ export async function receive(link, msg) {
 function feed(S, data, live) {
   S.buf = (S.buf + data).slice(-SCROLLBACK)
   S.screen?.write(data)
-  if (live) { broadcast(S, { type: 'output', data }, 'term'); armWait(S) }
+  if (live) { broadcast(S, { type: 'output', data }, 'term'); if (S.wait?.mid) setWait(S, null); armWait(S) }
 }
 
 // ---------- what the CLI waits for before its first message ----------
@@ -194,18 +213,58 @@ const tookMessage = (S, it) => (it.t === 'turn' && it.state === 'start')
   || (it.t === 'user' && !it.cmd && (it.first || !(Date.parse(it.at) < S.openedAt - HISTORY_MS)))
 // what reads the screen (tests put a fake here): fn → {key, p, explain} | null — given spend(): one more model call charged to the budgets
 // (false: over a budget — a second question is not asked); ready(): a model can answer (no budget is charged otherwise)
-export const waitJudge = { fn: async (a) => (await import('./startWait.js')).judgeScreen(a), ready: async () => (await import('./startWait.js')).ready() }
+export const waitJudge = { pick: async (a) => (await import('./startWait.js')).pickOnScreen(a), stall: async (a) => (await import('./startWait.js')).judgeStall(a),
+  fn: async (a) => (await import('./startWait.js')).judgeScreen(a), ready: async () => (await import('./startWait.js')).ready() }
 const WAIT_KEYS = new Set(['enter', 'up', 'down', 'esc', 'tab', '1', '2', '3', '4', 'y', 'n'])
 // what the model reads of the screen: its last lines, each cut (a screen is small; this bounds what one reading sends)
 const WAIT_TEXT_LINES = 60
 const WAIT_TEXT_COLS = 200
-const shownWait = (w) => (w ? { lines: w.lines, explain: w.explain, key: w.key, consent: !!w.consent, limited: !!w.limited, at: w.at } : null)
+const shownWait = (w) => (w ? { lines: w.lines, explain: w.explain, key: w.key, consent: !!w.consent, limited: !!w.limited, ...(w.mid ? { mid: true } : {}), ...(w.tried ? { tried: true } : {}), at: w.at } : null)
 function setWait(S, w) {
   if (!w && !S.wait) return
   // (the first message was taken meanwhile: nothing more is shown)
-  if (w && S.took) return
+  if (w && S.took && !w.mid) return
+  // (one wait of the person however many screens it goes through: one notice)
+  // (a turn's screen its person is moving through goes away and comes back: still the same wait)
+  if (w && !S.wait && !(w.mid && Date.now() - (S.midEnd || 0) < 60_000)) S.waitId = crypto.randomUUID()
+  if (S.wait?.mid && !w) S.midEnd = Date.now()
   S.wait = w
   broadcast(S, { type: 'wait', wait: shownWait(w) })
+  needChanged(S)
+}
+// ---------- what the run waits for from its person ----------
+// → {id, kind: 'ask' | 'screen', ask, explain, mid} or null: the oldest question the CLI told about, else the screen it stops at
+function needOf(S) {
+  if (S.exited) return null
+  const ask = S.asks.values().next().value
+  if (ask) return { id: `ask:${ask.id}`, kind: 'ask', ask }
+  if (S.wait) return { id: `screen:${S.waitId}`, kind: 'screen', explain: S.wait.explain || null, mid: !!S.wait.mid }
+  return null
+}
+const tell = (S, what, need) => Promise.resolve().then(() => withTenant(S.tenant, () => kinds.get(S.kind)?.[what]?.(S, need))).catch((e) => console.warn(`[local-agents] ${what}`, e.message))
+function needChanged(S) {
+  const need = needOf(S)
+  const was = S.need
+  if (need?.id === was?.id && need?.explain === was?.explain) return
+  S.need = need
+  if (need?.id !== was?.id) {
+    clearTimeout(S.needTimer)
+    S.needTimer = null
+    if (need && limits.needNotifyMs > 0) {
+      // (its person is at it — a key in the last while: asked again later, not dropped — they may leave after one key)
+      const later = () => {
+        S.needTimer = setTimeout(() => {
+          S.needTimer = null
+          if (S.need?.id !== need.id || S.exited) return
+          if (S.detached || Date.now() - (S.inputAt || 0) < limits.needNotifyMs) return later()
+          tell(S, 'needNotify', S.need)
+        }, limits.needNotifyMs)
+        S.needTimer.unref?.()
+      }
+      later()
+    }
+  }
+  tell(S, 'needs', need)
 }
 // the first message was taken (or the CLI ended): no more waiting, no more readings
 function taken(S) {
@@ -214,16 +273,27 @@ function taken(S) {
   S.quietTimer = null
   setWait(S, null)
 }
-// output came (or the terminal opened): the screen is read once it has been quiet for waitQuietMs — not while it keeps changing
+// output came (or the terminal opened): the screen is read once it has been quiet for waitQuietMs — not while it keeps changing. In a turn: only
+// when it has been quiet for stallQuietMs (a CLI at work keeps its screen moving) and no question of it is open
 function armWait(S) {
-  if (S.took || S.exited) return
+  if (S.exited) return
+  if (S.took) {
+    clearTimeout(S.quietTimer)
+    S.quietTimer = null
+    if (!S.turnOn || S.asks.size || S.wait || !(limits.stallQuietMs > 0)) return
+    S.quietTimer = setTimeout(() => { S.quietTimer = null; readStall(S).catch((e) => console.warn('[local-agents] quiet turn', e.message)) },
+      Date.now() - (S.midEnd || 0) < 60_000 ? Math.min(limits.stallQuietMs, limits.waitQuietMs) : limits.stallQuietMs)
+    S.quietTimer.unref?.()
+    return
+  }
   clearTimeout(S.quietTimer)
   S.quietTimer = setTimeout(() => { S.quietTimer = null; readWait(S).catch((e) => console.warn('[local-agents] startup wait', e.message)) }, limits.waitQuietMs)
   S.quietTimer.unref?.()
 }
 // the visible rows as plain text: trailing spaces and the blank rows around them dropped
 function screenText(S) {
-  const lines = (screenOf(S)?.lines || []).map((l) => String(l || '').replace(/\s+$/, ''))
+  // (key and token shapes are out of sight before the text goes anywhere — the model, the card)
+  const lines = (screenOf(S)?.lines || []).map((l) => maskShapes(String(l || '').replace(/\s+$/, '')).text)
   while (lines.length && !lines[0].trim()) lines.shift()
   while (lines.length && !lines.at(-1).trim()) lines.pop()
   return lines
@@ -297,11 +367,122 @@ async function readScreen(S) {
   // (the model is sure it waits for no key — still starting, working, or its own message box: nothing to show)
   if (j?.key === 'none' && sure) { setWait(S, null); return }
   // (a screen that asks the person to grant something: no key is recommended — they read it and choose)
-  const consent = j?.key === 'consent' && sure
-  setWait(S, { lines: lines.slice(-40).map((l) => l.slice(0, 400)), explain: j?.explain ? String(j.explain).slice(0, 240) : null,
-    key: !consent && WAIT_KEYS.has(j?.key) && sure ? j.key : null, consent, limited, at: new Date().toISOString(), hash })
+  let consent = j?.key === 'consent' && sure
+  let key = !consent && WAIT_KEYS.has(j?.key) && sure ? j.key : null
+  let explain = j?.explain || null
+  let tried = false
+  // a screen that only informs or picks a look: the server goes on by itself (the person hears of it in the conversation)
+  if (key && j.checked === 'not') {
+    const done = await autoPress(S, lines, hash)
+    if (done.pressed) return
+    if (!current(S)) return
+    if (done.person) { consent = true; key = null; explain = done.why || explain }
+    tried = !!done.tried
+    if (tried) S.autoFailed = true
+    // (the highlight moved, or the screen changed on its own meanwhile: read as it is now)
+    if (hashOf(screenText(S)) !== hash) { S.waitAgain = true; if (!tried) return }
+  }
+  setWait(S, { lines: lines.slice(-40).map((l) => l.slice(0, 400)), explain: explain ? String(explain).slice(0, 240) : null,
+    key, consent, limited, tried, at: new Date().toISOString(), hash })
 }
 export const waitOf = (S) => shownWait(S?.wait)
+
+// ---------- the server's own choice on such a screen ----------
+// a menu's highlight, as the terminals here draw it: a pointer in front of the line (inside a box's side, when it has one). Shape only.
+const POINTER = /^[\s│┃|]*[❯›▸▶►➤]\s*/u
+const unpointed = (l) => String(l || '').replace(POINTER, '').replace(/^[\s│┃|]+/u, '').replace(/[\s│┃|]+$/u, '')
+const pointedAt = (lines) => { const at = lines.reduce((a, l, i) => (POINTER.test(l) && unpointed(l) ? [...a, i] : a), []); return at.length === 1 ? at[0] : -1 }
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+const now = async (S) => { await flushed(S); return screenText(S) }
+async function changed(S, was, ms) {
+  for (const until = Date.now() + ms; Date.now() < until;) { await pause(40); if (!current(S)) return true; if (hashOf(await now(S)) !== was) return true }
+  return false
+}
+// → {pressed} · {person, why} (the model left it to them) · {tried} (keys went in, the screen did not go on) · {} (not pressed: no budget, unsure,
+// no judge, the screen is not one whose highlight can be seen)
+async function autoPress(S, lines, hash) {
+  // (only a desktop that checks such a key itself — before the first message, no question open: hello caps.autoKeys, 0.2.15)
+  if (!S.link?.caps?.autoKeys) return {}
+  // (its person pressed a key in the last while: they are at it — the desktop would not put it in either)
+  if (Date.now() - (S.inputAt || 0) < limits.handsMs) return {}
+  if (!S.screen || !(limits.waitAutoMax > 0) || S.autoCount >= limits.waitAutoMax || S.asks.size) return {}
+  // (the same screen again after a choice: it did not go on — the person's)
+  if (S.autoDone.has(hash)) return { tried: true }
+  // (it could not go on from an earlier screen: the next ones are the person's too — a key is recommended)
+  if (S.autoFailed) return {}
+  if (!spendReading(S)) return {}
+  const from = Math.max(0, lines.length - WAIT_TEXT_LINES)
+  const inputs = S.inputs
+  let j = null
+  try { j = await waitJudge.pick({ lines: lines.slice(from).map((l) => l.slice(0, WAIT_TEXT_COLS)), agent: S.agent, userId: S.userId, tenant: S.tenant }) } catch (e) { console.warn('[local-agents] startup choice', e.message) }
+  if (!j || !(Number(j.p) >= limits.waitAutoSure)) return {}
+  if (j.person) return { person: true, why: j.why }
+  // still that screen, still before the first message, and its person has not taken over
+  const mine = async () => current(S) && !S.asks.size && S.inputs === inputs
+  let cur = await now(S)
+  if (!(await mine()) || hashOf(cur) !== hash) return {}
+  const press = (data) => !!S.link?.send({ type: 'pty-input', sid: S.sid, data, byId: S.userId, auto: true })
+  const target = Number.isInteger(j.line) ? from + j.line : -1
+  const label = target >= 0 ? unpointed(cur[target]) : ''
+  let at = pointedAt(cur)
+  // (Enter alone only where nothing is highlighted: with a menu it would take whatever is)
+  if (target < 0 ? !(j.enter && !cur.some((l) => POINTER.test(l))) : at < 0 || !label) return {}
+  S.autoDone.add(hash)
+  S.autoCount++
+  for (let i = 0; target >= 0 && at !== target; i++) {
+    if (i >= 12 || !press(target > at ? '\x1b[B' : '\x1b[A')) return { tried: i > 0 }
+    const was = at
+    await changed(S, hashOf(cur), limits.waitMoveMs)
+    cur = await now(S)
+    at = pointedAt(cur)
+    // (the pointer has to come nearer each time, and the choice still be where it was)
+    if (!(await mine()) || at < 0 || Math.abs(target - at) >= Math.abs(target - was) || unpointed(cur[target]) !== label) return { tried: true }
+  }
+  const before = hashOf(cur)
+  S.autoDone.add(before)
+  if (!press('\r')) return { tried: true }
+  if (!(await changed(S, before, limits.waitAfterMs))) return { tried: true }
+  await noteAuto(S, label, j.why)
+  return { pressed: true }
+}
+// what was chosen and why, in the run's conversation (its owner's language)
+async function noteAuto(S, label, why) {
+  const { asUser } = await import('../lang.js')
+  const text = () => [label ? L(`시작 화면에서 「${label.slice(0, 80)}」 항목을 자동으로 골랐어요`, `Chose “${label.slice(0, 80)}” on a start-up screen automatically`)
+    : L('시작 안내 화면에서 자동으로 Enter를 눌러 넘겼어요', 'Went past a start-up notice automatically with Enter'), String(why || '').slice(0, 160)].filter(Boolean).join(' — ')
+  const said = await asUser(S.userId, async () => text()).catch(() => text())
+  const added = pushTx(S, [{ id: `auto-${crypto.randomUUID()}`, t: 'note', kind: 'auto', at: new Date().toISOString(), text: said }])
+  if (added.length) broadcast(S, { type: 'tx', items: added }, 'tx')
+}
+
+// ---------- a turn gone quiet on a screen the CLI told nothing about ----------
+const inTurn = (S) => S.took && S.turnOn && !S.asks.size && !S.wait && !S.exited && !S.detached && sessions.get(keyOf(S.tenant, S.sid)) === S && find(S.tenant, S.kind, S.ref) === S
+async function readStall(S) {
+  if (!inTurn(S) || !S.screen) return
+  // (a reading is under way: this one comes after it — the screen may not move again to ask for it)
+  if (S.stallBusy) { S.stallAgain = true; return }
+  S.stallBusy = true
+  try {
+    const lines = await now(S)
+    if (!lines.length || !inTurn(S)) return
+    const hash = hashOf(lines)
+    let j = S.stallSeen.get(hash)
+    if (j === undefined) {
+      if (!(await Promise.resolve(waitJudge.ready?.() ?? true).catch(() => false))) return
+      if (S.stallCalls >= limits.stallJudgeMax || !spendReading(S)) return
+      S.stallCalls++
+      try { j = await waitJudge.stall({ text: lines.slice(-WAIT_TEXT_LINES).map((l) => l.slice(0, WAIT_TEXT_COLS)).join('\n'), agent: S.agent, userId: S.userId, tenant: S.tenant }) } catch (e) { console.warn('[local-agents] quiet turn judge', e.message); j = null }
+      // (no answer: asked again after another quiet while — the screen stands still, so nothing else would ask; stallJudgeMax bounds it)
+      if (j) S.stallSeen.set(hash, j)
+      else S.stallAgain = true
+    }
+    if (!j?.waits || !(Number(j.p) >= limits.waitSure) || !inTurn(S) || hashOf(await now(S)) !== hash) return
+    setWait(S, { lines: lines.slice(-40).map((l) => l.slice(0, 400)), explain: j.explain ? String(j.explain).slice(0, 240) : null, key: null, consent: true, limited: false, mid: true, at: new Date().toISOString(), hash })
+  } finally {
+    S.stallBusy = false
+    if (S.stallAgain) { S.stallAgain = false; if (!S.quietTimer) armWait(S) }
+  }
+}
 
 // ---------- the conversation ----------
 // items from the desktop (transcript.js · session.js): checked for shape and size, kept within the bounds (the oldest go first), what the
@@ -324,6 +505,7 @@ export function pushTx(S, items, { replay = false } = {}) {
     added.push(it)
     if (it.t === 'ask' && it.ask?.id) S.asks.set(String(it.ask.id), it.ask)
     else if (it.t === 'ask-done') S.asks.delete(String(it.ask || ''))
+    else if (it.t === 'turn') S.turnOn = it.state === 'start'
   }
   while (S.tx.length > limits.txItems || S.txBytes > limits.txBytes) S.txBytes -= S.tx.shift()._n || 0
   return added.map(bare)
@@ -407,6 +589,9 @@ function drop(S) {
   if (sessions.get(keyOf(S.tenant, S.sid)) !== S) return
   sessions.delete(keyOf(S.tenant, S.sid))
   clearTimeout(S.quietTimer)
+  clearTimeout(S.needTimer)
+  // (its desktop is gone: the CLI may still stand at that screen — the notice stays until the run ends or its terminal is back)
+  if (S.need && !S.detached) { S.need = null; tell(S, 'needs', null) }
   S.took = true
   for (const ws of S.viewers) try { ws.close(1000, 'ended') } catch { /* gone */ }
   S.viewers.clear()
@@ -437,7 +622,7 @@ export function screenOf(S) {
 export const hooksOf = (S) => (S ? S.hooks.slice() : [])
 export const filesOf = (S) => (S ? Object.fromEntries(S.files) : {})
 export const stats = (S) => (S ? { viewers: S.viewers.size, inputs: S.inputs, dropped: S.dropped, bytes: S.buf.length, exited: S.exited, detached: !!S.detached,
-  items: S.tx.length, itemBytes: S.txBytes, asks: S.asks.size, kept: !!S.kept, took: !!S.took, waiting: !!S.wait, waitReadings: S.waitCalls } : null)
+  items: S.tx.length, itemBytes: S.txBytes, asks: S.asks.size, kept: !!S.kept, took: !!S.took, waiting: !!S.wait, waitReadings: S.waitCalls, autoPicks: S.autoCount } : null)
 
 // ---------- input from a viewer ----------
 // only the owner's reaches the desktop; anyone else's is dropped (counted)
@@ -445,6 +630,7 @@ export function input(S, userId, data) {
   if (!S || typeof data !== 'string' || !data) return false
   if (String(userId) !== S.userId || S.exited) { S.dropped++; return false }
   S.inputs++
+  S.inputAt = Date.now()
   return !!S.link?.send({ type: 'pty-input', sid: S.sid, data: data.slice(0, 64 * 1024), byId: S.userId })
 }
 // the owner's answer to what the CLI asks — only theirs, only while that ask is open; the desktop turns it into the keys (prompts.js)

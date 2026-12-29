@@ -1,0 +1,113 @@
+{
+  "about": "멈춘 터미널 화면을 모델이 읽는다. 뜻은 모델이 정하고, 언제 읽고 누를지는 서버가 상태로 정한다.",
+  "features": [
+    {
+      "name": "멈춘 화면 읽기와 저절로 넘기기",
+      "note": "첫 메시지 전의 화면은 읽어 설명하고 안내 화면이면 고른다. 일하는 중의 화면은 사람을 기다리는지만 본다.",
+      "steps": [
+        {
+          "id": "local-start-wait",
+          "name": "무엇을 기다리나",
+          "after": [],
+          "when": "첫 메시지 전에 출력이 2초 멈췄을 때",
+          "retry": "화면이 바뀌면 다시, 세션에 6번까지",
+          "model": "회사의 빠른 모델",
+          "maxTokens": 2048,
+          "temperature": 0,
+          "called": {
+            "path": "server/lib/localAgents/startWait.js",
+            "name": "judgeScreen"
+          },
+          "prompts": [
+            {
+              "path": "skills/process-discovery/prompts/local-start-wait.md",
+              "seen": "030601d8da"
+            }
+          ],
+          "in": [
+            {
+              "what": "지금 터미널 화면(키와 토큰 모양은 가림)",
+              "limit": "마지막 60줄, 한 줄 200자"
+            }
+          ],
+          "out": {
+            "what": "누를 키 하나 · 사람이 정할 화면 · 없음, 확신, 설명 한 줄"
+          },
+          "change": "사람이 정할 화면에 계정 · 약관 · 지우기 · 보내기 · 명령을 더함"
+        },
+        {
+          "id": "local-start-pick",
+          "name": "어느 항목을 고르나",
+          "after": [
+            "local-start-wait"
+          ],
+          "when": "키를 추천했고, 허락을 묻는 화면이 아니라고 두 번째 물음이 답했을 때",
+          "retry": "같은 화면은 한 번, 세션에 4번까지",
+          "model": "회사의 빠른 모델",
+          "maxTokens": 2048,
+          "temperature": 0,
+          "called": {
+            "path": "server/lib/localAgents/startWait.js",
+            "name": "pickOnScreen"
+          },
+          "prompts": [
+            {
+              "path": "skills/process-discovery/prompts/local-start-pick.md",
+              "seen": "7acc298a96"
+            }
+          ],
+          "in": [
+            {
+              "what": "지금 터미널 화면(키와 토큰 모양은 가림)",
+              "limit": "마지막 60줄, 한 줄 200자"
+            }
+          ],
+          "out": {
+            "what": "화면의 줄 하나 · Enter · 사람에게, 확신, 까닭 한 줄"
+          },
+          "change": "새로 만듦"
+        },
+        {
+          "id": "local-turn-wait",
+          "name": "일하는 중에 사람을 기다리나",
+          "after": [],
+          "when": "턴 가운데 화면이 30초 조용하고 CLI가 알린 물음이 없을 때",
+          "retry": "화면마다 한 번, 세션에 6번까지",
+          "model": "회사의 빠른 모델",
+          "maxTokens": 2048,
+          "temperature": 0,
+          "called": {
+            "path": "server/lib/localAgents/startWait.js",
+            "name": "judgeStall"
+          },
+          "prompts": [
+            {
+              "path": "skills/process-discovery/prompts/local-turn-wait.md",
+              "seen": "5a843c031d"
+            }
+          ],
+          "in": [
+            {
+              "what": "지금 터미널 화면(키와 토큰 모양은 가림)",
+              "limit": "마지막 60줄, 한 줄 200자"
+            }
+          ],
+          "out": {
+            "what": "사람을 기다림 · 일하는 중, 확신, 설명 한 줄"
+          },
+          "change": "새로 만듦"
+        },
+        {
+          "id": "person",
+          "name": "PC 주인이 고름",
+          "kind": "person",
+          "after": [
+            "local-start-wait",
+            "local-start-pick",
+            "local-turn-wait"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -2548,9 +2548,9 @@ cd server && PRO_BROWSER_PARALLEL=1 PRO_BACKGROUND=0 node --test --test-concurre
 | 채팅 실행의 첫 메시지: 보낸 말을 그대로 말풍선(「윤태호 · 채팅에서 보냄」)에 표시한다. 「넘겨준 내용 — 대화 요약 · 작업 폴더 안내」는 접혀 있고, 펼치면 일반 글로 보인다. `<pasted_content>`는 어디에도 보이지 않는다(CLI 기록에는 있음). 단계 프롬프트도 감싼 표시 없이 보인다 | 사용자 11-29(녹화 20:13) | F-LA-02 · 04 | feature | ✅ |
 | 첫 메시지 표시(`first`)를 보내지 않는 이전 데스크톱(0.2.11 이전 + Claude Code 2.1.332)에서도 보낸 말은 말풍선에 표시하고, 넘겨준 내용은 접어 둔다. 사람의 메시지는 하나만 보인다. 같은 세션을 이어 연 다음 실행의 「네」는 앞선 넘김 글(「… 네 줄로 …」)이 지난 기록에 있어도 그 실행의 첫 메시지이며 접을 내용이 없다(실행이 시작된 뒤의 메시지를 새 것부터 살피며, 조종은 제외). 그 앞선 넘김 글도 템플릿의 「[… 님의 메시지]」 줄로 알아보아 그가 보낸 말만 말풍선(「앞선 실행 · 채팅에서 보냄」)으로 표시하고, 나머지는 접는다 | 이전 버전 호환 | F-LA-05(전달 중 `first`를 제거) | feature | ✅ |
 | 판정 호출 안에서 키와 설명 한 줄을 함께 받는다(설명 한 줄이 필요하므로 판정 서버 대신 빠른 모델 사용). 화면 앞에 붙이는 안내는 스킬 프롬프트 `local-start-wait`이며, 선택지는 정해진 키와 「없음」이다. 설명 한 줄이 필요 없는 판정은 기존처럼 판정 서버를 먼저 사용한다 | 프롬프트 주입 금지 | `localStartWait.test.js` 「판정기」 | 단위 | ✅ |
-| 채팅에서 넘긴 실행의 CLI는 「권한 확인」 설정에 따라 실행한다(프로세스 단계의 실행은 설정과 관계없이 `acceptEdits` · Codex 플래그 없음 — 사람 없이 시작되고 메일 본문을 담음; 「매번 묻기」는 도움말을 읽지 못하면 `acceptEdits` — 플래그를 빼지 않음; 페이지가 알 수 없는 값을 보내면 현재 설정 유지; 이어 연 세션은 그 세션에서 받은 메시지만 첫 항목으로 표시). 기본은 자동이다(Claude Code `--permission-mode auto` · Codex `--approve-for-me`, 해당 CLI의 `--help`에 있을 때만 사용하며, 없으면 각각 `acceptEdits` · 기존 방식 유지). 매번 묻기는 `manual` · `default` · 플래그 없음 순으로 적용한다. 도움말은 실행 파일마다 한 번 확인하고, 헤드리스 고정 명령은 유지한다. `<pasted_content>`로 감싼 첫 메시지도 첫 메시지로 인식한다(「대화」의 첫 항목으로 표시하며, 앱을 다시 켤 때 다시 입력하지 않음) | 사용자 11-29(녹화 20:14) | `desktop/test/permissionMode.test.js` · F-LA-02(가짜 CLI의 시작 인자 `--permission-mode auto`) | 단위 · feature | ✅ |
+| 채팅에서 넘긴 실행의 CLI는 「권한 확인」 설정에 따라 실행한다(프로세스 단계의 실행도 같음 — 12-29, 227절; 「매번 묻기」는 도움말을 읽지 못하면 `acceptEdits` — 플래그를 빼지 않음; 페이지가 알 수 없는 값을 보내면 현재 설정 유지; 이어 연 세션은 그 세션에서 받은 메시지만 첫 항목으로 표시). 기본은 자동이다(Claude Code `--permission-mode auto` · Codex `--approve-for-me`, 해당 CLI의 `--help`에 있을 때만 사용하며, 없으면 각각 `acceptEdits` · 기존 방식 유지). 매번 묻기는 `manual` · `default` · 플래그 없음 순으로 적용한다. 도움말은 실행 파일마다 한 번 확인하고, 헤드리스 고정 명령은 유지한다. `<pasted_content>`로 감싼 첫 메시지도 첫 메시지로 인식한다(「대화」의 첫 항목으로 표시하며, 앱을 다시 켤 때 다시 입력하지 않음) | 사용자 11-29(녹화 20:14) | `desktop/test/permissionMode.test.js` · F-LA-02(가짜 CLI의 시작 인자 `--permission-mode auto`) | 단위 · feature | ✅ |
 | 설정 › 계정 › 「내 컴퓨터의 에이전트」의 「권한 확인」(자동(auto mode) · 편집만 허락 · 매번 묻기, 이 설정이 없는 이전 데스크톱 버전에서는 숨김) | 사용자 11-29 | — (데스크톱 앱 안에서만 보이므로 화면 시험은 없음. 설정 값은 `permissionMode.test.js`에서 시험) | — | ◐ |
-| 화면의 글은 자료로만 다루며 그 안의 지시는 따르지 않는다. 허락을 묻는 화면(폴더 신뢰 · 도구 · MCP · 권한 방식 · API 키 · 로그인 · 결제 — `consent`)에는 추천 키 없이 「허락을 묻는 화면이에요 — 내용을 읽고 직접 골라 주세요」를 표시하고, 안내 화면에서는 그대로 키를 추천한다 | 검토 11-29(M2) | `localStartWait.test.js` 「허락을 묻는 화면 …」 · 「판정기」 | 단위 | ✅ |
+| 화면의 글은 자료로만 다루며 그 안의 지시는 따르지 않는다. 허락을 묻는 화면(폴더 신뢰 · 도구 · MCP · 권한 방식 · API 키 · 로그인 · 결제 — `consent`)에는 추천 키 없이 「직접 정해야 하는 화면이에요. 내용을 읽고 골라 주세요」를 표시하고, 안내 화면에서는 그대로 키를 추천한다 | 검토 11-29(M2) | `localStartWait.test.js` 「허락을 묻는 화면 …」 · 「판정기」 | 단위 | ✅ |
 | 화면을 읽는 도중(화면 모델을 비우는 동안 · 모델이 읽는 동안) 첫 메시지를 받으면 카드를 다시 표시하지 않는다 | 검토 11-29(L1) | `localStartWait.test.js` 「첫 메시지를 받은 뒤에는 …」(화면 모델이 있을 때 검토의 시험을 그대로 적용) | 단위 | ✅ |
 | 모델에 보내는 화면은 마지막 60줄 × 200자까지이며, 한 시간에 사람마다 30번 · 프로세스 전체에서 300번까지 묻는다(넘으면 화면과 키만 표시). 한 실행의 가장 새 세션만 읽으며, 넣을 첫 메시지가 없다고 알린 데스크톱(`pending: false` — 0.2.12)의 세션은 읽지 않는다 | 검토 11-29(L2 · L3) | `localStartWait.test.js` · `desktop/test/permissionMode.test.js` 「터미널을 알릴 때 …」 | 단위 | ✅ |
 | 카드의 말풍선(`words`)에는 사람이 입력한 글만 표시하고, 첨부 링크 · 가리킨 파일 내용은 넘김 글에만 둔다(기다리는 동안 더한 말 · 다음 실행으로 넘긴 말도 동일) | 검토 11-29(L5) | `server/test/chatAgents.test.js` 「실행 카드의 words …」 | 단위 | ✅ |
@@ -6423,7 +6423,29 @@ cd desktop && PGL_TEST_VISIBLE_WINDOWS=1 node --test test/browserPdf.test.js
 | 함께 기다리는 모델 호출은 넷까지 · 생각하다 끊긴 답은 한 번 더 물음 | 실제 모델 측정 12-28 | LW-78 · 80 `learnedStudy.test.js` | 단위 | ✅(모델은 대역) |
 | 실제 모델로 배운 뒤 나아지는지 | design 13 | `server/eval/learnedWays/bench.mjs`(채점기와 판정은 `learnedBench.test.js`) | 실제 모델 · 12-28에 과제 넷으로 작게 잼 | ✗ 여섯 기준 가운데 셋만 넘음. 과제가 쉬워 효과는 판단하지 못함. 켜지 않음. 한 번 평균 약 0.23달러(어림) |
 
-### 227. 회사 자료를 어디서나 묻고 말로 바로잡기 — 글까지 읽어 답하고, 값을 베끼지 않는 테이블 (변경 `openspec/changes/data-ask-anywhere` 묶음 2(ADR `design.md`, 운영 SQL 108 · `deploy.json`), 스펙 `company-data` · `process-board` · `turn-plan`)
+### 227. 로컬 에이전트가 첫 실행 물음과 권한 물음에서 멈추지 않음 — 건너뛰기 · 저절로 넘기기 · 「답 기다림」과 알림 (변경 `openspec/changes/local-agent-no-stall`(ADR `design.md`), 스펙 `local-agents`)
+
+2026-12-29 요청: 단계의 Claude Code가 글자 색 고르기 화면에서 34분 멈춰 있는데 카드는 「실행 중」이었다. 화면 시험은 자체 스택(회사 `localagent-nostall`, 8860 · 5260부터 빈 포트), 데스크톱 앱의 runner, 가짜 CLI(`desktop/test/fixtures/fake-tui.js`의 `FAKE_TUI_FIRST_RUN` · `FAKE_TUI_DEFAULT_ASK` · `FAKE_TUI_SCREENS` · `HANG`), 가짜 판정 모델로 돈다. 실제 설정과 로그인은 쓰지 않는다.
+
+```sh
+cd desktop && node --test test/firstRun.test.js test/permissionMode.test.js
+cd server && node --test test/localAgentNoStall.test.js test/localStartWait.test.js
+cd e2e && npx playwright test --project=feature tests/feature/local-agent-no-stall.spec.js tests/feature/local-agents-startwait.spec.js
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 로그인한 Claude Code의 첫 실행 화면은 그 실행에만 건너뛰고 설정은 그대로, 로그인 전이면 건너뛰지 않음 | 요청 12-29 | firstRun · F-LNS-01 | 단위 · 화면 | ✅ |
+| 폴더 신뢰는 잠금 아래에서 그 값만 — 동시에 쓰는 다른 프로세스의 값이 남음 | 조사 12-29 | firstRun | 단위 | ✅ |
+| 단계도 「권한 확인」을 따르고 기본 자동, auto의 첫 확인이 뜨지 않음, 옛 CLI는 편집만 | 요청 12-29 | permissionMode · F-LNS-01 | 단위 · 화면 | ✅ |
+| 안내 화면은 화면의 항목에서 골라 표시를 확인한 뒤 Enter, 고른 것과 까닭이 대화에 | 요청 12-29 | localAgentNoStall · F-LNS-02 | 단위 · 화면 | ✅ |
+| 로그인 · 허락 · 낮은 확신 · 판정 실패 · 한도 · 넘어가지 않는 화면은 사람에게 | 요청 12-29 | localAgentNoStall · F-LNS-03 | 단위 · 화면 | ✅ |
+| 카드와 Home에 「답 기다림」과 까닭, 주인에게만 실행마다 알림 하나(끝난 기다림은 Home이 치움), 답하면 사라짐, 보는 사람에게는 키 없음 | 요청 12-29 | localAgentNoStall · F-LNS-03 · 04 | 통합 · 화면 | ✅ |
+| 일하는 중 훅 없이 멈춘 화면은 읽어 알리고 누르지 않음, 모델이 답하지 못하면 정한 횟수까지 다시 읽음 | 설계 결정 4 | localAgentNoStall · F-LNS-05 | 단위 · 화면 | ✅ |
+| 기다리는 중 PC 연결이 끊기면 카드와 Home이 새로 고침 없이 바뀌고, 돌아오면 다시 「답 기다림」 | 검증에서 찾음 | localAgentNoStall · F-LNS-03 | 통합 · 화면 | ✅ |
+| 새 판정 물음 둘을 실제 모델로 | 설계 「Risks」 | 없음 | 실제 모델 | 아직 |
+
+### 228. 회사 자료를 어디서나 묻고 말로 바로잡기 — 글까지 읽어 답하고, 값을 베끼지 않는 테이블 (변경 `openspec/changes/data-ask-anywhere` 묶음 2(ADR `design.md`, 운영 SQL 108 · `deploy.json`), 스펙 `company-data` · `process-board` · `turn-plan`)
 
 자기 스택(회사 `sor-test-daa`), 모델은 대역(`e2e/lib/dataAnywhereWorld.js` 의 계획 · 판정). DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람 · 건 · 글은 모두 지어낸 것. 화면 시험은 224절처럼 파일 하나씩 돌린다.
 

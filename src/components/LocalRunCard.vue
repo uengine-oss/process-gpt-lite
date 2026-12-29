@@ -94,8 +94,10 @@ watch(() => [session.value, r.value.jobId], ([on, id], old) => {
 // ---------- waiting for its people after the turn ----------
 const idleLeft = computed(() => (r.value.idleUntil && r.value.state === 'running' ? Math.max(0, new Date(r.value.idleUntil).getTime() - now.value) : null))
 const idleWords = computed(() => { const ms = idleLeft.value; if (ms == null) return ''; const m = Math.ceil(ms / 60000); return ms >= 60000 ? `${m}분` : `${Math.max(1, Math.ceil(ms / 1000))}초` })
-const tone = computed(() => ({ queued: 'wait', offered: 'wait', running: 'run', done: 'ok', failed: 'bad', delegated: 'info', cancelled: 'info' }[r.value.state] || 'info'))
-const pill = computed(() => (r.value.state === 'running' && r.value.steering ? '방향 전달 중' : r.value.state === 'running' && idleLeft.value != null ? '끝내기 기다림'
+const tone = computed(() => (needs.value ? 'wait' : { queued: 'wait', offered: 'wait', running: 'run', done: 'ok', failed: 'bad', delegated: 'info', cancelled: 'info' }[r.value.state] || 'info'))
+// (the CLI waits for its person — server needs.js: not 「실행 중」)
+const needs = computed(() => (r.value.state === 'running' && r.value.why !== 'link-lost' && r.value.need) || null)
+const pill = computed(() => (needs.value ? '답 기다림' : r.value.state === 'running' && r.value.steering ? '방향 전달 중' : r.value.state === 'running' && idleLeft.value != null ? '끝내기 기다림'
   : { queued: r.value.why === 'busy' ? '차례 기다림' : 'PC 앱이 켜지면 시작', offered: '보냄', running: '실행 중', done: '끝남', failed: '멈춤', delegated: '서버에 맡김', cancelled: '멈춤' }[r.value.state]))
 const who = computed(() => [r.value.person, r.value.device].filter(Boolean).join(' · ') || '담당자의 컴퓨터')
 const lines = computed(() => (r.value.lines || []).filter((l) => l.kind !== 'status' || !props.compact).slice(props.compact ? -4 : -14))
@@ -173,7 +175,7 @@ const stopped = ref(false)
 // (a string: the card object is replaced on every push — only these values moving count)
 watch(() => `${r.value.jobId}|${r.value.state}|${r.value.idleUntil || ''}`, () => { stopped.value = false })
 const canStop = computed(() => !!r.value.worker && r.value.state === 'running' && idleLeft.value == null && !!r.value.terminal && !stopped.value
-  && !relay.value?.st?.wait)
+  && !(relay.value?.st?.wait && !relay.value.st.wait.mid))
 async function stop() {
   busy.value = 'stop'; said.value = ''
   try {

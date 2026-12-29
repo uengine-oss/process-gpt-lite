@@ -213,7 +213,7 @@ test('세션의 명령: Claude Code 는 --permission-mode auto(없으면 acceptE
   assert.ok(!resumedOld.includes('--approve-for-me'), 'codex resume 의 도움말에 없으면 넣지 않음')
 })
 
-test('runner: 사람의 설정은 채팅 실행에만 — 단계(사람 없이 시작, 메일 글)는 편집만 허락 그대로 · 그 CLI 가 내놓는 것을 세션에 넘긴다', { skip: !P.load() && 'node-pty 없음' }, () => {
+test('runner: 사람의 설정은 채팅 실행과 프로세스 단계에 — 정하지 않았으면 자동, 다른 세션은 편집만 허락 · 그 CLI 가 내놓는 것을 세션에 넘긴다', { skip: !P.load() && 'node-pty 없음' }, () => {
   const dataDir = path.join(ROOT, 'runner')
   let pref = 'ask'
   const r = new Runner({ dataDir, server: 'http://127.0.0.1:9', prefs: () => ({ enabled: true, ask: false, permission: pref }), mode: 'auto',
@@ -228,21 +228,30 @@ test('runner: 사람의 설정은 채팅 실행에만 — 단계(사람 없이 �
   assert.equal(C.permissionOf(X.permission), 'auto')
   assert.equal(X.offers.approveForMe, true)
   assert.ok(X.codexArgs().args.includes('--approve-for-me'))
-  // a process step's run (it starts by itself when its job comes; its prompt carries mail text): acceptEdits whatever the setting — and
-  // so is any other kind of session
-  pref = 'auto'
-  for (const kind of ['step', 'dev']) {
-    const T = r.openSession({ kind, ref: `z-${kind}`, agent: 'claude-code', cwd, stateDir: path.join(dataDir, `s3-${kind}`), start: false })
-    assert.equal(T.permission, 'edits', kind)
+  // a process step's run: the same setting (0.2.15 — local-agent-no-stall), auto when nothing was chosen; a session of any other kind stays
+  // with edits only
+  const argsOf = (kind, agent, n) => {
+    const T = r.openSession({ kind, ref: n, agent, cwd, stateDir: path.join(dataDir, `s-${n}`), start: false })
     fs.mkdirSync(T.stateDir, { recursive: true })
     T.realCwd = fs.realpathSync(cwd)
     T.env = { CLAUDE_CONFIG_DIR: path.join(dataDir, 'cc') }
-    const a = T.claudeArgs().args
-    assert.equal(a[a.indexOf('--permission-mode') + 1], 'acceptEdits', kind)
-    const K = r.openSession({ kind, ref: `c-${kind}`, agent: 'codex', cwd, stateDir: path.join(dataDir, `s4-${kind}`), start: false })
-    K.realCwd = fs.realpathSync(cwd)
-    assert.ok(!K.codexArgs().args.includes('--approve-for-me'), kind)
+    return agent === 'codex' ? T.codexArgs().args : T.claudeArgs().args
   }
+  const flag = (a) => a[a.indexOf('--permission-mode') + 1]
+  const want = [[undefined, 'auto', true], ['auto', 'auto', true], ['edits', 'acceptEdits', false], ['ask', 'manual', false]]
+  for (const [p, mode, reviewed] of want) {
+    pref = p
+    assert.equal(flag(argsOf('step', 'claude-code', `c-${p}`)), mode, `단계 · ${p}`)
+    assert.equal(argsOf('step', 'codex', `x-${p}`).includes('--approve-for-me'), reviewed, `단계 · Codex · ${p}`)
+  }
+  pref = 'auto'
+  assert.equal(flag(argsOf('dev', 'claude-code', 'dev')), 'acceptEdits')
+  assert.ok(!argsOf('dev', 'codex', 'devx').includes('--approve-for-me'))
+  // an installed CLI that does not know auto: as before
+  r.caps['claude-code'] = { installed: true, permissionModes: C.permissionModesOf(CLAUDE_OLD) }
+  r.caps.codex = { installed: true }
+  assert.equal(flag(argsOf('step', 'claude-code', 'old')), 'acceptEdits')
+  assert.ok(!argsOf('step', 'codex', 'oldx').includes('--approve-for-me'))
   r.sessions.clear()
 })
 

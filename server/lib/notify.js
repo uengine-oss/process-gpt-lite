@@ -129,6 +129,9 @@ export async function listFor(me) {
       const card = at && await A.waitingCard(at)
       if (!card) { await q('update notifications set is_checked=true where id=$1', [n.id]); continue }
       out.push({ id: n.id, type: 'ai_ask', kind: A.kindOf(at, card), title: n.title, text: n.description, at: n.time_stamp, url: n.url, place: await A.placeOf(at.threadId, at.cardId) })
+    } else if (n.type === 'local_wait' && !(await import('./localAgents/needs.js').then((N) => N.stillWaiting(n.url)).catch(() => true))) {
+      // (a run on my computer that waited for me: over — it ended, or was answered while this server was off)
+      await q('update notifications set is_checked=true where id=$1', [n.id])
     } else if (n.type === 'project_invite') {
       // an invitation into a project (lib/projectMembers.js): 「수락」 · 「거절」 on the card; one already answered (here, on another device, or
       // taken back by the project's owner) is checked off, not listed — one that could not be read just now (a passing database error) is
