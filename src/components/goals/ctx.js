@@ -4,11 +4,12 @@ import { inject, provide, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApp } from '../../stores/app.js'
 import { isEnglish as en } from '../../i18n/lang.js'
-import { rowsOf } from '../../goals.js'
+import { rowsOf, folderFile } from '../../goals.js'
 
 const KEY = Symbol('project-goals')
 export const useGoals = () => inject(KEY)
-export function provideGoals(id, { close }) {
+// leave: what takes the person away from the sheet goes through it (it may ask first — changes not saved yet)
+export function provideGoals(id, { close, leave = (fn) => fn() }) {
   const app = useApp()
   const router = useRouter()
   const s = computed(() => app.goals[id] || null)
@@ -27,20 +28,25 @@ export function provideGoals(id, { close }) {
       return null
     } finally { busy.value = '' }
   }
-  // where it was said: the message in the room (?m= — brought to the middle and lit, ChatColumn.vue), or the mail's sheet (its owner's)
-  const canGo = (ev) => !!(ev?.messageId || (ev?.mail && s.value?.canEdit))
-  async function go(ev) {
+  // where it was said: the message in the room (?m= — brought to the middle and lit, ChatColumn.vue), the document in its folder, or the mail's sheet (its owner's)
+  const canGo = (ev) => !ev?.ownerOnly && !!(ev?.messageId || folderFile(ev?.file) || (ev?.mail && s.value?.canEdit))
+  const go = (ev) => leave(() => goNow(ev))
+  async function goNow(ev) {
     if (ev?.messageId) {
       close()
       const to = `/projects/${id}`
       const now = router.currentRoute.value
       if (now.path === to && now.query.m === ev.messageId) await router.replace({ path: to, query: {} })
       await router.push({ path: to, query: { m: ev.messageId } })
+    } else if (folderFile(ev?.file)) {
+      const f = folderFile(ev.file)
+      close()
+      await router.push({ path: `/folders/${encodeURIComponent(f.slug)}`, query: { file: f.path } })
     } else if (ev?.mail) {
       try { await app.openMailCard({ actionId: ev.mail }, 'chat'); close() } catch (e) { err.value = e.message || '메일을 열지 못했어요' }
     }
   }
-  const ctx = { id, en, app, router, close, s, rows: computed(() => rowsOf(s.value)), canEdit: computed(() => !!s.value?.canEdit), busy, err, said, run, canGo, go }
+  const ctx = { id, en, app, router, close, leave, s, rows: computed(() => rowsOf(s.value)), canEdit: computed(() => !!s.value?.canEdit), busy, err, said, run, canGo, go }
   provide(KEY, ctx)
   return ctx
 }

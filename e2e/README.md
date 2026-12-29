@@ -6081,6 +6081,26 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 
 
 돌린 결과(2026-12-26): 단위 21/21(exit 0), 화면 F-PGO-01~12 12/12(exit 0), 회귀 F-PPF-01~09 · F-PME-01~07 · F-PMS-01~10 26/26(exit 0). F-PPF-01 의 1440×800 「원칙은 펼쳐져 있다」는 이 변경 전 코드에서도 이미 접혀 실패했다(같은 날 원래 파일로 잼) — 시험의 기대를 지금 모습으로 고쳤고, F-PPF-03 은 더 높은 화면(1300), F-PPF-09 는 1440×900 에서 잰다. 줄 수(목표 칸을 넣기 전 → 뒤): 1440×800 6 → 6, 1440×900 6 → 6, 1728×1117 9 → 6.
 
+#### 212-1. 목표 보드와 자료를 끝까지 읽는 초안 (변경 `openspec/changes/goals-board`, 운영 SQL 107 · `deploy.json`)
+
+실제 앱 · 서버 · DB · 문서 읽기 · 목표 도구(`/mcp/folders`)는 진짜로 돈다. **대역**: 에이전트의 판단(`e2e/lib/goalsAgent.js` — 도구는 진짜로 부른다)과 말로 고치기 모델의 답. `goals-board.spec.js` 는 보드만 띄워 견본 자료로 본다(로그인 · 서버 · DB 없음).
+
+```bash
+cd server && node --test --test-concurrency=1 --test-timeout=240000 test/goalsBoard.test.js test/goalsBoard.integration.test.js test/goalsBoardUi.test.js   # GB-*
+cd server && node --test --test-concurrency=1 --test-timeout=240000 test/projectBoardSay.test.js test/projectBoardSay.integration.test.js test/projectBoardSayUi.test.js   # GBS-U · GBS-I · GBS-S
+cd server && node --test --test-concurrency=1 --test-timeout=240000 test/projectRead.test.js test/projectRead.integration.test.js test/projectGoalAgent.integration.test.js test/projectGoalAsk.test.js   # GB-J · GB-A
+cd e2e && PGPT_URL=http://goals-board.test RT_WORKERS=1 ~/.claude/tools/lite/reclock.sh run goals-board -- npx playwright test --project=feature tests/feature/goals-board.spec.js   # F-GB-01~04 · 06~10
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 표 하나로 진척 보기 · 카드 열기 · 끌어 옮기기 · 자판 · 휴대폰 · 어두운 화면 · 끝까지 찬 보드 | 계약 | F-GB-01~04 · 06~10 | feature(보드만) | ✅ |
+| 말로 고치기: 먼저 보이고 저장은 사람이 · 초안에서도 · 휴대폰 (스펙 F-GB-05) | 계약 | F-PGO-23 | feature | ✅ |
+| 방의 대화에서 고치기: 카드 → 저장, 저장하던 서버가 멈추면 다시 누름 | 계약 | F-PGO-24 · GBS-I-09 · 11 · GBS-S-14 | feature · DB · 화면 | ✅ |
+| 읽는 문서와 어림한 시간이 보이고, 닫아도 이어지며, 멈춘 초안은 실패로 읽히지 않음 | 계약 | F-PGO-17 · 25 | feature | ✅ |
+| 볼 수 있는 자료만 · 옮긴 문장 확인 · 서버가 멈추면 다른 서버가 이음 · 도구에 저장이 없음 | 계약 | GB-A-* · GB-J-* | DB | ✅ |
+| 실제 모델이 과제와 목적을 찾는지 | — | `server/eval/goalsStart` | 판정 평가 | change 의 record.md 「실제 모델로 잰 값」 |
+
 ### 213. 회사 자료 — 회사마다의 실제 테이블 · 그림과 말로 고치기 · 주 프로세스와 고르는 칸 · 말로 묻는 통계 (변경 `openspec/changes/process-system-of-record`(ADR `design.md`, 계약 `pack.md`, 운영 SQL 095 · `deploy.json`), 스펙 `company-data`)
 
 파일: 서버 `server/test/company-data.test.js`(셈만) · `company-data.integration.test.js` · `company-data-places.integration.test.js`(DB) · 재료 `test/fixtures/sor.mjs`, 화면 `e2e/tests/feature/company-data.spec.js` · `company-data-refs.spec.js`(F-PSR — 자기 스택 · 지어낸 회사). **시험이 스키마와 DB 계정을 만들고 지운다. 이 시험만의 DB 에서 돌린다**(함께 쓰는 로컬 Supabase 에서 돌리지 않는다). 사진은 change 의 `e2e/`.

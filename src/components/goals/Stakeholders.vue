@@ -33,9 +33,9 @@ async function send(body) { if (await run('stakeholder', () => app.goalStakehold
 </template>
 
 <style scoped>
-h4 { margin: 20px 8px 4px; font-size: 14.5px; font-weight: 600; }
+h4 { margin: 14px 0 4px; font-size: 14.5px; font-weight: 600; }
 h4 small { font-weight: 400; color: var(--g-soft); }
-.sr1 { display: flex; align-items: flex-start; gap: 10px; padding: 8px; border-top: 1px solid var(--hairline); font-size: 14px; }
+.sr1 { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--hairline); font-size: 14px; }
 .sr1 p { flex: 1; min-width: 0; margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .sr1 b { font-weight: 600; }
 .sr1 .nm { margin-left: 6px; }
@@ -45,5 +45,5 @@ h4 small { font-weight: 400; color: var(--g-soft); }
 .sf { display: flex; flex-direction: column; gap: 9px; margin: 6px 0; padding: 12px; border-radius: 16px; background: var(--field-bg); }
 .r2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ck { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13.5px; }
-.add { margin: 6px 8px 0; }
+.add { margin: 6px 0 0; }
 </style>

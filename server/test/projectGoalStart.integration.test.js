@@ -1,13 +1,14 @@
 // 「목표 정하기」의 첫 초안(change goals-draft-from-history) — 실제 DB · 실제 라우트(로그인만 헤더 대역), 모델과 파일 읽기는 가짜. 사람 · 회사는 지어낸 것이다.
 //   PG-J-01 느린 모델: 요청은 곧바로 끝나고 뒤에서 이어진다 · 무엇을 읽는지 · 채워진 첫 화면과 칸마다의 근거 · 없는 말을 옮긴 칸은 비고 질문만 · 아무것도 저장하지 않음
 //   PG-J-02 동시에 넣어도 하나 · 다른 서버가 이어 함(임대가 끝난 일) · 두 번 멈추면 까닭
-//   PG-J-03 실패: 까닭의 말 · 빠른 실패는 한 번 더 · 시간 넘김은 다시 부르지 않음 · 다시 하기
+//   PG-J-03 실패: 첫 화면을 못 받으면 정리한 것까지로 · 한 번 부르는 질문은 빠른 실패만 한 번 더 · 까닭의 말
 //   PG-J-04 볼 수 있는 것만: 남의 비공개 메시지 · 나에게 공유된 파일은 모델에 가지 않는다 · 파일 하나가 안 열려도 이어진다
 //   PG-J-05 확인한 것 → 줄 · 단계: 목표의 말 · 근거 · 마일스톤 그대로 · 정하면 목적은 원칙에 · 일거리는 사라짐
 //   PG-J-06 옮긴 메시지가 지워지면 그 구절도 사라진다 · 하루 뒤에는 결과를 지운다
 //   PG-J-07 자료가 거의 없으면 질문으로 시작한다 · 모르는 사람 · 함께하는 사람은 못 한다
 //   PG-J-08 그사이 바뀐 목적은 말없이 덮어쓰지 않는다 · 목표를 저장하지 못하면 목적도 그대로
 //   PG-J-09 한 사람 · 한 회사가 동시에 하는 수 · 넘으면 차례를 기다린다 · 다시 읽는 중에는 정리를 받지 않고 알린다
+// 읽고 판단하는 것은 가짜 에이전트다(eval/goalsStart/fakeAgent.mjs — 진짜 도구를 부르고, 생각은 call 에 묻는다). 읽기와 정리(read · merge)는 여기서 늘 답한다. 그 자체의 시험은 projectRead.integration.test.js 다(change goals-board).
 // Run: cd server && node --test --test-concurrency=1 --test-timeout=120000 test/projectGoalStart.integration.test.js  (needs the local Supabase)
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -24,21 +25,32 @@ const PG = await import('../lib/projectGoals.js')
 const PN = await import('../lib/projectNote.js')
 const PS = await import('../lib/projectStore.js')
 const PMS = await import('../lib/projectMilestones.js')
-const J = await import('../lib/projectGoalJobs.js')
+const J = await import('../lib/projectGoalJobs.js'), AG = await import('../lib/projectGoalAgent.js')
+const { fakeAgent } = await import('../eval/goalsStart/fakeAgent.mjs')
 const skip = !(await q('select 1 from pro_project_goal_jobs limit 1').then(() => true, () => false)) && 'no database'
 const sk = await PG.goalsSkill(), R = sk.rules
 const FILE = '단가 오류를 월 12건에서 3건 이하로 줄인다.'
 const asked = []           // { mode, text } — what the model was given (a draft's frame; its lines' calls are not counted here)
 let says = () => ({})      // (mode, text) → its answer; a whole draft is given in the parts asked for
+const reads = []           // what the reading of it all was given
+const FINDS = [['aim', '회신이 늦다', '견적 회신이 지금은 3일 걸려요'], ['aim', '하루 안에', '시범이 끝나면 하루 안에 나가야 합니다'], ['aim', '단가 오류', '월 12건에서 3건 이하로']]
+const readsAll = (label, text) => {
+  reads.push(text)
+  if (label === 'read') return { found: FINDS.map(([kind, t, quote]) => ({ kind, text: t, about: '', lead: '', starts: '', due: '', when: '', from: 'm1', quote })) }
+  return { purpose: { text: '회신을 빠르게 한다', refs: ['c1.1'] }, initiatives: [], prepare: [], steps: [], keep: ['c1.1', 'c1.2', 'c1.3', 'c2.1'] }
+}
 const call = async (sys, text, { schema: s } = {}) => {
-  const mode = ['interview', 'start', 'frame', 'wire'].find((k) => sys === PG.promptOf(sk, k))
+  const label = s?.name.replace('goals_', '') || ''
+  if (['read', 'merge'].includes(label)) return readsAll(label, text)
+  const mode = label.split('_')[0]
   if (mode === 'wire') return partOf(DRAFT, s.name, s.schema)
   asked.push({ mode, text })
   const x = await says(mode, text)
   return x?.wires ? partOf(x, s.name, s.schema) : x
 }
 let readFile = async (c) => (c.name.startsWith('계획') ? FILE : '')
-J._test.set({ call, deps: { readFile: (c, u) => readFile(c, u) } })
+J._test.set({ call, agent: fakeAgent(call), deps: { readFile: (c, u) => readFile(c, u) } })
+AG.WAITS.tries = [5, 5]
 
 const users = [], closers = []
 after(async () => {
@@ -82,7 +94,8 @@ async function http(u, method, p, body) {
 const put = async (u, tid, body = { kind: 'start' }) => { const r = await http(u, 'POST', `${tid}/goals/job`, body); assert.equal(r.status, 200, JSON.stringify(r.body)); return r }
 const look = async (u, tid) => (await http(u, 'GET', `${tid}/goals/job`)).body.job
 async function over(u, tid) { for (let i = 0; i < 400; i++) { const j = await look(u, tid); if (['done', 'failed'].includes(j?.status)) return j; await new Promise((r) => setTimeout(r, 25)) } throw new Error(`not over: ${JSON.stringify(await look(u, tid))}`) }
-const say = async (tid, role, content, kind = 'text') => (await q('insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,$3,$4,clock_timestamp()) returning id::text', [tid, role, kind, typeof content === 'string' ? { text: content } : content]))[0].id
+// (two messages of one millisecond have no order in roomRows: a little apart, as people write)
+const say = async (tid, role, content, kind = 'text') => { await new Promise((ok) => { setTimeout(ok, 2) }); return (await q('insert into pro_messages(thread_id,role,kind,content,created_at) values ($1,$2,$3,$4,clock_timestamp()) returning id::text', [tid, role, kind, typeof content === 'string' ? { text: content } : content]))[0].id }
 let cast
 // (a new owner each time: how often one person may ask is counted)
 const setup = async () => { { await (await import('../lib/tenant.js')).ensureTenantRow(TENANT).catch(() => {}); cast = { me: await person('정하윤'), mate: await person('윤가람'), stranger: await person('한서준') } } return cast }
@@ -96,7 +109,7 @@ async function filled(u) {
   return { tid, m1, card }
 }
 const FIRST = { purpose: { text: '회신을 빠르게 한다', from: 'm1', quote: '견적 회신이 지금은 3일 걸려요', question: '' },
-  goals: [{ title: '견적을 하루 안에 회신한다', from: 'm1', quote: '시범이 끝나면 하루 안에 나가야 합니다', success: { text: '단가 오류가 월 3건 이하다', from: 'f1', quote: '월 12건에서 3건 이하로' }, kpi: { name: '회신 시간', unit: '일', base: 3, target: 1, now: null } },
+  goals: [{ title: '견적을 하루 안에 회신한다', from: 'm1', quote: '시범이 끝나면 하루 안에 나가야 합니다', success: { text: '단가 오류가 월 3건 이하다', from: 'c2.1', quote: '월 12건에서 3건 이하로' }, kpi: { name: '회신 시간', unit: '일', base: 3, target: 1, now: null } },
     { title: '영업팀이 계속 쓴다', from: 'm1', quote: '시범이 끝나면', success: { text: '지어낸 기준', from: 'm1', quote: '자료에 없는 말이에요', question: '무엇을 보면 계속 쓴다고 할 수 있나요?' } },
     { title: '지어낸 목표', from: 'm99', quote: '아무 데도 없는 말' }],
   asks: [{ id: 'decider', answer: '구매팀장이에요', from: 'm2', quote: '그런 말은 없어요', question: '누가 정하나요?', hint: '역할로 적어 주세요' }] }
@@ -112,7 +125,8 @@ test('PG-J-01 느린 모델이어도 요청은 곧바로 끝나고, 채워진 �
   let j
   for (let i = 0; i < 200; i++) { j = await look(me, tid); if (j.progress?.step === 'write') break; await new Promise((x) => setTimeout(x, 25)) }
   assert.deepEqual([j.status, j.progress.step, j.progress.files, j.progress.messages > 5], ['running', 'write', 1, true], '무엇을 읽었는지 보인다')
-  assert.deepEqual((await http(me, 'GET', `${tid}/goals`)).body.job, { kind: 'start', status: 'running' }, '패널에도')
+  const { id: jobId, seconds, about, ...brief } = (await http(me, 'GET', `${tid}/goals`)).body.job
+  assert.deepEqual([typeof jobId, seconds < 60, about > 100, brief], ['string', true, true, { kind: 'start', status: 'running' }], '패널에도 — 얼마나 걸릴지까지')
   go()
   const { result } = await over(me, tid)
   assert.equal(result.mode, 'first')
@@ -139,7 +153,8 @@ test('PG-J-02 동시에 넣어도 하나 · 멈춘 서버의 일은 다른 서�
   const stop = (attempts) => q(`update pro_project_goal_jobs set status='running', result=null, finished_at=null, worker='gone', lease_until=now() - interval '1 second', attempts=$2 where project_id=$1`, [tid, attempts])
   await stop(1)
   await new Promise((ok, no) => execFile(process.execPath, ['--input-type=module', '-e', `const J = await import('./lib/projectGoalJobs.js'); const { pool } = await import('./lib/supa.js')
-    J._test.set({ call: async () => (${JSON.stringify(FIRST)}), deps: { readFile: async () => ${JSON.stringify(FILE)} } }); await J.tick(); await J._test.idle(); await pool.end(); process.exit(0)`],
+    const { fakeAgent } = await import('./eval/goalsStart/fakeAgent.mjs'), call = async (_s, _t, { schema: { name } }) => { if (name === 'goals_read') throw new Error('read already'); return name === 'goals_merge' ? ${JSON.stringify(readsAll('merge', ''))} : ${JSON.stringify(FIRST)} }
+    J._test.set({ call, agent: fakeAgent(call), deps: { readFile: async () => ${JSON.stringify(FILE)} } }); await J.tick(); await J._test.idle(); await pool.end(); process.exit(0)`],
   { cwd: path.join(import.meta.dirname, '..'), env: process.env }, (e, so, se) => (e ? no(new Error(se)) : ok(so))))
   const j = await look(me, tid)
   assert.deepEqual([j.status, j.result.goals.length, asked.length - n], ['done', 2, 1], '다른 프로세스가 끝냈다')
@@ -155,16 +170,17 @@ test('PG-J-03 실패하면 까닭을 말하고 다시 할 수 있다', { skip },
   says = () => { throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }) }
   await put(me, tid)
   let j = await over(me, tid)
-  assert.deepEqual([j.error.code, j.error.text, asked.length - n], ['timeout', '읽을 내용이 많거나 AI에 요청이 몰려 제때 답하지 못했어요.', 1], '시간을 넘긴 것은 저절로 다시 부르지 않는다')
-  n = asked.length
-  says = () => { throw Object.assign(new Error('timeout, not JSON, cut off — the words are not looked at'), { llm: 'refused' }) }
-  await put(me, tid)
-  j = await over(me, tid)
-  assert.deepEqual([j.error.code, asked.length - n], ['model', 2], '빠른 실패는 한 번 더')
-  let k = 0
-  says = () => { k += 1; if (k === 1) throw Object.assign(new Error('x'), { llm: 'unread' }); return FIRST }
-  await put(me, tid)
-  assert.equal((await over(me, tid)).status, 'done')
+  // (all of it was read and put in order: what was judged there stands as the first screen, and the rest is asked)
+  assert.deepEqual([j.status, j.result.partial, j.result.purpose.text, j.result.goals.length, j.result.asks.every((a) => a.question)], ['done', true, '회신을 빠르게 한다', 0, true])
+  assert.ok(asked.length - n >= 2 && asked.length - n <= R.agent.turns, '몇 번 이어 시켜 보고 멈춘다')
+  // the questions a room with little in it begins with are one call to the model, as before
+  const bare = (await PS.createProject({ userId: me.id, title: '새 일' })).id
+  await say(bare, 'user', '이제 시작해요')
+  const times = async (fails) => { let k = 0; n = asked.length; says = () => { k += 1; const e = fails(k); if (e) throw e; return { questions: [{ id: 'goal', text: '무엇을 이루나요?' }] } }; await put(me, bare, { kind: 'start', fresh: true }); j = await over(me, bare); return [j.error?.code, asked.length - n] }
+  assert.deepEqual(await times(() => Object.assign(new Error('timeout'), { name: 'TimeoutError' })), ['timeout', 1], '시간을 넘긴 것은 저절로 다시 부르지 않는다')
+  assert.equal(j.error.text, '읽을 내용이 많거나 AI에 요청이 몰려 제때 답하지 못했어요.')
+  assert.deepEqual(await times(() => Object.assign(new Error('timeout, not JSON, cut off — the words are not looked at'), { llm: 'refused' })), ['model', 2], '빠른 실패는 한 번 더')
+  assert.deepEqual(await times((k) => k === 1 && Object.assign(new Error('x'), { llm: 'unread' })), [undefined, 2])
 })
 
 test('PG-J-04 부탁한 사람이 볼 수 있는 것만 읽는다 · 파일 하나가 안 열려도 이어진다', { skip }, async () => {
@@ -173,13 +189,15 @@ test('PG-J-04 부탁한 사람이 볼 수 있는 것만 읽는다 · 파일 하�
   await say(tid, 'agent', { name: '깨진.docx', key: `x/${crypto.randomUUID()}.docx`, size: 100 }, 'file')
   await q(`insert into pro_shares (owner_id, recipient_id, name, tenant_id, bucket, object_key) values ($1,$2,'공유받은.docx',$3,'files','x')`, [mate.id, me.id, TENANT]).catch((e) => { throw new Error(`share row: ${e.message}`) })
   const opened = []
+  reads.length = 0
   readFile = async (c, u) => { opened.push([c.name, u]); if (c.name === '깨진.docx') throw new Error('broken'); return FILE }
   says = () => FIRST
   await put(me, tid)
   assert.equal((await over(me, tid)).status, 'done')
   assert.deepEqual(opened.sort(), [['계획.docx', me.id], ['깨진.docx', me.id]], '그 사람으로, 이 프로젝트의 파일만 연다')
-  const { text } = asked.at(-1)
-  assert.ok(text.includes(FILE) && text.includes('깨진.docx') && !text.includes('공유받은') && !text.includes('남의 비공개 구절'))
+  const text = [...reads.splice(0), asked.at(-1).text].join('\n')
+  assert.ok(text.includes(FILE) && !text.includes('공유받은') && !text.includes('남의 비공개 구절'))
+  assert.deepEqual((await look(me, tid)).result.unread, [{ name: '깨진.docx', why: 'open' }], '열리지 않은 파일은 이름과 까닭이 보인다')
   await q('delete from pro_shares where tenant_id=$1', [TENANT])
 })
 
@@ -217,6 +235,12 @@ test('PG-J-06 지워진 메시지의 구절은 사라진다 · 하루 뒤에는 
   await J._test.sweep()
   assert.ok(!JSON.stringify((await q('select result from pro_project_goal_jobs where project_id=$1', [tid]))[0]).includes('견적 회신이 지금은 3일 걸려요'), '행에서도')
   assert.equal((await look(me, tid)).result.purpose.evidence, undefined)
+  // (a draft for the board: what its ops, the days that differ and what found no place were found in)
+  const from = { messageId: m1, text: '견적 회신이 지금은 3일 걸려요' }
+  await q(`update pro_project_goal_jobs set result = result || $2::jsonb where project_id=$1`, [tid, { ops: [{ op: 'add_check', id: 'new:a', wire: 'work', level: 1, text: '확인할 것', from, found: from }], conflicts: [{ title: '회신', dates: [{ due: '2027-03-01', from }, { due: '2027-03-05' }] }], unplaced: [{ text: '회신', from }] }])
+  const { result: kept } = await look(me, tid)
+  assert.deepEqual([kept.ops, kept.conflicts[0].dates, kept.unplaced], [[{ op: 'add_check', id: 'new:a', wire: 'work', level: 1, text: '확인할 것' }], [{ due: '2027-03-01' }, { due: '2027-03-05' }], [{ text: '회신' }]])
+  assert.ok(!JSON.stringify((await q('select result from pro_project_goal_jobs where project_id=$1', [tid]))[0]).includes(from.text))
   await q(`update pro_project_goal_jobs set finished_at = now() - interval '25 hours' where project_id=$1`, [tid])
   assert.equal(await look(me, tid), null)
   await J._test.sweep()
