@@ -215,4 +215,4 @@ export function settle(rows, values, missed = 'model') {
   }
   return { ids, states, values: list, lacks, at: new Map([...values].map(([id, v]) => [id, v.at])) }
 }
-export const why = (k) => ({ closed: L('파일을 열 수 없어요', "The file can't be opened"), kind: L('글을 꺼낼 수 없는 파일이에요', "Text can't be read from this file"), large: L('파일이 너무 커요', 'The file is too large'), long: L('글이 길어 끝까지 읽지 못했어요', 'The text is too long to read to the end'), cut: L('파일이 커서 끝까지 읽지 못했어요', 'The file is too large to read to the end'), late: L('정해진 시간 안에 읽지 못했어요', 'Not read in time') }[k] || L('답을 정하지 못했어요', "Couldn't be decided"))
+export const why = (k) => ({ closed: L('파일을 열 수 없어요', "The file can't be opened"), kind: L('파일의 글을 읽을 수 없어요', "Text can't be read from this file"), large: L('파일이 너무 커요', 'The file is too large'), long: L('글이 길어 끝까지 읽지 못했어요', 'The text is too long to read to the end'), cut: L('파일이 커서 끝까지 읽지 못했어요', 'The file is too large to read to the end'), late: L('정해진 시간 안에 읽지 못했어요', 'Not read in time') }[k] || L('답을 정하지 못했어요', "Couldn't be decided"))

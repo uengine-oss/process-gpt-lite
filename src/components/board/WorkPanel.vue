@@ -469,7 +469,7 @@ function openFile(x) { if (!openOutput(app, x)) window.open(x.url, '_blank', 'no
           </div>
         </div>
         <div v-if="open === 'ask'" class="box glass" data-testid="work-ask-box">
-          <p class="lead">이 건에 적힌 값, 진행 상황과 까닭, 앞 단계 산출물의 내용을 물어요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.</p>
+          <p class="lead">이 건에 적힌 값, 진행 상황과 그 이유, 앞 단계에서 나온 결과를 물어보세요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.</p>
           <textarea v-model="askText" rows="2" maxlength="2000" aria-label="묻고 싶은 것" placeholder="묻고 싶은 것" @keydown="onKey($event, sendAsk)" />
           <div class="foot"><span class="faint">⌘/Ctrl + Enter 로 보내기</span>
             <button type="button" class="b press" @click="open = ''">접기</button>

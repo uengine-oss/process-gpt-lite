@@ -29,7 +29,7 @@ onBeforeUnmount(() => { ctl?.abort(); s.stop() })
 
 <template>
   <div class="dataview inl ca" data-testid="data-chat-answer" :data-kind="data.kind">
-    <button v-if="list" class="lk" :aria-expanded="open" data-testid="data-chat-list" @click="open = !open">{{ open ? '목록 접기' : `건 ${list.rows.length}개 열어 보기` }}</button>
+    <button v-if="list" class="lk" :aria-expanded="open" data-testid="data-chat-list" @click="open = !open">{{ open ? '목록 접기' : `${list.rows.length}건 열어 보기` }}</button>
     <div v-if="open && list" class="card"><DataList :list="list" /></div>
     <template v-if="mine">
       <div v-if="wait" class="ln" role="status"><span data-testid="data-chat-wait">{{ waitText(wait.phase, wait) }}</span><button class="b sm press" data-testid="data-chat-stop" @click="halt">멈추기</button></div>
@@ -38,7 +38,7 @@ onBeforeUnmount(() => { ctl?.abort(); s.stop() })
         <button v-if="unread && data.id" class="b sm press" data-testid="data-chat-read" @click="read">다시 찾기</button>
         <button v-else-if="data.kind === 'busy' && !s.answer && !s.phase" class="b sm press" data-testid="data-chat-count" @click="s.run({ plan: data.plan, connection: data.connection || null, question: data.id })">다시 세기</button>
         <button v-else-if="askable && ((unread && !data.id) || data.why === 'unreached')" class="b sm press" data-testid="data-chat-again" @click="emit('again', data.said)">다시 묻기</button></template>
-      <p v-if="sent" class="ln" role="status" data-testid="data-chat-sent"><span>내 대화에 답을 보냈어요. 나만 볼 수 있어요.</span><button class="lk" @click="router.push('/chat')">내 대화 열기</button></p>
+      <p v-if="sent" class="ln" role="status" data-testid="data-chat-sent"><span>내 대화에 답이 있어요. 나만 볼 수 있어요.</span><button class="lk" @click="router.push('/chat')">내 대화 열기</button></p>
       <p v-if="err" class="bad" role="alert" data-no-i18n>{{ err }}</p>
       <div v-if="s.phase || s.answer || s.err" class="card"><DataAnswer :s="s" /></div>
     </template>

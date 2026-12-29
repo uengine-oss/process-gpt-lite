@@ -31,7 +31,7 @@ t('열마다 어느 단계의 무엇에서 왔는지 읽는다', async () => {
 t('말로 출처를 바꾸면 달라질 건 수와 전후의 예가 먼저 보이고, 누르기 전에는 바뀌지 않는다', async () => {
   const row = (await table()).get('다온'); await S.rows.edit(P.lee, null, 't-ask', row.id, { vals: { 'a-need': '사람이 적은 말' }, was: { 'a-need': '문의드려요' } })
   const said = await S.talk.talk(P.lee, { text: '요청 내용은 분석 단계에서 가져와' }, { chatFn: async (_, u) => { const x = JSON.parse(u); return { kind: 'source', table: 'asks', column: 'need', from: idOf(x, '분석', '요청 내용'), say: '분석 단계에서 가져올게요.' } } })
-  assert.equal(said.kind, 'source'); assert.equal(said.may, true); assert.equal(said.n, 3); assert.deepEqual(said.examples.map((e) => [e.name, e.from, e.to]).sort(), [['가온', '느려요', '성능 개선'], ['나래', '열리지 않아요', '권한 설정'], ['라임', '아직 분석 전', null]]); assert.match(said.notes.join(' '), /1개는 그대로.*1건은 비게/s); assert.match(said.done, /「접수」 단계의 「문의 내용」 대신 「분석」 단계의 「요청 내용」/)
+  assert.equal(said.kind, 'source'); assert.equal(said.may, true); assert.equal(said.n, 3); assert.deepEqual(said.examples.map((e) => [e.name, e.from, e.to]).sort(), [['가온', '느려요', '성능 개선'], ['나래', '열리지 않아요', '권한 설정'], ['라임', '아직 분석 전', null]]); assert.match(said.notes.join(' '), /1개는 그대로.*1건은 값이 비게/s); assert.match(said.done, /「접수」 단계의 「문의 내용」 대신 「분석」 단계의 「요청 내용」/)
   assert.equal((await needs()).가온, '느려요'); change = said
 })
 t('관리하지 않는 사람의 말은 숫자 없는 제안이 된다', async () => {
@@ -62,13 +62,20 @@ t('꼭 채울 열을 비어 있어도 넣으라고 하면 기다리던 건이 �
   const r = await S.talk.talk(P.lee, { text: '제목이 비어 있어도 넣어 줘' }, { chatFn: async () => ({ kind: 'change', ops: [{ op: 'set_required', table: 'asks', column: 'title', required: false }], say: '비어 있어도 넣을게요.' }) }); assert.equal(r.kind, 'change')
   await S.apply(P.lee, { connection: conn.id, ops: r.ops, token: r.token }); await turn(); assert.equal((await table()).size, 6); assert.equal(await opened(), 0)
 })
+t('제목을 건의 이름에서 가져오라고 하면 그 이름이 들어가고, 되돌리면 예전 값이다', async () => {
+  const chatFn = async () => ({ kind: 'source', table: 'asks', column: 'title', from: 'case_name', say: '건 이름에서 가져올게요.' })
+  await q(`update bpm_proc_inst set proc_inst_name='가온 상사 요청' where proc_inst_id=$1`, [C.a])
+  const r = await S.talk.talk(P.lee, { text: '제목은 건 이름으로 해 줘' }, { chatFn }); assert.equal(r.kind, 'source', r.say); assert.match(r.done, /「건 이름」에서 가져와요/); assert.ok(r.examples.some((x) => x.from === '가온' && x.to === '가온 상사 요청'))
+  const g = await S.source.change(P.lee, r); assert.ok((await table()).get('가온 상사 요청')); assert.equal((await S.source.of(P.lee, 't-ask')).columns[0].from[0].case, true); await turn(); assert.ok((await table()).get('가온 상사 요청'))
+  const l = (await S.changes(P.lee)).find((c) => c.id === g.id); assert.equal(l.undo, true); await S.undo(P.lee, g.id, {}); assert.ok((await table()).get('가온'))
+})
 t('이어 둔 칸이 정의에서 옮겨 가면 묻지 않고 있다가, 자료가 온 곳에서 한 번 눌러 잇는다', async () => {
   await W.form(def, 'take', FORMS.take.filter((f) => f.key !== 'due')); await W.form(def, 'study', [...FORMS.study, { key: 'until', text: '마감일', type: 'date' }]); const p = (await q('select * from pro_sor_processes where id=$1', [pid]))[0]; await B.checkDefinition(p)
   assert.equal(await opened(), 0); const x = await S.source.of(P.lee, 't-ask'); assert.ok(x.columns[2].stopped); assert.equal(x.columns[0].stopped, undefined)
   C.g = await W.start(def, { people: [P.lee], name: '바다' }); await W.step(C.g, def, 'take', { title: '바다', body: '새 글' }, { by: P.lee, startedAgo: 0.4, endedAgo: 0.3 }); await W.step(C.g, def, 'study', { need: '새 분석', until: '2026-03-01' }, { by: P.lee, startedAgo: 0.2, endedAgo: 0.1 }); await turn(); assert.equal((await table()).get('바다').vals['a-due'], null)
   let calls = 0; const chatFn = async (_, u) => { calls++; const y = JSON.parse(u); return { moved: [{ gone: y.gone[0].id, to: y.fields.find((f) => f.name === '마감일').id }] } }
   assert.deepEqual((await S.source.moved(P.moon, 't-ask', { chatFn })).list, []); assert.equal(calls, 0)
-  const [m] = (await S.source.moved(P.lee, 't-ask', { chatFn })).list; assert.match(m.ask, /이제 「분석」 단계의 「마감일」에서 가져올까요/); await S.source.moved(P.lee, 't-ask', { chatFn }); assert.equal(calls, 1, '한 번 찾은 것은 다시 묻지 않는다')
+  const [m] = (await S.source.moved(P.lee, 't-ask', { chatFn })).list; assert.match(m.ask, /이제 「기한」 값을 「분석」 단계의 「마감일」에서 가져올까요/); await S.source.moved(P.lee, 't-ask', { chatFn }); assert.equal(calls, 1, '한 번 찾은 것은 다시 묻지 않는다')
   await B.checkDefinition((await q('select * from pro_sor_processes where id=$1', [pid]))[0]); await S.source.moved(P.lee, 't-ask', { chatFn }); assert.equal(calls, 1)
   await S.source.change(P.lee, { ...m, token: m.token }); assert.equal((await table()).get('바다').vals['a-due'], '2026-03-01'); assert.equal((await S.source.of(P.lee, 't-ask')).columns[2].stopped, undefined)
 })

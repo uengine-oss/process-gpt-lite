@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { keepData } from '../../lib/companyTables.js'
 
 const TENANT = 'sor-test-ui'
 process.env.PRO_TENANT_ID = TENANT; process.env.PRO_BACKGROUND = '0'
@@ -29,9 +30,10 @@ const NOWHERE = 'http://127.0.0.1:9'
 
 // the model's stand-in: a plan for each sentence this test says, nothing for anything else (the proposal falls back to the plain one)
 const PLANS = {
-  '고객에 메모 열을 더해 줘': { kind: 'change', say: '고객에 「메모」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'memo', label: '메모', kind: 'longtext' } }] },
+  '고객에 메모 열을 추가해 줘': { kind: 'change', say: '고객에 「메모」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'memo', label: '메모', kind: 'longtext' } }] },
   '고객에 지역도 적게 해 줘': { kind: 'change', say: '고객에 「지역」 열을 더할게요.', ops: [{ op: 'add_column', table: 'customers', column: { name: 'region', label: '지역', kind: 'text' } }] },
   '연락처는 지워 줘': { kind: 'change', say: '「연락처」 칸을 지울게요.', ops: [{ op: 'drop_column', table: 'customers', column: 'contact' }] },
+  '고객사 등록에서 받은 고객을 회사 테이블로 관리해 줘': (x) => ({ kind: 'table', process: x.processes?.find((p) => p.name.startsWith('고객사 등록')).id, why: '고객은 여러 프로세스가 함께 써요.', say: '「고객」 테이블을 만들게요.' }),
   '고객 등급별 인시던트 수': { kind: 'query', say: '고객 등급별로 셌어요.', plan: { table: 'incidents', measures: [{ op: 'count' }], group: [{ path: ['customer_id'], column: 'grade' }] } },
 }
 let S, W, SEO, GARAM, model
@@ -39,7 +41,7 @@ const CUST = {}, SCHEMA = async () => (await S.q("select schema_name from pro_so
 test.beforeAll(async () => {
   test.setTimeout(400_000); fs.mkdirSync(SHOTS, { recursive: true })
   model = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
-    let out = null; try { for (const m of JSON.parse(b).messages) if (m.role === 'user') { const x = JSON.parse(m.content); if (x.text) out = PLANS[x.text] || { kind: 'say', say: '무엇을 바꾸거나 셀지 조금 더 적어 주세요.' } } } catch { /* not ours */ }
+    let out = null; try { for (const m of JSON.parse(b).messages) if (m.role === 'user') { const x = JSON.parse(m.content); if (x.text) out = (typeof PLANS[x.text] === 'function' ? PLANS[x.text](x) : PLANS[x.text]) || { kind: 'say', say: '무엇을 바꾸거나 셀지 조금 더 적어 주세요.' } } } catch { /* not ours */ }
     if (!out) { res.writeHead(400); return res.end('{}') }
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }] })) }) })
   await new Promise((r) => model.listen(0, '127.0.0.1', r))
@@ -74,17 +76,18 @@ const rowsOf = async (t, who = SEO) => (await S.api(who.token, `/data/tables/${t
 const say = async (p, t) => { await p.getByTestId('data-talk-input').fill(t); await p.getByTestId('data-talk-send').click() }
 
 test('F-PSR-01 첫 한 바퀴', async ({ browser }) => {
-  const g = await open(browser, GARAM, PHONE, '/data'); await expect(g.getByText('볼 수 있는 테이블이 아직 없어요')).toBeVisible(); await expect(g.getByText('관리자나 프로세스 담당자가 자료를 쌓기 시작하면')).toBeVisible(); await expect(g.getByTestId('data-first')).toHaveCount(0); await shot(g, 'a9-empty-member-phone'); await done(g)
+  const g = await open(browser, GARAM, PHONE, '/data'); await expect(g.getByText('볼 수 있는 회사 테이블이 아직 없어요')).toBeVisible(); await shot(g, 'a9-empty-member-phone'); await done(g)
   const p = await open(browser, SEO, WIDE, '/data')
-  await expect(p.getByText('아직 테이블이 없어요')).toBeVisible(); await shot(p, 'a0-empty-pc')
-  await p.getByTestId('data-first').click()
-  await p.getByTestId('data-candidate').filter({ hasText: '고객사 등록' }).click()
-  await expect(p.getByText('이 프로세스와 함께 온 설계예요')).toBeVisible(); await shot(p, 'a1-propose-pc')
-  await p.getByTestId('data-setup-go').click()
+  await expect(p.getByText('아직 회사 테이블이 없어요')).toBeVisible(); await shot(p, 'a0-empty-pc')
+  // a company table is asked for in words: what will be made and where its values come from is seen first
+  await say(p, '고객사 등록에서 받은 고객을 회사 테이블로 관리해 줘')
+  await expect(p.getByTestId('data-bind')).toContainText('「고객사 등록」 단계의 「회사 이름」'); await expect(p.getByTestId('data-bind-cases')).toContainText('3건'); expect((await S.api(SEO.token, '/data')).processes).toHaveLength(0); await shot(p, 'a1-propose-pc')
+  await p.getByTestId('data-bind-go').click()
   await expect(node(p, 'customers')).toBeVisible()
   await expect.poll(async () => (await rowsOf('t-customer')).length).toBe(3)
   for (const x of await rowsOf('t-customer')) CUST[x.vals['c-name']] = { id: x.id, name: x.vals['c-name'] }
-  for (const f of ['인시던트 처리', '영업 기회 처리']) { await p.getByTestId('data-add').click(); await p.getByTestId('data-add-process').click(); await p.getByTestId('data-candidate').filter({ hasText: f }).click(); await p.getByTestId('data-setup-go').click(); await expect(p.getByTestId('data-setup')).toHaveCount(0) }
+  for (const f of ['인시던트 처리', '영업 기회 처리']) await keepData(S, SEO.token, f)
+  await p.reload()
   // the customer is picked, not typed
   for (const [c, title, level] of [['가나정밀', '설비 3호기 멈춤', 'high'], ['가나정밀', '센서 값 튐', 'low'], ['다라전자', '접속이 느림', 'low']]) await W.run(W.incident, 'report', { customer: CUST[c], title, level }, { by: GARAM })
   for (const [c, subject, amount, currency] of [['가나정밀', '예비 부품 공급', 32000000, 'KRW'], ['다라전자', '검사 장비 교체', 18500000, 'KRW'], ['마바물산', '해외 라인 증설', 24000, 'USD']]) { const i = await W.start(W.sales, { people: [GARAM] }); await W.step(i, W.sales, 'lead', { customer: CUST[c], subject }, { by: GARAM }); await W.step(i, W.sales, 'quote', { amount, currency }, { by: GARAM, startedAgo: 3, endedAgo: 2 }) }
@@ -105,7 +108,7 @@ test('F-PSR-02 통계', async ({ browser }) => {
 })
 test('F-PSR-03 말로 고치고 묻기', async ({ browser }) => {
   const p = await open(browser, SEO, WIDE, '/data')
-  await say(p, '고객에 메모 열을 더해 줘'); await expect(p.getByTestId('data-preview')).toBeVisible(); await expect(node(p, 'customers').locator('.new')).toContainText('메모'); await shot(p, 'c0-talk-preview-pc')
+  await say(p, '고객에 메모 열을 추가해 줘'); await expect(p.getByTestId('data-preview')).toBeVisible(); await expect(node(p, 'customers').locator('.new')).toContainText('메모'); await shot(p, 'c0-talk-preview-pc')
   await p.getByTestId('data-plan-go').click(); await expect(p.getByText('바꿨어요. 「바뀐 기록」에서')).toBeVisible(); await expect(node(p, 'customers')).toContainText('메모')
   await say(p, '연락처는 지워 줘'); await expect(p.getByTestId('data-plan-loss')).toContainText('3'); await expect(p.getByTestId('data-plan-go')).toBeDisabled(); await shot(p, 'c1-talk-loss-pc')
   await p.getByTestId('data-plan-sure').check(); await p.getByTestId('data-plan-go').click(); await expect(node(p, 'customers')).not.toContainText('연락처')
@@ -138,7 +141,7 @@ test('F-PSR-05 행 · 이력 · 확인할 것', async ({ browser }) => {
 })
 test('F-PSR-06 겹친 이름 잇기 · 다른 데이터베이스', async ({ browser }) => {
   const p = await open(browser, SEO, WIDE, '/data')
-  await p.getByTestId('data-add').click(); await p.getByTestId('data-add-process').click(); await p.getByTestId('data-candidate').filter({ hasText: '비품 신청' }).click(); await expect(p.getByText('단계의 칸을 그대로 옮긴 기본 설계예요')).toBeVisible(); await shot(p, 'f0-propose-plain-pc'); await p.getByTestId('data-setup-go').click(); await expect(p.getByTestId('data-setup')).toHaveCount(0)
+  await keepData(S, SEO.token, '비품 신청'); await p.reload(); await shot(p, 'f0-plain-pc')
   for (const [item, who] of [['장갑', '가나정밀'], ['테이프', '가나 정밀'], ['상자', '새로운상사']]) await W.run(W.made.defs.at(-1), 'ask', { item, who, price: 10000 }, { by: GARAM })
   const t = (await S.api(SEO.token, '/data')).places.find((x) => x.kind === 'inside').tables.find((x) => x.label.includes('비품')); await expect.poll(async () => (await rowsOf(t.id)).length).toBe(3)
   await p.getByTestId('data-add').click(); await p.getByTestId('data-add-merge').click(); await p.getByTestId('data-merge-from').selectOption({ label: `${t.label} · 거래처` }); await p.getByTestId('data-merge-into').selectOption({ label: '고객' }); await p.getByTestId('data-merge-look').click()

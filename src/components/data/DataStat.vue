@@ -39,7 +39,7 @@ const time = computed(() => props.r.chart === 'line' && !!props.r.groups?.[0]?.b
     <p v-if="!r.list && !plain && r.measures[0].total && r.rows.length > 1" class="sum">모두 더하면 <b data-no-i18n>{{ text(0, r.measures[0].total) }}</b></p>
     <p v-if="r.cases && !(r.measures[0]?.op === 'count' && (r.rows.length > 1 ? r.measures[0].total : r.rows[0]?.values[0]) == r.cases)" class="sum">{{ `여러 단계에 있는 건을 한 번씩만 세면 모두 ${numText(r.cases)}건이에요.` }}</p>
     <p v-if="!slim || r.notes.length" class="ex"><span v-if="!slim && r.from" class="fr" data-testid="data-stat-from" data-no-i18n>{{ r.from }}</span><span v-if="!slim" data-testid="data-stat-explain" data-no-i18n>{{ r.explain }}</span><span v-if="!slim && r.how" class="fr" data-testid="data-stat-how" data-no-i18n>{{ r.how }}</span><span v-for="n in r.notes" :key="n" class="nt" data-no-i18n>{{ n }}</span></p>
-    <div v-if="r.matches?.rows.length" class="mt" data-testid="data-stat-matches"><b class="mh">이렇게 본 건</b><DataList :list="r.matches" label="이렇게 본 건" /></div>
+    <div v-if="r.matches?.rows.length" class="mt" data-testid="data-stat-matches"><b class="mh">이렇게 판단한 건</b><DataList :list="r.matches" label="이렇게 판단한 건" /></div>
     <div v-if="r.read?.lacks" class="out"><button class="lk" :aria-expanded="lacks" data-testid="data-stat-lacks" @click="lacks = !lacks">{{ `읽지 못한 건 ${numText(r.read.lacks)}건` }}</button>
       <ul v-if="lacks" class="oc"><li v-for="c in r.read.lack" :key="c.id"><router-link :to="c.url" data-testid="data-stat-lack" data-no-i18n>{{ c.name }}</router-link><small data-no-i18n>{{ c.why }}</small></li></ul>
       <p v-if="lacks && r.read.lacks > r.read.lack.length" class="sum">{{ `이 가운데 ${r.read.lack.length}건만 보여 드려요.` }}</p></div>

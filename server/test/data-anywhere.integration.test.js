@@ -50,7 +50,7 @@ t('민감한 열은 관리자가 물어도 방에서 답하지 않고, 그 사�
   if (!col.sensitive) await S.apply(P.boss, { connection: conn.id, ops: [{ op: 'set_column', table: tab.id, column: col.id, sensitive: true }] })
   const th = await thread(P.boss, 'project', '고객 방'); await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [th.id, P.moon.id, P.boss.id, config.tenantId])
   reply = (x) => ({ plan: { table: 't1', measures: [{ op: 'count' }], where: [{ column: x.tables[0].columns.find((c) => /연락처/.test(c.label || c.name))?.name || 'contact', op: 'empty' }] } })
-  const a = await say(P.boss, th, '연락처가 빈 고객은 몇이야?'); assert.equal(a.msg.content.data.why, 'room', a.msg.content.text); assert.equal(a.msg.content.text, '이 방에서 답할 수 없는 열이 들어 있어요.'); assert.equal(a.msg.content.data.more, true); assert.ok(!a.msg.content.data.result)
+  const a = await say(P.boss, th, '연락처가 빈 고객은 몇이야?'); assert.equal(a.msg.content.data.why, 'room', a.msg.content.text); assert.equal(a.msg.content.text, '이 방에서 알려 줄 수 없는 열이 들어 있어요.'); assert.equal(a.msg.content.data.more, true); assert.ok(!a.msg.content.data.result)
   const r = await CD.alone(P.boss, a.msg.content.data.id, data); threads.push(r.thread); assert.match((await roomRows(r.thread, P.boss.id)).at(-1).content.text, /\*\*0건\*\*|\*\*0/)
 })
 t('건의 화면: 값을 물으면 단계의 이름과 함께 답하고, 까닭은 지운 값을 뺀 글로 답한다', async () => {

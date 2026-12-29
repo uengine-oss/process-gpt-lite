@@ -10,7 +10,7 @@ import { err } from './types.js'
 
 const T = () => config.tenantId
 export const KINDS = ['all', 'process', 'project', 'case']
-const none = () => err(404, L('묻는 곳을 찾지 못했어요. 볼 수 없거나 없는 곳이에요.', "The place asked about can't be found, or you can't see it."), 'not_found')
+const none = () => err(404, L('물어본 곳을 찾을 수 없거나 볼 권한이 없어요.', "The place asked about can't be found, or you can't see it."), 'not_found')
 
 // what a screen may send → {kind, id?, project?}
 export function clean(x) {

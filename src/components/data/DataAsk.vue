@@ -36,7 +36,7 @@ defineExpose({ focus: () => box.value?.focus() })
 
 <template>
   <section class="qa" :class="{ small }" aria-label="회사 일과 자료에 대해 물어보기" data-testid="data-questions">
-    <p v-if="scope && name" class="note in" data-testid="data-ask-scope"><span>{{ scope.project ? '이 프로젝트의 건에서 찾아요:' : '이 프로세스의 건에서 찾아요:' }}</span> <b data-no-i18n>{{ name }}</b></p>
+    <p v-if="scope && name" class="note of" data-testid="data-ask-scope"><span>{{ scope.project ? '이 프로젝트의 건에서 찾아요:' : '이 프로세스의 건에서 찾아요:' }}</span> <b data-no-i18n>{{ name }}</b></p>
     <form class="q" @submit.prevent="ask(text, false)"><input ref="box" v-model="text" maxlength="500" enterkeyhint="send" autocomplete="off" :placeholder="scope ? '이 건들에 대해 물어보세요' : '회사 일과 자료에 대해 물어보세요'" :aria-label="scope ? '이 건들에 대해 물어보세요' : '회사 일과 자료에 대해 물어보세요'" data-testid="data-question" /><button class="b main press" :disabled="!text.trim()" data-testid="data-question-go">물어보기</button></form>
     <div v-if="!small" class="un"><template v-if="hints.length"><span class="note">이런 것을 물어보세요</span><div class="hs"><button v-for="h in hints" :key="h.text" class="b sm press" data-testid="data-hint" data-no-i18n @click="ask(h.text)">{{ h.text }}</button></div></template><DataMyAsks ref="mine" @ask="ask" /></div>
     <p class="sr" role="status"><span>{{ waiting }}</span><span data-no-i18n>{{ told }}</span></p>
@@ -45,7 +45,7 @@ defineExpose({ focus: () => box.value?.focus() })
 </template>
 
 <style scoped>
-.qa { margin: 0 0 14px; } .qa.small { margin: 0; } .in { margin: 0 0 8px !important; } .in b { font-weight: 600; color: var(--text-primary); } .q { display: flex; gap: 8px; } .dataview .q input { flex: 1; width: auto; min-width: 0; min-height: 46px !important; border-radius: 23px !important; padding: 10px 18px !important; font-size: 16px !important; background: var(--solid) !important; } .q input::placeholder { color: var(--text-secondary); opacity: 1; } .q .b { min-height: 46px !important; border-radius: 23px !important; padding: 0 20px !important; }
+.qa { margin: 0 0 14px; } .qa.small { margin: 0; } .of { margin: 0 0 8px !important; } .of b { font-weight: 600; color: var(--text-primary); } .q { display: flex; gap: 8px; } .dataview .q input { flex: 1; width: auto; min-width: 0; min-height: 46px !important; border-radius: 23px !important; padding: 10px 18px !important; font-size: 16px !important; background: var(--solid) !important; } .q input::placeholder { color: var(--text-secondary); opacity: 1; } .q .b { min-height: 46px !important; border-radius: 23px !important; padding: 0 20px !important; }
 .un { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; } .un .note { margin: 0; } .hs { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; } .hs .b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .an { margin-top: 10px; } .sd { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; } .dataview .sd h2 { flex: 1; min-width: 0; margin: 6px 0 0; font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
 @media (max-width: 760px) { .un .note { flex: 1; } .hs { order: 1; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; } .hs .b { flex: none; max-width: 86%; } }

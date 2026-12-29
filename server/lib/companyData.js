@@ -1,4 +1,4 @@
-// 채팅과 에이전트가 회사 자료를 묻는 곳(change data-ask-anywhere, design D6 · D7 · D8). 묻는 길은 하나다: lib/sor/ask.js. 여기서는 어디서 묻는지와 누가 읽는지를 정한다.
+// 채팅과 에이전트가 회사 자료를 묻는 곳(change data-ask-anywhere, design D1 · 「채팅과 에이전트」). 묻는 길은 하나다: lib/sor/ask.js. 여기서는 어디서 묻는지와 누가 읽는지를 정한다.
 //   TOOL      처리 방법 판단의 도구(company_data). 어떤 말이 이 물음인지는 그 모델이 고른다. 낱말로 알아보지 않는다
 //   chatTurn  채팅의 한 턴: 계획 카드를 붙들어 두고 묻는다 → {done, msg} 또는 {why}: 회사 자료로는 답할 수 없으니 본래 차례가 맡는다
 //   alone     「내가 볼 수 있는 것까지 보기」: 방이 아니라 그 사람의 채팅에 답한다 · redo 「다시 찾기」

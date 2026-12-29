@@ -1,13 +1,13 @@
 # ADR: 어디서나 회사 자료를 묻고 말로 바로잡기
 
-- 상태: 승인됨 · 2026-12-27 18:10 (PO · 아키텍트. `lite/data-grows-from-questions` 의 설계 하나로 승인받았고 정할 것 1~7 은 모두 추천안이다). 구현 전
+- 상태: 승인됨 · 2026-12-27 18:10 (PO · 아키텍트. `lite/data-grows-from-questions` 의 설계 하나로 승인받았고 정할 것 1~7 은 모두 추천안이다) · 2026-12-29 구현했다. 실제로 만든 것은 「만든 모양」에, 설계와 달라진 것은 「설계와 달라진 것」에 있다
 - 이 문서: 그 설계에서 이 change 의 몫을 **내용을 바꾸지 않고** 옮긴 것이다. 2026-12-28 에 용어(테이블 · 행 · 열)와 글을 다듬었다. 결정 번호(D1~D14)도 그대로다. 글 속의 「이 change」와 「묶음 1 · 2 · 3」은 나누기 전의 이름이다. 묶음 1은 `data-grows-from-questions`, 묶음 2는 `data-ask-anywhere`, 묶음 3은 `data-ai-columns` 다
 - 여기에 없는 결정: D9 · D10 · D11 · D14 와 묶음 1에서 실제로 만든 것은 `data-grows-from-questions` 의 design 에 있다
 - 작업 보드: `lite/data-ask-anywhere`
 
 `data-ai-columns` 의 몫(D4 · D6, AI 열과 채우기)이 글에 함께 나오는 곳은 그대로 두었다. 그 부분은 거기서 만든다.
 
-구현을 시작할 때 묶음 1의 실제 코드와 record.md 를 먼저 읽고 이름을 맞춘다. 예를 들어 글의 `sor/originals.js` 가운데 원본의 값을 꺼내는 일은 이미 `sor/origin.js` 와 `sor/coverage.js` 에 있다.
+이름은 만든 코드에 맞췄다. 원본에 **적힌 값**을 꺼내는 일은 묶음 1의 `sor/origin.js` 와 `sor/coverage.js` 에 있고, 건의 **글**을 모델에게 읽히는 일이 `sor/originals.js` 다.
 
 ## 기존 설계와의 관계
 
@@ -33,6 +33,207 @@
 - **이어 씀** · `openspec/changes/archive/2026-12-24-process-kanban-sales-example/design.md` 「Decisions」 · 그때: 보드는 엔진의 기록을 읽기만 하고, 보이는 건은 인스턴스 화면과 같은 규칙으로 정했다. 보드만의 권한은 두지 않았다. → 버린 안: 보드가 자기 카드와 실행을 따로 갖는 안은 건의 원천이 둘이 되어 PO 결정으로 뺐다. → 이번: 보드에서 물어도 같은 규칙으로 볼 수 있는 건만 세고 읽는다. 보드 목록은 최근 500건까지만 보이므로, 답은 목록이 아니라 건을 직접 세어 낸다. → 그때 까닭: 보안 규칙을 두 벌 두지 않는다는 까닭이 지금도 맞다. 원본의 글까지 모델에게 주게 되므로 더 중요해진다.
 - **이어 씀** · `openspec/changes/archive/2026-12-26-process-board-case-flow/design.md` 「D14 할 일을 읽고 내는 규칙」 · 그때: 할 일의 내용은 그 건을 볼 수 있는 사람이 읽고, 제출은 맡은 사람만 한다. 칸의 이름표는 모델이 아니라 정의가 정한다(D10). → 버린 안: 읽고 내는 길마다 권한을 따로 확인하는 안은 버렸다. → 이번: 건의 화면에서 묻고 원본을 읽을 때도 같은 확인을 쓴다. 출처와 옮겨 간 칸은 정의가 정한 칸으로 가리키고, 정의에 없는 글은 원본 읽기가 맡는다. → 그때 까닭: 까닭이 지금도 맞다. 확인이 한 곳이어야 건의 화면에서 볼 수 없는 내용이 답으로 새지 않는다.
 - **이어 씀** · `openspec/changes/archive/2026-12-12-router-short-answers/design.md` 「3. 계획 카드 — `answeredHere` 와 `talk` 보류」 · 그때: 그 자리에서 답할 말로 읽히면 계획을 바로 보이지 않고, 누가 맡을지 정해진 뒤에 보인다. 바로 답하면 계획은 끝까지 나오지 않는다. → 버린 안: 모든 계획을 판단 뒤로 미루는 안은 계획이 쓸모 있는 요청까지 늦어져 버렸다. → 이번: 자료를 묻는 말도 같은 방식으로 계획을 감춘다. 원본을 읽는 동안에는 그 자리에 몇 건을 읽었는지와 「멈추기」를 보인다. → 그때 까닭: 계획이 잠깐 떴다 사라지는 것을 막는다는 까닭이 지금도 맞다.
+
+## 만든 모양
+
+2026-12-29 에 구현하며 적었다. 기준은 그날의 main(묶음 1이 병합된 뒤)이다. 아래 D 번호의 결정은 그대로 따랐다.
+
+### 무엇이 어디에 있나
+
+| 하는 일 | 실제 파일 | 상태 | 결정 |
+|---|---|---|---|
+| 묻는 길: 말과 범위를 받아 계획을 받고, 세거나 읽히고, 물은 말을 적는다 | `server/lib/sor/ask.js` | 기존에 더함 | D1 · D13 |
+| 범위와 방: 모두 · 프로세스 · 프로젝트 · 건. 방이면 모두가 볼 수 있는 건과 열 | `server/lib/sor/scope.js` | 새로 | D1 |
+| 견주기: 물음에 쓰는 열마다 빠진 건 · 사람이 뺀 것 · 고친 값 | `server/lib/sor/coverage.js` | 기존에 더함 | D2 |
+| 원본의 적힌 값과 「건」 · 「단계」 | `server/lib/sor/origin.js` | 기존에 더함 | D1 · D5 |
+| 건의 글: 지운 값을 빼고, 파일의 글까지 모아, 모델에게 건마다의 값을 받는다 | `server/lib/sor/originals.js` | 새로 | D3 |
+| 읽기의 차례: 줄 · 임대 · 멈추기 · 다시 찾기 | `server/lib/sor/reading.js` | 새로 | D3 |
+| 읽기만 하는 서버(고를 때만) | `server/workers/dataReads.js` | 새로 | 「여러 사용자 · 여러 대일 때」 |
+| 답을 글로 | `server/lib/sor/tell.js` | 새로 | 「채팅과 에이전트」 |
+| 채팅 · 방 · 에이전트가 묻는 곳 | `server/lib/companyData.js` | 새로 | 「채팅과 에이전트」 |
+| 모아 보는 테이블: 만들기 · 고치기 · 치우기 · 올리기 · 되돌리기 | `server/lib/sor/gather.js` | 새로 | D12 |
+| 사람이 고치거나 지우거나 뺀 값 | `server/lib/sor/grown.js` 와 집의 `_sys.grown_values` | 새로 | D12 |
+| 자료가 온 곳: 보기 · 바꾸기 · 되돌리기 · 옮겨 간 칸 | `server/lib/sor/source.js` | 새로 | D7 · D8 |
+| 회사 테이블에서 지운 행 다시 넣기 | `server/lib/sor/putback.js` | 새로 | D12 |
+| 말로 하기: 묻는 말은 `ask` 로, 모으기 · 만들기 · 바로잡기는 미리 보기로 | `server/lib/sor/talk.js` | 기존에 더함 | D1 · D7 |
+| 화면 | `src/components/data/`(`DataSource` · `DataSourcePlan` · `DataGather` · `DataGathered` · `DataCell` · `DataBind` · `DataTaken` · `DataList` · `DataChatAnswer`) · `BoardView.vue` · `WorkPanel.vue` · `TurnPlanCard.vue` | 새로 / 기존에 더함 | D7 · D12 |
+| 걷어 낸 것 | `src/components/data/DataSetup.vue` 와 그 링크, 모델이 답하지 못할 때의 기본 설계 | 지움 | D7 |
+
+### 설계와 달라진 것
+
+- **읽는 서버를 따로 띄우는 길을 먼저 만들었다.** 설계는 앱 서버에서 시작하고 기준을 넘으면 옮긴다고 했다. 기본은 그대로 앱 서버가 읽는다. 옮길 때 코드를 고치지 않게 `workers/dataReads.js` 와 `PRO_SOR_READ_WORKER=off` 를 함께 넣었다.
+- **`pdfPageJobs.js` 와 코드를 합치지 않았다.** 저쪽에는 파일의 사본과 다시 하기, 남겨 둔 답이 있고, 이쪽에는 물음을 지우면 함께 없어지는 일감과 「앞에 몇」이 있다. 합치면 다른 점만 매개변수로 남는다. 자리를 맡는 방법(잠금 · 임대 · 늘리기)만 같은 꼴로 두었다.
+- **읽은 답을 다시 쓰는 때는 10분뿐이다.** 같은 사람이 같은 범위에서 같은 말을 다시 물으면 읽던 것을 이어 기다리고, 끝난 지 10분 안이면 그 답을 준다. 「다시 찾기」는 적어 둔 계획으로 다시 읽어 모델에게 계획을 다시 묻지 않는다.
+- **출처 바꾸기는 지난 건의 값까지 함께 바꾼다.** 집과 Lite 데이터베이스가 나뉘어 있어 한 트랜잭션이 되지 않는다. Lite 의 잠금 안에서 집의 값을 먼저 바꾸고 이음의 새 판을 적는다. 그 사이에 멈추면 값 몇 개가 새 출처의 것인데 이음은 옛 것일 수 있다. 다시 누르면 같은 결과가 된다. 새 출처에 값이 없는 건은 비며, 몇 건인지 미리 보기에서 먼저 말한다. 사람이 고친 값, 꼭 채울 열은 바뀌지 않는다.
+- **건의 이름도 말로 고른다.** `keep-title-on-moved-binding` 이 고르는 화면에 넣은 「건 이름」은 화면이 없어지며 갈 곳이 없어졌다. 「제목은 건 이름으로 해 줘」라고 하면 된다.
+- **모델이 답하지 못하면 기본 설계로 만들지 않는다.** 까닭과 다시 하기만 보인다. 사람이 칸마다 손볼 화면이 없는데 짐작한 설계를 켜면 바로잡을 일이 더 많다.
+- **이어지지 않은 칸은 SQL 로 한 번 닫고, 서버도 보이지 않는다.** 배포하는 사이에 옛 서버가 새로 물은 것까지 가리려는 것이다.
+- **읽어 낸 답은 통계로 저장하지 못한다.** 저장하면 열 때마다 글을 다시 읽거나 옛 답을 보여야 한다. 그 값을 남기는 것은 다음 change(`data-ai-columns`)의 AI 열이다.
+- **여기에 넣지 않은 것**: AI 열 · `pro_sor_grown` · `sor/grow.js` · 기준 바꾸기 · 저절로 만들기 · 검산. 본문에 함께 나오는 곳은 그 change 의 몫이다.
+
+### 구조
+
+상자마다 이름 앞에 `[기존]` · `[기존에 더함]` · `[새로]` 를 적었다.
+
+```mermaid
+classDiagram
+  class screens["[기존에 더함] DataView · BoardView · WorkPanel"]
+  class chat["[기존에 더함] agent.js · turnPlan.js · mcp/team.js"]
+  class company["[새로] companyData.js"]
+  class workjs["[기존에 더함] boards/work.js"]
+  class ask["[기존에 더함] sor/ask.js"]
+  class scope["[새로] sor/scope.js"]
+  class stats["[기존에 더함] sor/stats.js · query.js"]
+  class coverage["[기존에 더함] sor/coverage.js · origin.js"]
+  class reading["[새로] sor/reading.js"]
+  class originals["[새로] sor/originals.js"]
+  class worker["[새로] workers/dataReads.js"]
+  class talk["[기존에 더함] sor/talk.js"]
+  class source["[새로] sor/source.js"]
+  class gather["[새로] sor/gather.js"]
+  class putback["[새로] sor/putback.js"]
+  class grown["[새로] sor/grown.js"]
+  class outbox["[기존에 더함] sor/outbox.js"]
+  class records["[기존] 건 · 할 일 · 산출물"]
+  class tables["[기존] 회사 테이블"]
+  class values["[새로] _sys.grown_values"]
+  class questions["[기존에 더함] pro_sor_questions"]
+  class queries["[기존에 더함] pro_sor_queries"]
+  class changes["[기존에 더함] pro_sor_changes"]
+  class bindings["[기존] pro_sor_bindings"]
+  screens --> ask : 화면의 범위로 묻기
+  screens --> talk : 말로 하기
+  screens --> workjs : 건의 화면
+  workjs --> company : 그 건에 묻기
+  chat --> company : 도구 하나
+  company --> ask : 사람과 방을 정해
+  talk --> ask : 묻는 말
+  talk --> gather : 모아 달라는 말
+  talk --> source : 출처를 고치는 말
+  ask --> scope : 누가 볼 수 있나
+  ask --> stats : 세기
+  ask --> reading : 글을 읽어야 할 때
+  stats --> coverage : 다 찼나
+  coverage --> records : 적힌 값
+  coverage --> tables : 정리된 값
+  coverage --> grown : 고친 값 겹치기
+  worker --> reading : 따로 띄울 때
+  reading --> questions : 줄 · 임대 · 답
+  reading --> originals : 건마다의 값
+  reading --> stats : 읽은 값으로 세기
+  originals --> records : 글과 파일
+  originals --> grown : 지운 값 빼기
+  gather --> queries : 정의
+  gather --> grown : 고치기 · 지우기
+  gather --> outbox : 올린 뒤 채우기
+  grown --> values : 정해진 함수로만
+  outbox --> grown : 고친 값 옮기기
+  outbox --> tables : 끝난 단계의 값
+  source --> bindings : 새 판
+  source --> tables : 지난 건의 값
+  source --> changes : 되돌릴 기록
+  putback --> tables : 지운 행 다시 넣기
+  putback --> changes : 기록
+  style records fill:#fff,stroke:#667,color:#223,stroke-width:1px
+  style tables fill:#fff,stroke:#667,color:#223,stroke-width:1px
+  style bindings fill:#fff,stroke:#667,color:#223,stroke-width:1px
+  style screens fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style chat fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style workjs fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style ask fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style stats fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style coverage fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style talk fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style outbox fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style questions fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style queries fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style changes fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style company fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style scope fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style reading fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style originals fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style worker fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style source fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style gather fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style putback fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style grown fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style values fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+```
+
+#### 그림 설명
+
+**무엇을 보나.** 묻는 곳이 늘어도 세는 길이 하나인지, 그리고 말로 고친 것이 어디에 적히는지 본다. 가운데의 `sor/ask.js` 부터 보면 된다. 왼쪽 위의 화면과 채팅은 모두 여기로 모인다. 오른쪽 아래는 값과 정의가 있는 곳이다.
+
+| 이름 | 무엇인가 | 상태 | 실제 이름 |
+|---|---|---|---|
+| DataView · BoardView · WorkPanel | 데이터 화면, 프로세스 보드의 「묻기」, 건의 화면의 「질문하기」 | 기존에 더함 | `src/views/DataView.vue` · `src/views/BoardView.vue` · `src/components/board/WorkPanel.vue` |
+| agent.js · turnPlan.js · mcp/team.js | 채팅의 처리 방법 판단, 앞에 보이는 계획, 에이전트의 팀 도구. 회사 자료 도구를 하나씩 더했다 | 기존에 더함 | `server/lib/agent.js` · `server/lib/turnPlan.js` · `server/mcp/team.js` |
+| companyData.js | 채팅과 에이전트가 어디서 묻고 누가 읽는지 정한다 | 새로 | `server/lib/companyData.js` |
+| boards/work.js | 건의 화면의 물음을 받는다. 값과 셈이면 묻는 길로 보내고 까닭이면 글로 답한다 | 기존에 더함 | `server/lib/boards/work.js` |
+| sor/ask.js | 묻는 길. 계획을 받아 세거나 읽힌다 | 기존에 더함 | `server/lib/sor/ask.js` |
+| sor/scope.js | 묻는 범위와 방 사람 모두가 볼 수 있는 것을 정한다 | 새로 | `server/lib/sor/scope.js` |
+| sor/stats.js · query.js | 계획을 검사해 SQL 로 바꾸고 센다. 읽은 값도 같은 곳에서 센다 | 기존에 더함 | `server/lib/sor/stats.js` · `server/lib/sor/query.js` |
+| sor/coverage.js · origin.js | 다 찼는지 견주고, 원본에 적힌 값을 꺼내 고친 값을 겹친다 | 기존에 더함 | `server/lib/sor/coverage.js` · `server/lib/sor/origin.js` |
+| sor/reading.js | 읽기의 줄 서기. 자리 · 임대 · 멈추기 · 다시 찾기 | 새로 | `server/lib/sor/reading.js` |
+| sor/originals.js | 건의 글과 파일을 모아 모델에게 읽힌다. 지운 값은 먼저 뺀다 | 새로 | `server/lib/sor/originals.js` |
+| workers/dataReads.js | 읽기만 하는 서버. 띄우지 않으면 앱 서버가 읽는다 | 새로 | `server/workers/dataReads.js` |
+| sor/talk.js | 「말로 하기」. 말을 묻기 · 모으기 · 만들기 · 바로잡기로 가른다 | 기존에 더함 | `server/lib/sor/talk.js` |
+| sor/source.js | 열마다 어디서 왔는지 보이고, 말로 바꾸고, 되돌린다 | 새로 | `server/lib/sor/source.js` |
+| sor/gather.js | 모아 보는 테이블 | 새로 | `server/lib/sor/gather.js` |
+| sor/putback.js | 회사 테이블에서 사람이 지운 행을 다시 넣는다 | 새로 | `server/lib/sor/putback.js` |
+| sor/grown.js | 고친 값 · 지움 · 뺀 표시를 읽고 쓰고, 원본에 겹친다 | 새로 | `server/lib/sor/grown.js` |
+| sor/outbox.js | 끝난 단계의 값을 회사 테이블에 넣는다. 올린 테이블이면 고친 값과 뺀 표시를 함께 옮긴다 | 기존에 더함 | `server/lib/sor/outbox.js` |
+| 건 · 할 일 · 산출물 | 프로세스가 적은 원본. 이 기능은 읽기만 한다 | 기존 | `bpm_proc_inst` · `todolist` · `pro_po_cases` |
+| 회사 테이블 | 회사마다의 실제 테이블 | 기존 | `<회사 스키마>` 안의 테이블 |
+| _sys.grown_values | 고친 값 · 지움 · 뺀 표시. 고치지 않은 원본의 값은 없다 | 새로 | `<회사 스키마>_sys.grown_values`(`provision.js` 가 만든다) |
+| pro_sor_questions | 물은 말. 읽기의 일감도 이 행이다 | 기존에 더함 | 테이블 `pro_sor_questions` 의 `read_` 열 열셋 |
+| pro_sor_queries | 저장한 통계와 모아 보는 테이블의 정의 | 기존에 더함 | 테이블 `pro_sor_queries` 의 `gathered` · `raised_to` · `raised_change` |
+| pro_sor_changes | 「바뀐 기록」. 종류 `links`(출처)와 `row`(다시 넣은 행)를 더했다 | 기존에 더함 | 테이블 `pro_sor_changes` |
+| pro_sor_bindings | 이음의 판. 어느 단계의 무엇이 어느 열로 가는지 | 기존 | 테이블 `pro_sor_bindings` |
+
+`sor/` 는 `server/lib/sor/` 를, `_sys` 는 회사마다의 시스템 기록용 스키마 `<회사 스키마>_sys` 를 줄인 것이다. `sor` 는 system of record 의 앞 글자다.
+
+**흐름과 관계.**
+
+- **묻기**: 화면은 범위를 함께 보내고, 채팅과 에이전트는 `companyData.js` 가 방의 사람을 찾아 보낸다. `ask.js` 는 `scope.js` 로 볼 수 있는 것을 먼저 정한다. 모델에게는 그 안의 이름만 준다.
+- **세기**: `stats.js` 가 `coverage.js` 로 빠진 건을 찾아 원본에 적힌 값으로 채우고, `grown.js` 의 고친 값을 겹쳐 센다. 어느 길로 물어도 겹치는 곳은 하나다.
+- **읽기**: `reading.js` 가 물음의 행을 줄에 세운다. 자리가 나면 `originals.js` 가 글을 모아 모델에게 읽히고, 셈은 다시 `stats.js` 가 한다. 물음을 지우면 행이 없어지므로 읽던 서버가 스스로 멈춘다.
+- **모으기**: `gather.js` 는 정의만 적는다. 값을 고치면 `grown.js` 가 집의 정해진 함수로 적는다. 회사 테이블로 올리면 `outbox.js` 가 행을 채우며 고친 값을 옮긴다.
+- **바로잡기**: `source.js` 는 새 판의 이음과 지난 건의 값을 바꾸고 `pro_sor_changes` 에 되돌릴 기록을 남긴다.
+- **실패하면**: 집에 닿지 않으면 건과 단계의 상태만 답하고 적힌 값은 답하지 않는다. 읽던 서버가 죽으면 임대 30초 뒤 「끝까지 읽지 못했다」가 되고 「다시 찾기」가 보인다.
+
+**왜 이렇게.** 세는 곳이 하나여야 어디서 물어도 수가 같다(D1). 고친 값만 따로 두면 원본을 베끼지 않고도 고칠 수 있다(D12).
+
+### 읽기 하나의 상태
+
+```mermaid
+stateDiagram-v2
+  [*] --> wait : 물음을 줄에 세운다
+  wait --> run : 자리가 나면 서버가 맡는다
+  wait --> stopped : 사람이 멈추거나 화면을 닫는다
+  run --> done : 읽고 세었다
+  run --> stopped : 사람이 멈춘다
+  run --> failed : 임대가 끊기거나 모델이 답하지 않는다
+  stopped --> wait : 다시 찾기
+  failed --> wait : 다시 찾기
+  done --> [*] : 하루 뒤 읽은 값을 지운다
+```
+
+#### 그림 설명
+
+**무엇을 보나.** 글을 읽는 물음 하나가 어디까지 갔는지, 숫자가 언제 나오는지 본다. 숫자가 나오는 곳은 `done` 하나다. 이 상태는 모두 `[새로]` 만든 열 `pro_sor_questions.read_state` 의 값이다.
+
+| 이름 | 무엇인가 | 상태 | 실제 이름 |
+|---|---|---|---|
+| wait | 줄 서 있다. 화면에는 앞에 몇 개가 있는지 보인다 | 새로 | `read_state = 'wait'` |
+| run | 읽는 중이다. 화면에는 몇 건 가운데 몇 건인지 보인다 | 새로 | `read_state = 'run'`. 맡은 서버는 `read_by`, 임대는 `read_until` |
+| done | 다 읽고 세었다. 200건이나 90초를 넘긴 것도 여기이며, 첫 줄에 몇 건을 읽었는지 적는다 | 새로 | `read_state = 'done'`. 답은 `read_result` |
+| stopped | 사람이 멈췄다. 읽다 만 수를 보이지 않는다 | 새로 | `read_state = 'stopped'` |
+| failed | 끝까지 읽지 못했다. 까닭을 보인다 | 새로 | `read_state = 'failed'`, 까닭은 `read_why` |
+
+**흐름과 관계.** 자리는 한 사람 하나, 회사 셋, 설치 전체 서른이다. 서버들이 같은 잠금 안에서 세므로 서버가 늘어도 수가 같다. 맡은 서버는 10초마다 임대를 30초 늘린다. 끊긴 읽기는 저절로 잇지 않는다. 기다리는 사람이 있으면 「다시 찾기」로 스스로 정한다. 채팅과 에이전트의 물음은 화면을 떠나도 이어 읽는다.
+
+**왜 이렇게.** 일감을 물음의 행 하나로 두면 물음을 지울 때 읽기와 읽은 값이 함께 없어진다(D3).
 
 ## 2분 안에 읽기
 
@@ -464,26 +665,26 @@ PO 가 이 설계를 승인하면 위 일곱은 모두 추천안대로 정한 �
 
 ```mermaid
 flowchart TD
-  Q["[새로] 물음 · sor/ask.js"] --> M["[기존] 회사의 모델: 정의 · 원천 · 방법"]
-  M --> C{"[새로] 서버의 검사"}
-  C -->|목록에 없는 이름 · 볼 수 없는 것 · 되물어도 읽기| N["[새로] 답하지 못한다고 말한다"]
+  Q["[기존에 더함] 물음 · sor/ask.js"] --> M["[기존] 회사의 모델: 정의 · 원천 · 방법"]
+  M --> C{"[기존에 더함] 서버의 검사"}
+  C -->|목록에 없는 이름 · 볼 수 없는 것 · 되물어도 읽기| N["[기존] 답하지 못한다고 말한다"]
   C -->|수 · 날짜 · 고르기뿐인데 읽기 · 한 번 되묻기| M
   C -->|그대로| S["[기존에 더함] sor/query.js: SQL 로 센다"]
   C -->|계산| S
   C -->|읽기| R["[새로] sor/originals.js: 건마다 모델이 읽는다"]
-  R --> S2["[새로] 서버가 계산하고 센다"]
-  R -->|두 번 물음| G["[새로] 작업 파드 sor/grow.js: 같은 정의로 채운다"]
-  G --> V["[새로] _sys.grown_values"]
+  R --> S2["[기존에 더함] sor/stats.js: 읽은 값으로 센다"]
+  R -->|두 번 물음| G["[다음 change] 작업 파드: 같은 정의로 채운다"]
+  G --> V["[다음 change] AI 가 나눈 값"]
   V -->|검산이 맞으면 다음 물음부터| S
-  style Q fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style Q fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
   style M fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style C fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style N fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style C fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style N fill:#fff,stroke:#667,color:#223,stroke-width:1px
   style S fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
   style R fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style S2 fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style G fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style V fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
+  style S2 fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
+  style G fill:#f2f2f2,stroke:#999,color:#223,stroke-width:1px,stroke-dasharray:3
+  style V fill:#f2f2f2,stroke:#999,color:#223,stroke-width:1px,stroke-dasharray:3
 ```
 
 #### 그림 설명
@@ -492,15 +693,15 @@ flowchart TD
 
 | 이름 | 무엇인가 | 상태 | 실제 이름 |
 |---|---|---|---|
-| 물음 · sor/ask.js | 어디서 물어도 모이는 묻는 길 | 새로 | `server/lib/sor/ask.js` |
+| 물음 · sor/ask.js | 어디서 물어도 모이는 묻는 길 | 기존에 더함 | `server/lib/sor/ask.js` |
 | 회사의 모델 | 정의 · 원천 · 방법을 한 번에 낸다. 스크립트나 SQL 은 내지 않는다 | 기존 | `server/lib/llm.js` 로 부른다 |
-| 서버의 검사 | 이름과 권한, 칸의 종류와 방법이 맞는지 본다 | 새로 | `sor/query.js` 의 `check` 에 더하는 검사 |
-| 답하지 못한다고 말한다 | 까닭을 적고 끝낸다. 채팅에서는 에이전트가 이어받을 수 있고, 그때의 숫자에는 회사 자료에서 센 값이 아니라고 적는다 | 새로 | `sor/ask.js` 안 |
+| 서버의 검사 | 이름과 권한, 칸의 종류와 방법이 맞는지 본다. 읽을 것의 검사를 더했다 | 기존에 더함 | `sor/query.js` 의 `check` · `sor/originals.js` 의 `check` · `sor/stats.js` 의 `fits` |
+| 답하지 못한다고 말한다 | 까닭을 적고 끝낸다. 채팅에서는 에이전트가 이어받을 수 있고, 그때의 숫자에는 회사 자료에서 센 값이 아니라고 적는다 | 기존 | `sor/ask.js` 안 |
 | sor/query.js | 계획을 SQL 로 만들어 읽기만 하는 코드. 계산을 더한다 | 기존에 더함 | `server/lib/sor/query.js` |
-| sor/originals.js | 건의 글을 모델에게 읽혀 값을 받는다 | 새로 | `server/lib/sor/originals.js`(이름은 예정) |
-| 서버가 계산하고 센다 | 읽은 사실에 남은 계산을 하고 수를 센다 | 새로 | `sor/ask.js` 안 |
-| 작업 파드 sor/grow.js | 뒤에서 채우는 고정된 코드. 에이전트가 아니다 | 새로 | `server/workers/sorGrow.js` 가 부르는 `server/lib/sor/grow.js`(이름은 예정) |
-| _sys.grown_values | 읽어서 얻은 값을 건마다 한 행으로 두는 테이블 | 새로 | `<회사 스키마>_sys.grown_values` |
+| sor/originals.js | 건의 글을 모델에게 읽혀 값을 받는다 | 새로 | `server/lib/sor/originals.js`. 차례는 `server/lib/sor/reading.js` |
+| sor/stats.js: 읽은 값으로 센다 | 읽은 값을 열 하나로 보고, 남은 계산을 하고 수를 센다 | 기존에 더함 | `server/lib/sor/stats.js` 의 `run` |
+| 작업 파드 | 뒤에서 채우는 고정된 코드. 에이전트가 아니다 | 다음 change | `data-ai-columns` 에서 만든다 |
+| AI 가 나눈 값 | 읽어서 얻은 값을 건마다 한 행으로 둔다. 이 change 의 `_sys.grown_values` 에는 사람이 고친 것만 있다 | 다음 change | `<회사 스키마>_sys.grown_values` 에 더한다 |
 
 **흐름과 관계.**
 
@@ -514,162 +715,19 @@ flowchart TD
 
 ## 그림
 
-이 문서의 그림은 상자마다 이름 앞에 셋 가운데 하나를 적었다. 기준은 2026-12-27 의 main 이다. 색을 보지 않아도 가릴 수 있다.
+구조 그림과 읽기의 상태는 「만든 모양」에 있다. 앞의 구조 그림은 만들기 전의 것이라 그것으로 바꿨다. 여기에는 물음 하나에 답하는 차례만 둔다. 상태의 기준은 2026-12-29 의 main 이다.
 
 - **[기존]** 지금 있고 고치지 않는다(흰 바탕, 가는 실선)
 - **[기존에 더함]** 지금 있는 파일이나 테이블에 기능을 더한다(파란 바탕, 굵은 실선)
-- **[새로]** 이 change 가 새로 만든다(노란 바탕, 점선). 묶음 1의 파일(`ask.js` · `coverage.js` 등)은 만들었고 이름이 실제와 같다. 묶음 2 · 3의 파일은 예정이다
-
-`_sys` 는 회사마다의 시스템 기록용 스키마다(D2 첫머리). `sor/` 는 `server/lib/sor/` 를 줄인 것이다.
-
-```mermaid
-classDiagram
-  class DataView["[기존에 더함] DataView.vue · DataTalk.vue"]
-  class BoardView["[기존에 더함] BoardView.vue"]
-  class WorkPanel["[기존에 더함] WorkPanel.vue"]
-  class workjs["[기존에 더함] boards/work.js"]
-  class agentjs["[기존에 더함] agent.js · turnPlan.js"]
-  class teamjs["[기존에 더함] mcp/team.js"]
-  class ask["[새로] sor/ask.js"]
-  class coverage["[새로] sor/coverage.js"]
-  class originals["[새로] sor/originals.js"]
-  class grow["[새로] sor/grow.js"]
-  class plan["[기존에 더함] sor/query.js"]
-  class outbox["[기존에 더함] sor/outbox.js"]
-  class company["[기존] 회사 테이블"]
-  class records["[기존] 건 · 할 일 · 산출물"]
-  class queries["[기존에 더함] pro_sor_queries"]
-  class questions["[새로] pro_sor_questions"]
-  class grown["[새로] pro_sor_grown"]
-  class hints["[새로] pro_sor_hints"]
-  class changes["[기존에 더함] pro_sor_changes"]
-  class values["[새로] _sys.grown_values"]
-  class erased["[기존] _sys.erased"]
-  class cases["[기존] _sys.cases"]
-  class bindings["[기존] pro_sor_bindings"]
-  class waiting["[기존] pro_sor_issues · pro_sor_outbox"]
-  DataView --> ask : 모든 건
-  BoardView --> ask : 그 프로세스의 건
-  WorkPanel --> workjs : 질문하기 · 대화창
-  workjs --> ask : 그 건
-  agentjs --> ask : 채팅
-  teamjs --> ask : 에이전트의 도구
-  ask --> plan : 조회 계획과 SQL
-  ask --> coverage : 다 찼는지 견주기
-  ask --> originals : 글을 읽어야 할 때
-  ask --> questions
-  coverage --> records : 있어야 할 건
-  coverage --> company : 들어 있는 건
-  coverage --> values : AI 열의 빈 건 · 뺀 것
-  coverage --> cases : 건과 행의 짝
-  coverage --> waiting : 확인할 것 · 기다리는 값
-  plan --> company : 읽기 전용
-  plan --> records : 건 · 단계 · 적힌 값
-  plan --> values : 읽기 전용
-  workjs --> originals : 지운 값 빼기
-  plan --> originals : 고친 값 겹치기 · 지운 값 빼기
-  originals --> values : 고친 값 · 지운 값 · 뺀 것
-  originals --> erased : 회사 테이블에서 지운 값
-  originals --> cases : 지운 행이 어느 건인지
-  originals --> bindings : 지운 열이 어느 단계의 칸인지
-  originals --> records
-  originals --> grown : 후보
-  queries --> plan : 저장한 통계 · 모아 보는 테이블
-  ask --> hints : 물어볼 만한 것
-  grow --> originals : 건의 글 읽히기
-  grow --> changes : 저절로 한 일
-  grow --> grown
-  grow --> values : 건마다의 값
-  outbox --> records : 뒤따라 읽기
-  outbox --> company
-  outbox --> values : 지움 · 뺀 것 · 고친 값
-  outbox --> erased : 지운 값은 다시 넣지 않음
-  outbox --> cases : 건과 행의 짝 적기
-  outbox --> waiting : 기다리는 값 · 넣지 못한 값
-  style company fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style records fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style erased fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style cases fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style bindings fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style waiting fill:#fff,stroke:#667,color:#223,stroke-width:1px
-  style DataView fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style BoardView fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style WorkPanel fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style workjs fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style agentjs fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style teamjs fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style plan fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style outbox fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style changes fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style queries fill:#e8eefc,stroke:#3355aa,color:#223,stroke-width:4px
-  style ask fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style coverage fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style originals fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style grow fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style questions fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style hints fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style grown fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-  style values fill:#fff3d6,stroke:#a06000,color:#223,stroke-width:3px,stroke-dasharray:6
-```
-
-#### 그림 설명
-
-**무엇을 보나.** 회사 자료를 묻는 화면과 도구가 어디로 모이고, 답을 만들 때 무엇을 읽고 쓰는지 본다. 가운데의 `sor/ask.js` 부터 보면 된다. 다섯 곳에서 물어도 여기 하나로 모인다. 위쪽은 묻는 곳, 아래쪽은 자료가 있는 곳이다.
-
-앞의 그림에 있던 WorkAsk · ChatRouter · AgentTool 은 그림에서만 붙인 이름이었고 코드에 없다. 실제 파일로 바꾸었다. WorkAsk 는 `WorkPanel.vue` 와 `boards/work.js`, ChatRouter 는 `agent.js` 와 `turnPlan.js`, AgentTool 은 `mcp/team.js` 다.
-
-| 이름 | 무엇인가 | 상태 | 실제 이름 |
-|---|---|---|---|
-| DataView.vue · DataTalk.vue | 데이터 화면과 그 안의 「말로 하기」 칸. 맨 위에 묻는 곳을 더한다 | 기존에 더함 | `src/views/DataView.vue` · `src/components/data/DataTalk.vue` |
-| BoardView.vue | 프로세스 보드. 「묻기」와 최근 순서를 더한다 | 기존에 더함 | `src/views/BoardView.vue` |
-| WorkPanel.vue (앞의 WorkAsk 가운데 화면) | 건 하나의 화면. 「질문하기」 단추와, 내 차례일 때의 대화창이 여기 있다 | 기존에 더함 | `src/components/board/WorkPanel.vue` |
-| boards/work.js (앞의 WorkAsk 가운데 서버) | 그 화면의 물음을 받는다. 지금은 그 건의 단계 글만 읽고 답한다. 값과 셈을 묻는 말이면 묻는 길로 보내는 일을 더한다 | 기존에 더함 | `server/lib/boards/work.js` 의 `ask` |
-| agent.js · turnPlan.js (앞의 ChatRouter) | 채팅에 적은 말을 읽고 도구로 답할지 에이전트에게 맡길지 정하는 곳(처리 방법 판단)과, 할 일 순서를 먼저 보이는 곳. 앞에는 회사 자료 도구 하나를, 뒤에는 회사 자료 질문이면 순서를 보이지 않는 것을 더한다 | 기존에 더함 | `server/lib/agent.js` 의 `routeTurn` 과 도구 목록 `ROUTER_TOOLS` · `server/lib/turnPlan.js` |
-| mcp/team.js (앞의 AgentTool) | 에이전트가 쓰는 도구 서버 `pgpt-team`. 지금은 팀원에게 묻기 등을 준다. 회사 자료를 묻는 도구 하나를 더한다 | 기존에 더함 | `server/mcp/team.js` |
-| sor/ask.js | 묻는 길. 어디서 묻든 여기서 권한을 정하고, 견주고, 답과 출처를 만든다 | 새로 | `server/lib/sor/ask.js` |
-| sor/coverage.js | 답하기 전에 빠진 건이 있는지 견준다 | 새로 | `server/lib/sor/coverage.js` |
-| sor/originals.js | 원본에서 값을 꺼내고, 글이면 모델에게 건마다 읽힌다 | 새로 | `server/lib/sor/originals.js`(이름은 예정) |
-| sor/grow.js | AI 열을 채우고 검산하고 거둔다 | 새로 | `server/lib/sor/grow.js`(이름은 예정) |
-| sor/query.js | 모델이 낸 조회 계획을 검사해 SQL 로 바꾼다. 행 목록, 건과 단계, 고친 값 겹치기를 더한다 | 기존에 더함 | `server/lib/sor/query.js` |
-| sor/outbox.js | 끝난 단계를 뒤따라 읽어 회사 테이블에 넣는다. 지운 값을 빼고 고친 값을 옮기는 일을 더한다 | 기존에 더함 | `server/lib/sor/outbox.js` |
-| 회사 테이블 | 회사마다의 스키마에 있는 실제 테이블(고객 · 리드 등) | 기존 | `<회사 스키마>` 안의 테이블. 스키마 이름은 `db.js` 의 `schemaFor` 가 정한다 |
-| 건 · 할 일 · 산출물 | 프로세스가 돌면서 적은 원본 | 기존 | `bpm_proc_inst` · `todolist`(산출물은 `output` 열) · `pro_po_cases` |
-| pro_sor_queries | 저장한 통계의 정의. 모아 보는 테이블의 정의와 치운 때를 더한다 | 기존에 더함 | 테이블 `pro_sor_queries` |
-| pro_sor_changes | 「바뀐 기록」의 목록. AI 열을 만들고 바꾸고 거둔 일을 더한다 | 기존에 더함 | 테이블 `pro_sor_changes` |
-| pro_sor_questions | 물은 말, 걸린 시간, 원본 읽기의 차례 | 새로 | 테이블 `pro_sor_questions` |
-| pro_sor_grown | AI 열의 정의와 상태. 건마다의 값은 없다 | 새로 | 테이블 `pro_sor_grown` |
-| pro_sor_hints | 프로세스마다 모델이 제안한 물어볼 만한 것 넷 | 새로 | 테이블 `pro_sor_hints` |
-| _sys.grown_values | 건마다의 값. AI 가 나눈 값, 사람이 고친 값, 모아 보는 테이블에서 지운 값의 표시, 뺀 행과 뺀 값의 표시만 둔다. 고치지 않은 원본의 값은 두지 않는다 | 새로 | 테이블 `<회사 스키마>_sys.grown_values` |
-| _sys.erased | 회사 테이블에서 사람을 알아볼 값을 지운 표시. 어느 테이블의 어느 행, 어느 열인지와 때만 있고 값은 없다 | 기존 | 테이블 `<회사 스키마>_sys.erased` |
-| _sys.cases | 어느 건이 어느 테이블의 어느 행이 되었는지의 짝. 행을 지워도 짝은 남아, 뺀 행을 알아본다 | 기존 | 테이블 `<회사 스키마>_sys.cases` |
-| pro_sor_bindings | 이음의 판. 어느 단계의 어느 칸이 어느 열로 가는지. 지난 판도 있다 | 기존 | 테이블 `pro_sor_bindings` |
-| pro_sor_issues · pro_sor_outbox | 앞은 「확인할 것」, 뒤는 아직 넣지 못하고 기다리는 단계의 값 | 기존 | 테이블 `pro_sor_issues` · `pro_sor_outbox` |
-
-이름의 앞머리는 이렇다. `sor` 는 system of record(회사 자료의 기준이 되는 곳)를 줄인 것이고 `sor/` 는 `server/lib/sor/` 다. `pro_sor_` 는 Lite 데이터베이스에 있는 회사 자료 기능의 테이블이다. `_sys` 는 회사마다 하나씩 있는 시스템 기록용 스키마 `<회사 스키마>_sys` 를 줄인 것이다. 테이블을 묶는 이름 공간이고 테이블스페이스가 아니다. 스키마는 지금 있고 `grown_values` 만 새로 만든다. 거기에 두는 까닭과 두 계정의 권한은 D2 첫머리에 있다.
-
-묻는 길이 아니라 자료의 모양을 바꾸는 길에 있는 `bind.js` · `change.js` · `provision.js` · `stats.js`(모두 기존에 더함)는 이 그림에서 뺐다. 하는 일은 D7 · D9 · D12 에 있다. 사람이 값을 고치고 지우는 길(`rows.js`, 기존에 더함)과 그것이 적는 집의 변경 기록(`_sys.log`, 기존)도 같은 까닭으로 뺐다. 이 그림은 묻고 답할 때 무엇을 읽는지에 맞췄다. 쓰는 차례는 D12 에 있다.
-
-**흐름과 관계.**
-
-- **묻는 곳 → `ask.js`**: 데이터 화면은 볼 수 있는 모든 건, 보드는 그 프로세스, 건의 화면은 그 건으로 범위를 건다. 채팅과 에이전트의 도구는 방의 사람을 보고 정한다. 건의 화면만 `boards/work.js` 를 거친다. 까닭을 묻는 말은 거기서 지금처럼 답하기 때문이다. 이때도 단계의 글을 모델에게 주기 전에 `originals.js` 의 지운 값 빼기를 쓴다.
-- **`ask.js` → `query.js`**: 모델의 계획을 SQL 로 바꾸어 회사 테이블, 원본, `_sys.grown_values` 를 읽는다. 쓰지 않는다. 원본의 값에 고친 값을 겹치고 지운 값과 뺀 것을 빼는 일은 `originals.js` 의 함수 하나를 부른다. 원본을 바로 세기 전에는 함께 도는 수의 자리를 잡는다(「여러 사용자 · 여러 대일 때」).
-- **`ask.js` → `coverage.js`**: 원본에서 있어야 할 건을, `_sys.cases` 와 회사 테이블에서 들어 있는 건을, `pro_sor_issues` 와 `pro_sor_outbox` 에서 넣지 못했거나 기다리는 값을, `_sys.grown_values` 에서 AI 열이 비었거나 글이 달라진 건과 사람이 뺀 것을 읽어 견준다. 빠졌으면 답에 적거나 원본으로 채운다.
-- **`ask.js` → `originals.js`**: 글을 읽어야 할 때 부른다. 읽히기 전에 지운 값을 뺀다. 읽은 물음은 `pro_sor_grown` 에 후보로 적는다.
-- **지운 값을 아는 길은 둘이다.** 모아 보는 테이블에서 지운 것은 `_sys.grown_values` 에 건 · 단계 · 칸으로 있어 바로 뺀다. 회사 테이블에서 지운 것은 `_sys.erased` 에 행과 열로만 있다. 행은 `_sys.cases` 로 건을, 열은 `pro_sor_bindings` 의 지난 판까지 보아 단계와 칸을 찾아 뺀다. 찾지 못하면 이어진 칸의 값을, 이 기록을 읽을 수 없으면 적힌 칸의 값을 모두 주지 않는다(D3).
-- **`ask.js` → `pro_sor_questions` · `pro_sor_hints`**: 앞에는 물은 말과 걸린 시간을 적고, 물은 사람만 본다. 뒤에는 물어볼 만한 것을 정의가 바뀔 때만 새로 적고 화면을 열 때 읽는다.
-- **`pro_sor_queries` → `query.js`**: 저장한 통계와 모아 보는 테이블을 열면 적어 둔 계획을 다시 돌린다. 결과는 저장하지 않는다.
-- **`grow.js`**: 물음과 따로 뒤에서 돈다. 건의 글은 `originals.js` 로 읽히므로 지운 값을 빼는 규칙이 하나다. 정의와 상태는 `pro_sor_grown` 에, 건마다의 값은 `_sys.grown_values` 에, 저절로 한 일은 `pro_sor_changes` 에 쓴다.
-- **`outbox.js`**: 지금처럼 원본을 읽어 회사 테이블에 넣고, 건과 행의 짝을 `_sys.cases` 에, 넣지 못한 값을 「확인할 것」에 적는다. 넣기 전에 `_sys.erased` 의 지운 값을 빼는 것도 지금과 같다. 여기에 `_sys.grown_values` 의 지운 값 · 뺀 것 · 고친 값을 보는 일을 더한다.
-- **실패하면**: 회사 테이블이나 `_sys` 에 닿지 않으면 프로세스의 상태만 답하고 나머지는 답하지 못한다고 말한다. `grow.js` 가 멈춰도 물음에는 원본에서 답한다.
-
-**왜 이렇게.** 화면마다 따로 답하면 같은 물음에 다른 수가 나온다(D1). 값을 `_sys.grown_values` 한곳에만 두면 원본을 베끼지 않고도 고칠 수 있다(D12).
+- **[새로]** 이 change 가 새로 만든다(노란 바탕, 점선)
+- **[다음 change]** `data-ai-columns` 가 만든다
 
 ### 물음 하나에 답하는 차례
 
 ```mermaid
 sequenceDiagram
   actor U as 사람
-  participant S as [새로] sor/ask.js
+  participant S as [기존에 더함] sor/ask.js
   participant M as [기존] 회사의 모델
   participant T as [기존] 회사 테이블 · [새로] 보조 테이블
   participant R as [기존] 건과 단계의 기록
@@ -700,7 +758,6 @@ sequenceDiagram
     S->>M: 건 묶음과 기준(지운 값은 뺌)
     M-->>S: 건마다의 값
     S->>S: 서버가 센다
-    S->>S: 후보로 적는다
   end
   S-->>U: 12건 · 40건을 모두 읽음 · 출처
   opt 회사 자료에 닿지 않는다
@@ -715,10 +772,10 @@ sequenceDiagram
 | 이름 | 무엇인가 | 상태 | 실제 이름 |
 |---|---|---|---|
 | 사람 | 물은 사람. 화면이나 채팅에서 묻는다 | 기존 | 로그인한 사용자. 앞의 그림의 묻는 곳 다섯 가운데 하나를 쓴다 |
-| sor/ask.js | 묻는 길. 이 그림에서는 그것이 부르는 `query.js` · `coverage.js` · `originals.js` 까지 한 줄로 묶었다 | 새로(`query.js` 는 기존에 더함) | `server/lib/sor/ask.js` |
+| sor/ask.js | 묻는 길. 이 그림에서는 그것이 부르는 `query.js` · `coverage.js` · `originals.js` 까지 한 줄로 묶었다 | 기존에 더함(`originals.js` · `reading.js` 는 새로) | `server/lib/sor/ask.js` |
 | 회사의 모델 | 회사가 쓰는 언어 모델 | 기존 | `server/lib/llm.js` 로 부른다 |
 | 회사 테이블 | 회사마다의 실제 테이블 | 기존 | `<회사 스키마>` 안의 테이블 |
-| 보조 테이블 | AI 열의 값, 사람이 고친 값, 지운 값과 뺀 것의 표시 | 새로(지운 값을 아는 `_sys.erased` · `_sys.cases` 는 기존) | `<회사 스키마>_sys.grown_values` |
+| 보조 테이블 | 사람이 고친 값, 지운 값과 뺀 것의 표시 | 새로(지운 값을 아는 `_sys.erased` · `_sys.cases` 는 기존) | `<회사 스키마>_sys.grown_values` |
 | 건과 단계의 기록 | 원본 | 기존 | `bpm_proc_inst` · `todolist` · `pro_po_cases` |
 
 **흐름과 관계.**
@@ -727,7 +784,7 @@ sequenceDiagram
 2. 모델이 조회 계획을 낸다. 값마다 그대로 쓸지, 계산할지, 글을 읽을지도 여기서 정한다(D13). 정해진 꼴이 아니면 돌리지 않는다. 풀 수 없는 물음이면 채팅에서는 에이전트가 맡고, 다른 화면에서는 답하지 못한다고 말한다.
 3. 서버가 볼 수 있는 대상 건을 정하고, 물음에 쓰는 열마다 값이 다 들어 있는지 견준다(D2). 빠진 것은 원본에서 채우거나 몇 건으로 셌는지 답에 적는다.
 4. **적힌 값으로 풀리면**: 함께 도는 수의 자리를 잡고, 없으면 기다린다. 10초를 넘기면 세지 않고 「다시 세기」를 보인다. 자리를 잡으면 회사 자료에서 고친 값과 지운 값을 먼저 읽고, 원본의 값에 겹쳐 센다. 모델을 다시 부르지 않는다.
-5. **글을 읽어야 하면**: 한 사람 하나, 회사 셋까지 읽고 넘으면 앞에 몇이 있는지 보이며 줄을 선다. 차례가 되면 몇 건째 읽는지 보이면서, 지운 값을 빼고 모델에게 준다. 모델은 건마다의 값만 내고 세는 것은 서버다. 그 물음을 후보로 적는다.
+5. **글을 읽어야 하면**: 한 사람 하나, 회사 셋까지 읽고 넘으면 앞에 몇이 있는지 보이며 줄을 선다. 차례가 되면 몇 건째 읽는지 보이면서, 지운 값을 빼고 모델에게 준다. 모델은 건마다의 값만 내고 세는 것은 서버다.
 6. 답에 몇 건으로 셌는지와 출처를 붙인다.
 7. **돌아가는 길**: 200건이나 90초를 넘으면 어디까지 읽었는지로 답을 시작한다. 모델이 답하지 않거나 서버가 죽으면 읽다 만 수를 보이지 않고 「다시 찾기」를 보인다. 회사 자료에 닿지 않으면 답하지 못한다고 말한다. 고친 값을 모르는 채 센 수가 나가지 않게 하려는 것이다.
 
@@ -747,7 +804,7 @@ sequenceDiagram
 
 ## 새로 적는 것
 
-SQL 둘을 더한다. 묶음 1에 `pro_sor_questions`, `pro_sor_hints`, 통계의 세 열이 들어가고, 묶음 3에 `pro_sor_grown` 이 들어간다. 회사 자료의 집(회사 자료를 두는 데이터베이스)의 보조 테이블은 묶음 2에서 만든다. 보조 테이블은 회사 자료의 집 안에 두고, 회사 스키마를 마련하는 SQL(`provision.js`)에 더한다. 회사에 스키마가 없으면 첫 고친 값이나 「지움」, 첫 AI 열을 적을 때 마련한다. 이미 쓰는 집은 `restore-from-change-log` 가 마련한 절차(`provision.js upgrade` 의 판 번호)로 서버가 자동으로 갱신한다. 집에 닿지 않거나 테이블을 만들 권한이 없으면 AI 열을 만들지 않고 까닭을 「AI가 알아서 만든 열」에 보이며, 물음에는 원본에서 답한다. 모아 보는 테이블은 읽기만 가능하며, 고칠 수 없는 까닭을 보인다(지금 마지막은 097, 번호는 구현할 때 다시 본다).
+SQL 둘을 더한다. 묶음 1에 `pro_sor_questions`, `pro_sor_hints`, 통계의 세 열이 들어가고, 묶음 3에 `pro_sor_grown` 이 들어간다. 이 change 에서 만들며 하나가 더해졌다: `server/sql/108_data_ask_anywhere.sql` 이 `pro_sor_questions` 에 읽기의 열 열셋, `pro_sor_queries` 에 모아 보는 테이블의 열 셋을 더하고, `pro_sor_changes` 의 종류를 둘 늘리고, 이어지지 않은 칸을 묻던 「확인할 것」을 닫는다. 회사 자료의 집(회사 자료를 두는 데이터베이스)의 보조 테이블은 묶음 2에서 만든다. 보조 테이블은 회사 자료의 집 안에 두고, 회사 스키마를 마련하는 SQL(`provision.js`)에 더한다. 회사에 스키마가 없으면 첫 고친 값이나 「지움」, 첫 AI 열을 적을 때 마련한다. 이미 쓰는 집은 `restore-from-change-log` 가 마련한 절차(`provision.js upgrade` 의 판 번호)로 서버가 자동으로 갱신한다. 집에 닿지 않거나 테이블을 만들 권한이 없으면 AI 열을 만들지 않고 까닭을 「AI가 알아서 만든 열」에 보이며, 물음에는 원본에서 답한다. 모아 보는 테이블은 읽기만 가능하며, 고칠 수 없는 까닭을 보인다.
 
 | 테이블 | 적는 것 | 두는 동안 |
 |---|---|---|
@@ -817,4 +874,4 @@ SQL 둘을 더한다. 묶음 1에 `pro_sor_questions`, `pro_sor_hints`, 통계�
 
 ## 배포
 
-묶음 1과 2는 배포의 모양이 바뀌지 않는다. 묶음 3에서 작업 파드 하나(같은 이미지, 다른 시작 명령)가 더해진다. 배포 작업(`.github/workflows/deploy.yml`)은 파드의 이미지를 이름으로 하나씩 바꾸므로 그 목록에 새 파드를 함께 넣는다. 빠지면 앱 서버와 다른 판으로 돈다. 운영 설정에 파드를 먼저 만들고, 그다음 이 목록이 든 판을 배포한다. 새 저장소는 없다. SQL 둘과 D6 의 설정이 더해진다. 묶음마다 PR 을 내고 그 묶음의 확인 결과를 적으며, 스펙을 본문에 반영하고 아카이브하는 것은 묶음 3이 끝난 때 한 번이다. 그 전에 반영하면 아직 구현하지 않은 기능이 스펙에 있는 것으로 적힌다. 묶음마다 따로 되돌릴 수 있다. 3묶음을 되돌리면 보조 테이블은 남지만 이전 코드는 읽지 않는다. 회사 테이블은 바뀐 것이 없어 되돌릴 것이 없다. 묶음 2를 되돌리면 모아 보는 테이블이 열리지 않고, 사람이 고친 값은 저장된 채 남지만 이전 판은 읽지 않는다. 그래서 묶음 2를 되돌려야 하면 고친 값이 있는 모아 보는 테이블부터 회사 테이블로 올린 뒤에 한다. 글을 읽어야 하는 물음은 다시 원본에서 답한다.
+묶음 1과 2는 배포의 모양이 바뀌지 않는다. 묶음 2는 SQL 108 을 먼저 적용하고 앱을 배포한다. SQL 은 더하기만 하므로 옛 앱이 그대로 돈다. 집의 `_sys.grown_values` 는 앱이 처음 쓸 때 만든다. 읽기만 하는 서버(`node workers/dataReads.js`)는 필요할 때만 띄운다. 묶음 3에서 작업 파드 하나(같은 이미지, 다른 시작 명령)가 더해진다. 배포 작업(`.github/workflows/deploy.yml`)은 파드의 이미지를 이름으로 하나씩 바꾸므로 그 목록에 새 파드를 함께 넣는다. 빠지면 앱 서버와 다른 판으로 돈다. 운영 설정에 파드를 먼저 만들고, 그다음 이 목록이 든 판을 배포한다. 새 저장소는 없다. SQL 둘과 D6 의 설정이 더해진다. 묶음마다 PR 을 내고 그 묶음의 확인 결과를 적으며, 스펙을 본문에 반영하고 아카이브하는 것은 묶음 3이 끝난 때 한 번이다. 그 전에 반영하면 아직 구현하지 않은 기능이 스펙에 있는 것으로 적힌다. 묶음마다 따로 되돌릴 수 있다. 3묶음을 되돌리면 보조 테이블은 남지만 이전 코드는 읽지 않는다. 회사 테이블은 바뀐 것이 없어 되돌릴 것이 없다. 묶음 2를 되돌리면 모아 보는 테이블이 열리지 않고, 사람이 고친 값은 저장된 채 남지만 이전 판은 읽지 않는다. 그래서 묶음 2를 되돌려야 하면 고친 값이 있는 모아 보는 테이블부터 회사 테이블로 올린 뒤에 한다. 글을 읽어야 하는 물음은 다시 원본에서 답한다.

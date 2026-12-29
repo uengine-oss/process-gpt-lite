@@ -42,7 +42,7 @@ const fieldIn = (steps, l) => { const s = steps.find((x) => x.id === l.step); re
 // (a table is told of only to the ones who may see it)
 const told = (x, l) => {
   if (l.source === SRC.CASE) return { step: '', name: L('건 이름', 'Case name'), case: true }
-  if (l.source.startsWith('$row:')) return { step: fieldIn(x.b.steps, l).step, name: L(`이 건이 만든 「${x.seen.tables.find((t) => t.id === l.source.slice(5))?.label || L('다른 테이블', 'another table')}」의 행`, `This case's row in "${x.seen.tables.find((t) => t.id === l.source.slice(5))?.label || 'another table'}"`), row: true }
+  if (l.source.startsWith('$row:')) return { step: fieldIn(x.b.steps, l).step, name: L(`「${x.seen.tables.find((t) => t.id === l.source.slice(5))?.label || L('다른 테이블', 'another table')}」에 있는 이 건의 행`, `This case's row in "${x.seen.tables.find((t) => t.id === l.source.slice(5))?.label || 'another table'}"`), row: true }
   return fieldIn(x.b.steps, l)
 }
 export async function of(user, tableId) {
@@ -78,7 +78,7 @@ export async function moved(user, tableId, deps = {}) {
   for (const m of list.filter((y) => y.to)) for (const l of x.b.links.filter((y) => y.table === x.t.id && y.step === m.step && y.source === m.key && y.column !== '$row')) {
     const c = columnOf(x.t, l.column), to = fieldIn(now, m.to)
     if (!c || !to.name) continue
-    try { out.push({ ask: L(`「${c.label}」, 이제 「${to.step}」 단계의 「${to.name}」에서 가져올까요?`, `Take "${c.label}" from "${to.name}" of "${to.step}" from now on?`), ...await preview(user, { table: x.t.id, column: c.id, ...m.to }) }) } catch (e) { if (!e.status) throw e }
+    try { out.push({ ask: L(`이제 「${c.label}」 값을 「${to.step}」 단계의 「${to.name}」에서 가져올까요?`, `Take "${c.label}" from "${to.name}" of "${to.step}" from now on?`), ...await preview(user, { table: x.t.id, column: c.id, ...m.to }) }) } catch (e) { if (!e.status) throw e }
   }
   return { list: out }
 }
@@ -98,26 +98,37 @@ const stepsFor = (was, now, links) => {
 }
 async function look(user, { table, column, step, source }) {
   const x = await place(user, table), c = columnOf(x.t, String(column || ''))
-  if (!c || c.system) throw err(422, L('그런 열이 없어요. 열의 이름을 다시 적어 주세요.', 'There is no such column. Name it again.'), 'column')
-  if (!x.p || !x.b) throw err(422, L(`「${x.t.label}」은(는) 단계에서 값이 들어오는 테이블이 아니에요.`, `No step fills "${x.t.label}".`), 'source')
-  if (x.b.tables?.[x.t.id]?.rows === 'step') throw err(422, L(`「${x.t.label}」은(는) 단계를 할 때마다 행이 생기는 테이블이라 열 하나의 출처만 바꿀 수 없어요.`, `"${x.t.label}" gets a row each time a step is done, so the source of one column can't be changed.`), 'source')
+  if (!c || c.system) throw err(422, L('그런 열이 없어요. 열 이름을 다시 적어 주세요.', 'There is no such column. Name it again.'), 'column')
+  if (!x.p || !x.b) throw err(422, L(`「${x.t.label}」에는 단계에서 들어오는 값이 없어요.`, `No step fills "${x.t.label}".`), 'source')
+  if (x.b.tables?.[x.t.id]?.rows === 'step') throw err(422, L(`「${x.t.label}」은(는) 단계를 마칠 때마다 행이 생기는 테이블이라 열 하나만 값을 가져오는 곳을 바꿀 수 없어요.`, `"${x.t.label}" gets a row each time a step is done, so the source of one column can't be changed.`), 'source')
   const now = B.snapshot((await SRC.stepsOf(x.p.proc_kind, x.p.proc_key)).steps), f = now.find((s) => s.id === step)?.fields.find((y) => y.key === source)
-  if (!f || source === SRC.CASE) throw err(422, L('이 프로세스의 단계에 그런 칸이 없어요. 어느 단계의 무엇인지 다시 적어 주세요.', 'No step of this process has that field. Say which step and what again.'), 'source')
+  if (!f) throw err(422, L('이 프로세스의 단계에 그런 입력란이 없어요. 어느 단계의 어떤 입력란인지 다시 적어 주세요.', 'No step of this process has that field. Say which step and what again.'), 'source')
   const from = x.b.links.filter((l) => l.table === x.t.id && l.column === c.id)
-  if (from.length === 1 && from[0].step === step && from[0].source === source) throw err(422, L(`「${c.label}」은(는) 이미 「${fieldIn(now, from[0]).step}」 단계의 「${f.name}」에서 와요.`, `"${c.label}" already comes from "${f.name}" of "${fieldIn(now, from[0]).step}".`), 'source')
-  if (c.ref && f.type !== 'ref') throw err(422, L(`「${c.label}」은(는) 다른 테이블의 행을 고르는 열이라 글로 적은 칸에서 가져올 수 없어요.`, `"${c.label}" picks a row of another table, so it can't come from a field written as text.`), 'source')
+  if (from.length === 1 && from[0].step === step && from[0].source === source) throw err(422, L(`「${c.label}」은(는) 이미 ${source === SRC.CASE ? '' : `「${fieldIn(now, from[0]).step}」 단계의 `}「${f.name}」에서 와요.`, `"${c.label}" already comes from "${f.name}"${source === SRC.CASE ? '' : ` of "${fieldIn(now, from[0]).step}"`}.`), 'source')
+  if (c.ref && f.type !== 'ref') throw err(422, L(`「${c.label}」은(는) 다른 테이블의 행을 고르는 열이라 글을 적는 입력란에서 값을 가져올 수 없어요.`, `"${c.label}" picks a row of another table, so it can't come from a field written as text.`), 'source')
   return { ...x, c, f, now, from, to: { step, source } }
 }
 const said = (x) => {
-  const was = x.from.map((l) => told(x, l)).map((y) => (y.step ? L(`「${y.step}」 단계의 「${y.name}」`, `"${y.name}" of "${y.step}"`) : `「${y.name}」`)), to = fieldIn(x.now, x.to)
-  return { was, to, done: L(`「${x.t.label}」의 「${x.c.label}」을(를) ${was.length ? `${was.join(' · ')} 대신 ` : ''}「${to.step}」 단계의 「${to.name}」에서 가져와요`, `"${x.c.label}" of "${x.t.label}" comes from "${to.name}" of "${to.step}"${was.length ? ` instead of ${was.join(', ')}` : ''}`) }
+  const words = (y) => (y.step && !y.case ? L(`「${y.step}」 단계의 「${y.name}」`, `"${y.name}" of "${y.step}"`) : `「${y.name}」`), was = x.from.map((l) => told(x, l)).map(words), to = x.to.source === SRC.CASE ? told(x, x.to) : fieldIn(x.now, x.to)
+  return { was, to, done: L(`「${x.t.label}」의 「${x.c.label}」을(를) ${was.length ? `${was.join(' · ')} 대신 ` : ''}${words(to)}에서 가져와요`, `"${x.c.label}" of "${x.t.label}" comes from ${words(to)}${was.length ? ` instead of ${was.join(', ')}` : ''}`) }
+}
+// where the case's name stands among the steps' fields (beside the first step's: sources.js withCase) → {step, source}
+export async function caseField(p) {
+  const s = p && (await SRC.stepsOf(p.kind, p.key)).steps.find((x) => x.fields.some((f) => f.key === SRC.CASE))
+  return { step: s?.id || '', source: SRC.CASE }
+}
+// the cases' own names (of a map's case, the subject it was asked under)
+export async function caseNames(c, ids) {
+  const rows = await q(`select x.id, coalesce((select nullif(p.request->>'subject', '') from pro_po_cases p where p.tenant_id=$1 and p.id::text=x.id), (select i.proc_inst_name from pro_po_cases p join bpm_proc_inst i on i.proc_inst_id=p.instances[1] where p.tenant_id=$1 and p.id::text=x.id), (select i.proc_inst_name from bpm_proc_inst i where i.tenant_id=$1 and i.proc_inst_id=x.id)) as v from unnest($2::text[]) x(id)`, [T(), ids])
+  return new Map(rows.map((r) => { const g = r.v ? valueOf(c, r.v) : { ok: true, value: null }; return [r.id, { v: g.ok ? g.value : null, at: null, gone: false, bad: !g.ok }] }))
 }
 // the value of one field of many cases, as the company's column takes it, with what people said of it → Map(case → {v, at, gone, bad})
 export async function fresh(user, w, conn, p, c, to, ids) {
+  if (to.source === SRC.CASE) return caseNames(c, ids)
   const need = O.procId(p.proc_kind, p.proc_key), cat = await O.catalog(user, { w, need: `${need}/` }), proc = cat.procs.find((y) => low(y.id) === low(need)), f = cat.fields.find((y) => low(y.field.proc) === low(need) && y.field.step === to.step && y.field.key === to.source), out = new Map()
   // (a field the definition has no more: nothing is written there)
   if (proc?.read && !f && only(cat, conn)) return out
-  if (!proc || !f || !only(cat, conn)) throw err(409, L('지금은 단계의 값을 읽지 못했어요. 잠시 뒤에 다시 해 주세요.', "The steps' values can't be read right now. Try again shortly."), 'source')
+  if (!proc || !f || !only(cat, conn)) throw err(409, L('지금은 단계의 값을 읽을 수 없어요. 잠시 뒤에 다시 해 주세요.', "The steps' values can't be read right now. Try again shortly."), 'source')
   const field = { proc: proc.id, step: to.step, key: to.source }, mine = (await G.said(conn, [field])).get(G.keyOf(field)), lite = await pool.connect()
   try {
     for (let i = 0; i < ids.length; i += PART) for (const [id, r] of await O.values(lite, user, [proc], [f], ids.slice(i, i + PART), { gone: true })) {
@@ -170,7 +181,7 @@ export async function preview(user, given) {
   if (!head.may) return { ...head, notes: [L('관리하는 사람이 달라질 값을 확인하고 정해요.', 'The ones who manage it will look at what changes and decide.')] }
   const p = await plan(user, x), first = [...p.rows].sort((a, b) => (a.now === null) - (b.now === null)).slice(0, EXAMPLES)
   return { ...head, n: p.rows.length, token: p.token, examples: await Promise.all(first.map(async (r) => ({ row: r.id, name: r.name || L('(이름 없음)', '(no name)'), from: await label(user, x, r.from), to: await label(user, x, r.now) }))),
-    notes: [...(p.kept ? [L(`사람이 고쳤거나 꼭 채워야 하는 값 ${p.kept}개는 그대로 둬요.`, `${p.kept} values people corrected, or that are required, stay as they are.`)] : []), ...(p.empty ? [L(`새로 정한 칸에 아직 값이 없는 ${p.empty}건은 비게 돼요.`, `${p.empty} cases with nothing in the new field yet become empty.`)] : []), ...(p.bad ? [L(`이 열에 넣을 수 없는 값 ${p.bad}개도 비게 돼요.`, `${p.bad} values that don't fit this column become empty too.`)] : [])] }
+    notes: [...(p.kept ? [L(`사람이 고쳤거나 꼭 채워야 하는 값 ${p.kept}개는 그대로 둬요.`, `${p.kept} values people corrected, or that are required, stay as they are.`)] : []), ...(p.empty ? [L(`새로 정한 입력란에 아직 값이 없는 ${p.empty}건은 값이 비게 돼요.`, `${p.empty} cases with nothing in the new field yet become empty.`)] : []), ...(p.bad ? [L(`이 열에 넣을 수 없는 값 ${p.bad}개도 비게 돼요.`, `${p.bad} values that don't fit this column become empty too.`)] : [])] }
 }
 // the definitions and the values in one go: the process is held, the company's tables are written, and only then the new linking stands. A stop in between
 // leaves the old linking with some values already new — asking for the change again comes out the same
@@ -205,7 +216,7 @@ export async function change(user, given, { asked = null, id = crypto.randomUUID
   if (!given.token || given.token !== p.token) throw changedMeanwhile()
   const done = said(x).done, op = { op: 'source', process: x.p.id, table: x.t.id, column: x.c.id, step: x.to.step, source: x.to.source, from: x.from.map((l) => ({ step: l.step, source: l.source })) }
   const r = await moveTo(user, x, { id, links: [{ ...x.to, table: x.t.id, column: x.c.id }], moved: [x.to], rows: () => setCells(user, x, id, p.rows),
-    record: (c, v, n) => { const result = JSON.stringify({ done: [done], losses: [], notes: [L(`지난 건 ${n}건의 값이 바뀌었어요.`, `The values of ${n} earlier cases changed.`)] }), ops = JSON.stringify([{ ...op, version: v }])
+    record: (c, v, n) => { const result = JSON.stringify({ done: [done], losses: [], notes: [L(`이전 ${n}건의 값이 바뀌었어요.`, `The values of ${n} earlier cases changed.`)] }), ops = JSON.stringify([{ ...op, version: v }])
       return asked ? c.query(`update pro_sor_changes set state='applied', decided_by=$2, decided_at=now(), result=$3, ops=$4 where id=$1 and state='asked'`, [id, user.id, result, ops]) : c.query(`insert into pro_sor_changes (id, tenant_id, connection_id, state, kind, said, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied','links',$4,$5,$6,$7,$8,$8,now())`, [id, T(), x.conn.id, given.said ? String(given.said).slice(0, 2000) : null, ops, [x.t.id], result, user.id]) } })
   await nudge(x.p.id)
   return { id: r.id, n: r.n, done: [done] }
@@ -246,10 +257,10 @@ export async function undo(user, row, { dry = false } = {}) {
     if (!same(r.raw, next)) rows.push({ id: r.row, was: r.raw, now: next })
   }
   const done = [L(`「${x.t.label}」의 「${c.label}」을(를) 바꾸기 전에 가져오던 곳으로 되돌려요`, `"${c.label}" of "${x.t.label}" goes back to where it came from before`)], losses = []
-  if (dry) return { done, losses, notes: [L(`${rows.length}건의 값이 예전으로 돌아가요. 그 뒤에 사람이 고친 값은 그대로예요.`, `The values of ${rows.length} cases go back. What people corrected since stays.`)], token: null }
+  if (dry) return { done, losses, notes: [L(`${rows.length}건의 값을 이전 값으로 되돌려요. 그 뒤에 사람이 고친 값은 그대로예요.`, `The values of ${rows.length} cases go back. What people corrected since stays.`)], token: null }
   const id = crypto.randomUUID()
   await moveTo(user, x, { id, links: o.from.map((l) => ({ ...l, table: x.t.id, column: c.id })), moved: o.from, rows: () => setCells(user, x, id, rows),
-    record: async (l, v, n) => { await l.query(`insert into pro_sor_changes (id, tenant_id, connection_id, state, kind, of, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied','undo',$4,'[]',$5,$6,$7,$7,now())`, [id, T(), x.conn.id, row.id, [x.t.id], JSON.stringify({ done, losses, notes: [L(`${n}건의 값이 예전으로 돌아갔어요.`, `The values of ${n} cases went back.`)] }), user.id]); await l.query(`update pro_sor_changes set state='undone' where id=$1`, [row.id]) } })
+    record: async (l, v, n) => { await l.query(`insert into pro_sor_changes (id, tenant_id, connection_id, state, kind, of, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,$3,'applied','undo',$4,'[]',$5,$6,$7,$7,now())`, [id, T(), x.conn.id, row.id, [x.t.id], JSON.stringify({ done, losses, notes: [L(`${n}건의 값을 이전 값으로 되돌렸어요.`, `The values of ${n} cases went back.`)] }), user.id]); await l.query(`update pro_sor_changes set state='undone' where id=$1`, [row.id]) } })
   await nudge(x.p.id)
   return { id, done, losses, notes: [], again: 0 }
 }

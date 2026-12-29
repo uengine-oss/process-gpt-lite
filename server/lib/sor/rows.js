@@ -248,5 +248,5 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
   await q(`update pro_sor_issues set detail = detail - 'sent' - 'now' - 'was', state='done' where table_id=$1 and row_id = any($2::uuid[])`, [a.t.id, gone])
   // (what was read of these cases for a question is let go of)
   await unread(await DB.tx(a.conn, { role: 'own', readOnly: true }, async (c) => (await c.query(`select distinct case_id from ${sys}.cases where table_id = $1 and row_id = any($2::uuid[])`, [a.t.id, gone])).rows.map((r) => r.case_id)))
-  return { erased: cols.map((c) => c.label), copies, left: [L('단계의 산출물과 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')] }
+  return { erased: cols.map((c) => c.label), copies, left: [L('단계에서 만든 자료와 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')] }
 }

@@ -275,7 +275,7 @@ export async function deliverOne(conn, cat, p, item, { hooks = {}, name = null }
         if (need.length) {
           // no row yet: what is missing may come with a later step. Nothing is lost — it waits, and the key is given back
           held.push(tid)
-          say('need', tid, null, { table: t.label, missing: need.map((x) => x.id), names: need.map((x) => (cut.has(x.id) ? L(`${x.label}(지워진 값)`, `${x.label} (erased)`) : x.label)) })
+          say('need', tid, null, { table: t.label, missing: need.map((x) => x.id), names: need.map((x) => (cut.has(x.id) ? L(`${x.label} (지워진 값)`, `${x.label} (erased)`) : x.label)) })
           continue
         }
         const made = await tried(c, () => insertRow(c, cat, t, vals))

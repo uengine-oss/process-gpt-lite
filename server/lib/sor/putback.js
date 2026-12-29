@@ -43,7 +43,7 @@ export async function back(user, tableId, rowId) {
     for (const c of own(a.t)) {
       let best = null
       for (const l of (b?.links || []).filter((x) => x.table === a.t.id && x.column === c.id && !x.source.startsWith('$row:'))) {
-        const g = l.source === SRC.CASE ? await caseName(user, r.case_id) : (await fresh(user, a.w, a.conn, p, c, l, [r.case_id])).get(r.case_id)
+        const g = (await fresh(user, a.w, a.conn, p, c, l, [r.case_id])).get(r.case_id)
         if (g && g.v !== null && !(best && new Date(best.at || 0) > new Date(g.at || 0))) best = g
       }
       if (best) vals.set(c, best.v)
@@ -51,9 +51,9 @@ export async function back(user, tableId, rowId) {
     return vals
   }
   const first = await DB.tx(a.conn, { role: 'own', readOnly: true }, (c) => goneRows(c, a, rowId))
-  if (!first.length) throw err(404, L('이미 다시 들어왔거나 없는 행이에요. 다시 열어 주세요.', 'It is already back, or it is gone. Open the list again.'), 'not_found')
+  if (!first.length) throw err(404, L('이미 다시 들어왔거나 없는 행이에요. 목록을 다시 열어 주세요.', 'It is already back, or it is gone. Open the list again.'), 'not_found')
   const old = first[0].old ? null : await steps(first[0]), notes = [], lost = []
-  if (old) notes.push(L('지운 때의 기록이 없어서 지금 단계에 적힌 값으로 넣었어요.', 'There is no record of the row as it was, so it was made from what the steps say now.'))
+  if (old) notes.push(L('행을 뺐을 때의 기록이 없어서 지금 단계에 적힌 값으로 다시 넣었어요.', 'There is no record of the row as it was, so it was made from what the steps say now.'))
   let name = null
   await DB.patient(() => DB.tx(a.conn, { role: 'own', act: { via: 'hand', actor: user.id, name: user.name } }, async (c) => {
     // (two who press at once: only the first puts it in)
@@ -73,12 +73,8 @@ export async function back(user, tableId, rowId) {
     const cols = [...vals.keys()], made = r.old?.created_at || null
     await c.query(`insert into ${at(a.cat, a.t)} (id${made ? ', created_at' : ''}${cols.map((x) => `, ${quoted(x.name)}`).join('')}) values ($1::uuid${made ? ', $2::timestamptz' : ''}${cols.map((x, i) => `, ${cast(x, i + (made ? 3 : 2))}`).join('')})`, [rowId, ...(made ? [made] : []), ...cols.map((x) => (x.kind === 'file' && vals.get(x) ? JSON.stringify(vals.get(x)) : vals.get(x)))])
     name = title(a, then, r) || (titleOf(a.t) && vals.get(titleOf(a.t))) || nameless()
-  })).catch((e) => { throw e.code === '23505' ? err(422, L('같은 값을 둘 수 없는 열에 같은 값의 행이 이미 있어서 다시 넣지 못했어요.', 'A row with the same value is already there in a column that takes each value once, so it was not put back.'), 'value') : R.explain(e, a.t) })
-  if (lost.length) notes.push(L(`그 뒤에 열이 바뀌어 「${lost.join(' · ')}」의 값은 넣지 못했어요.`, `The columns have changed since, so "${lost.join(', ')}" was left empty.`))
+  })).catch((e) => { throw e.code === '23505' ? err(422, L('같은 값을 한 번만 넣을 수 있는 열에 그 값이 이미 있어서 행을 다시 넣지 못했어요.', 'A row with the same value is already there in a column that takes each value once, so it was not put back.'), 'value') : R.explain(e, a.t) })
+  if (lost.length) notes.push(L(`그 뒤에 열이 바뀌어 「${lost.join(' · ')}」은(는) 비워 뒀어요.`, `The columns have changed since, so "${lost.join(', ')}" was left empty.`))
   await q(`insert into pro_sor_changes (tenant_id, connection_id, state, kind, ops, tables, result, asked_by, decided_by, decided_at) values ($1,$2,'applied','row','[]','{}',$3,$4,$4,now())`, [config.tenantId, a.conn.id, JSON.stringify({ done: [L(`「${a.t.label}」에 「${name}」 행을 다시 넣음`, `Put the row "${name}" back into "${a.t.label}"`)], notes, of: a.owns ? [a.owns] : [] }), user.id])
   return { ok: true, id: String(rowId), notes }
-}
-async function caseName(user, id) {
-  const [r] = await q(`select coalesce((select nullif(p.request->>'subject', '') from pro_po_cases p where p.tenant_id=$1 and p.id::text=$2), (select i.proc_inst_name from bpm_proc_inst i where i.tenant_id=$1 and i.proc_inst_id=$2)) as v`, [config.tenantId, id])
-  return r?.v ? { v: r.v, at: 0 } : null
 }

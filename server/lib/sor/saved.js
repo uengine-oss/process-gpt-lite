@@ -130,7 +130,7 @@ export async function save(user, { name, plan, connection = null }) {
   const label = String(name || '').trim().slice(0, 60)
   if (!label) throw err(422, L('통계의 이름을 적어 주세요.', 'Give the statistic a name.'), 'name')
   // (what was read and judged is not kept as a statistic: it would be read again at every look)
-  if (usesRead(plan)) throw err(422, L('글을 읽고 정한 답은 통계로 저장할 수 없어요. 물을 때마다 다시 읽어요.', "An answer made by reading can't be saved as a statistic. It is read again each time it is asked."), 'read')
+  if (usesRead(plan)) throw err(422, L('글을 읽고 정한 답은 통계에 저장할 수 없어요. 물을 때마다 다시 읽어요.', "An answer made by reading can't be saved as a statistic. It is read again each time it is asked."), 'read')
   const got = await S.run(user, connection, plan) // (only what this person may see is kept)
   const [r] = await q('insert into pro_sor_queries (tenant_id, connection_id, name, plan, created_by) values ($1,$2,$3,$4,$5) returning id', [T(), got.connection || null, label, JSON.stringify(got.plan), user.id])
   return { id: r.id }

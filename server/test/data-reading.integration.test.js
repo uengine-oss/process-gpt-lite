@@ -39,7 +39,7 @@ t('뜻을 물으면 볼 수 있는 건의 글만 읽고, 센 수와 그렇게 �
   worker()
   const phases = [], a = await ask(P.lee, '원인이 전원 문제인 건은 몇 건이야?', {}, { live: (p) => { phases.push(p.phase || p) } })
   assert.equal(a.kind, 'answer', JSON.stringify(a)); assert.equal(a.result.rows[0].values[0], '2'); assert.equal(a.result.source, 'read'); assert.match(a.result.from, /AI가 읽고 정한 값/)
-  assert.deepEqual(a.result.matches.rows.map((r) => r.cells[0]).sort(), ['또 꺼짐', '서버 꺼짐']); assert.match(a.result.matches.rows[0].at, /해결 · 원인/); assert.ok(a.result.matches.rows[0].url)
+  assert.deepEqual(a.result.matches.rows.map((r) => r.cells[0]).sort(), ['또 꺼짐', '서버 꺼짐']); assert.match(a.result.matches.rows[0].at, /해결 · 원인/); assert.deepEqual(a.result.matches.rows.map((r) => r.cells[1]), ['예', '예'], '화면은 이 말을 그대로 보인다'); assert.ok(a.result.matches.rows[0].url)
   assert.deepEqual([a.result.whole, a.result.first, a.result.read.n, a.result.read.total], [true, null, 4, 4]); assert.ok(phases.includes('plan')); assert.ok(phases.includes('read') || phases.includes('line'))
   assert.equal(prompts.at(-1).cases.length, 3, '아직 원인을 적지 않은 건은 모델에게 주지 않는다')
   prompts.length = 0
@@ -58,7 +58,7 @@ t('읽지 못한 건은 몇 건인지 먼저 말하고, 까닭과 함께 보인�
   const i = await W.start(D.inc, { people: [P.lee], name: '긴 원인' }); await W.step(i, D.inc, 'report', { title: '긴 원인' }, { by: P.lee, startedAgo: 9, endedAgo: 8 }); await W.step(i, D.inc, 'fix', { cause: `디스크 ${'가'.repeat(19_999)}` }, { by: P.lee })
   const had = OR.LIMITS.chars; OR.LIMITS.chars = 1000
   const a = await ask(P.lee, '긴 것까지 전원 문제는 몇 건?'); OR.LIMITS.chars = had
-  assert.match(a.result.first, /5건 가운데 4건까지 읽었어요/); assert.equal(a.result.whole, false); assert.deepEqual(a.result.read.lack.map((x) => [x.name, /길어/.test(x.why)]), [['긴 원인', true]])
+  assert.match(a.result.first, /5건 가운데 4건 읽었어요/); assert.equal(a.result.whole, false); assert.deepEqual(a.result.read.lack.map((x) => [x.name, /길어/.test(x.why)]), [['긴 원인', true]])
   await W.close(i, { cancelled: true })
 })
 t('멈추면 숫자를 보이지 않고, 다시 찾으면 계획을 새로 세우지 않고 읽는다', async () => {

@@ -1,7 +1,7 @@
 // 데이터 화면에서 실제 서버에 묻기 (change openspec/changes/data-grows-from-questions, 묶음 1 — DG-01 · 02 · 03 · 06 · 08 · 18 · 21). 모델만 대역이고 나머지는 모두 실제 서버와 DB 다.
 //   F-DGA-01 (PC) 자료를 쌓지 않는 회사: 단계별 건 수와 적힌 금액을 바로 답한다. 테이블은 생기지 않는다. 답을 통계에 저장한다
 //   F-DGA-02 (PC) 자료를 쌓기 시작한 뒤: 덜 찬 테이블도 다 세고, 고친 값을 쓰고, 지운 행은 「사람이 뺀 것」으로 적는다. 구간으로 나눈 답에 계산한 법이 보인다
-//   F-DGA-03 (휴대폰) 함께한 건만 보는 구성원: 자기 건만 세고 그렇게 말한다. 글을 읽어야 하는 물음에는 숫자 없이 답한다
+//   F-DGA-03 (휴대폰) 함께한 건만 보는 구성원: 자기 건만 세고 그렇게 말한다. 글을 읽어야 하는 물음은 자기 건의 글만 읽어 센다
 //   F-DGA-04 (PC) 저장한 통계를 치우고 되살린다. 새로 연결한 프로세스에 뻔한 통계가 저절로 쌓이지 않는다
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run <이름> -- npx playwright test --project=feature tests/feature/data-ask.spec.js --workers=1
 import { test, expect as baseExpect } from '@playwright/test'
@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { keepData } from '../../lib/companyTables.js'
 
 const TENANT = 'sor-test-dga', NOWHERE = 'http://127.0.0.1:9'
 process.env.PRO_TENANT_ID = TENANT; process.env.PRO_BACKGROUND = '0'
@@ -25,9 +26,10 @@ const ASKS = {
   '예상 금액을 모두 더하면 얼마야?': (at) => ({ plan: { table: 'cases', measures: [{ op: 'sum', column: at.f('예상 금액') }], where: [{ column: 'process', op: 'is', value: at.p }] } }),
   '예상 금액이 천만 원 아래인 것과 그 위인 것이 몇 건씩이야?': (at) => ({ plan: { table: 'cases', measures: [{ op: 'count' }], where: [{ column: 'process', op: 'is', value: at.p }, { column: at.f('예상 금액'), op: 'filled' }], group: [{ calc: { op: 'band', of: { column: at.f('예상 금액') }, edges: [10000000] } }] } }),
   '예상 금액이 천만 원을 넘는 것을 보여 줘': (at) => ({ plan: { table: 'cases', list: [{ column: 'name' }, { column: at.f('예상 금액') }], where: [{ column: at.f('예상 금액'), op: 'gt', value: 10000000 }] } }),
-  '급한 부탁이 적힌 건이 몇 건이야?': (at) => ({ read: [at.f('건명')] }),
+  '급한 부탁이 적힌 건이 몇 건이야?': (at) => ({ read: { name: '급한 부탁', kind: 'checkbox', rule: '급하다는 말이 있으면 예', from: [at.f('건명')] }, plan: { table: 'cases', measures: [{ op: 'count' }], where: [{ column: 'read', op: 'is', value: true }] } }),
 }
 const reply = (x) => {
+  if (x.cases) return { cases: x.cases.map((c) => ({ n: c.n, value: false, at: c.texts[0]?.at })) }
   if (x.process) return { asks: [{ ko: '예상 금액을 모두 더하면 얼마야?', en: 'What is the total expected amount?' }, { ko: '영업 기회가 지금 단계별로 몇 건이야?', en: 'How many sales opportunities are in each step now?' }] }
   if (!x.processes) return { kind: 'say', say: '무엇을 할지 조금 더 적어 주세요.' }
   const p = x.processes.find((y) => y.name.startsWith('영업 기회')), all = p.steps.flatMap((s) => s.fields)
@@ -81,8 +83,8 @@ test('F-DGA-01 자료를 쌓지 않아도 묻는다', async ({ browser }) => {
 test('F-DGA-02 덜 찬 테이블 · 고친 값 · 뺀 행', async ({ browser }) => {
   const { installPack } = await import(path.join(REPO, 'server/lib/sor/index.js')); await installPack(W.sales, { ...FX.PACKS.sales, ops: FX.PACKS.sales.ops.map((o) => ({ ...o, columns: o.columns.filter((c) => c.id !== 'l-customer') })), links: FX.PACKS.sales.links.filter((l) => l.column !== 'l-customer'), queries: [] })
   const p = await open(browser, SEO, WIDE, '/data')
-  await p.getByTestId('data-first').click(); await p.getByTestId('data-candidate').filter({ hasText: '영업 기회 처리' }).click(); await p.getByRole('button', { name: '모두 쌓지 않음으로' }).click(); await p.getByTestId('data-setup-go').click()
-  await expect(p.getByTestId('data-setup')).toHaveCount(0); const rows = async () => (await S.api(SEO.token, '/data/tables/t-lead/rows')).rows; await expect.poll(async () => (await rows()).filter((r) => r.vals['l-amount']).length).toBe(3)
+  await keepData(S, SEO.token, '영업 기회 처리'); await p.reload()
+  const rows = async () => (await S.api(SEO.token, '/data/tables/t-lead/rows')).rows; await expect.poll(async () => (await rows()).filter((r) => r.vals['l-amount']).length).toBe(3)
   const by = async (n) => (await rows()).find((r) => r.vals['l-subject'].startsWith(n))
   await S.api(SEO.token, `/data/tables/t-lead/rows/${(await by('예비 부품')).id}`, { method: 'PUT', body: { vals: { 'l-amount': 3000000 }, was: {} } })
   await S.api(SEO.token, `/data/tables/t-lead/rows/${(await by('창고 선반')).id}`, { method: 'DELETE' })
@@ -93,7 +95,7 @@ test('F-DGA-02 덜 찬 테이블 · 고친 값 · 뺀 행', async ({ browser }) 
 test('F-DGA-03 볼 수 있는 건만', async ({ browser }) => {
   const p = await open(browser, GARAM, PHONE, '/data', { theme: 'dark' })
   await ask(p, '영업 기회가 지금 단계별로 몇 건이야?'); await expect(top(p)).toContainText('아직 셀 자료가 없어요'); await expect(top(p)).toContainText('내가 볼 수 있는 건만 셌어요'); await expect(top(p)).not.toContainText('도장 라인')
-  await ask(p, '급한 부탁이 적힌 건이 몇 건이야?'); await expect(top(p).getByTestId('data-answer-say')).toContainText('긴 글을 읽고 판단해야 하는 물음에는 아직 답하지 못해요'); await expect(top(p).getByTestId('data-stat-number')).toHaveCount(0); await shot(p, 'ask-member-phone-dark')
+  await ask(p, '급한 부탁이 적힌 건이 몇 건이야?'); await expect(top(p).getByTestId('data-stat-number')).toHaveText('0 건'); await expect(top(p)).toContainText('AI가 읽고 정한 값'); await expect(top(p).getByTestId('data-stat-keep')).toHaveCount(0); await shot(p, 'ask-member-phone-dark')
   await ask(p, '다른 회사의 매출은 얼마야?'); await expect(top(p).getByTestId('data-answer-say')).toContainText('회사에서 처리하는 건과 회사 자료에 있는 내용만 물어봐 주세요'); await done(p)
 })
 test('F-DGA-04 저장한 통계 치우기', async ({ browser }) => {

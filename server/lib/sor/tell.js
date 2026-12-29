@@ -14,10 +14,10 @@ export function tell(a, { max = 10 } = {}) {
   const r = a.result, out = []
   if (r.hidden) return r.notes.join(' ')
   if (r.first) out.push(r.first)
-  if (r.list) out.push(r.list.rows.length ? linesOf(r.list, max).join('\n') : L('조건에 맞는 것이 없어요.', 'Nothing matches.'))
+  if (r.list) out.push(r.list.rows.length ? linesOf(r.list, max).join('\n') : L('조건에 맞는 것이 없어요. 조건을 바꿔 다시 물어봐 주세요.', 'Nothing matches.'))
   else if (!r.groups.length) out.push(r.measures.map((m, i) => `${m.label}${m.step ? ` (${m.step})` : ''}: **${num(m, r.rows[0]?.values[i] ?? (m.op === 'count' ? '0' : null))}**`).join(' · '))
   else {
-    out.push(`${r.title}`, r.rows.length ? r.rows.slice(0, max * 2).map((x) => `- ${x.labels.join(' · ')}: ${r.measures.map((m, i) => num(m, x.values[i])).join(' · ')}`).join('\n') : L('조건에 맞는 것이 없어요.', 'Nothing matches.'))
+    out.push(`${r.title}`, r.rows.length ? r.rows.slice(0, max * 2).map((x) => `- ${x.labels.join(' · ')}: ${r.measures.map((m, i) => num(m, x.values[i])).join(' · ')}`).join('\n') : L('조건에 맞는 것이 없어요. 조건을 바꿔 다시 물어봐 주세요.', 'Nothing matches.'))
     for (const m of r.measures) if (m.total !== null && m.total !== undefined) out.push(L(`합계: ${num(m, m.total)}`, `Total: ${num(m, m.total)}`))
   }
   if (r.matches?.rows.length) out.push(`${L('해당하는 건', 'The cases')}\n${linesOf(r.matches, max).join('\n')}`)

@@ -16,9 +16,9 @@ async function go() {
 </script>
 <template>
   <div class="sp" data-testid="data-source-plan"><p class="dn" data-no-i18n>{{ ask || p.done }}</p>
-    <template v-if="p.may"><p class="n" data-testid="data-source-n">{{ p.n ? `${p.n}건의 값이 달라져요.` : '지금 있는 값은 달라지지 않아요. 앞으로 끝나는 단계부터 새 칸의 값이 들어와요.' }}</p>
+    <template v-if="p.may"><p class="n" data-testid="data-source-n">{{ p.n ? `${p.n}건의 값이 달라져요.` : '지금 있는 값은 달라지지 않아요. 앞으로 끝나는 단계부터 새 입력란의 값이 들어와요.' }}</p>
       <div v-if="p.examples?.length" class="scr"><table data-testid="data-source-examples"><thead><tr><th>건</th><th>지금</th><th>바꾼 뒤</th></tr></thead><tbody><tr v-for="x in p.examples" :key="x.row"><td data-no-i18n>{{ x.name }}</td><td><span v-if="x.from === null">비어 있음</span><span v-else data-no-i18n>{{ x.from }}</span></td><td><span v-if="x.to === null">비어 있음</span><b v-else data-no-i18n>{{ x.to }}</b></td></tr></tbody></table></div>
-      <p v-if="p.n > (p.examples?.length || 0)" class="note">{{ `예로 ${p.examples.length}건을 보여 드려요.` }}</p></template>
+      <p v-if="p.n > (p.examples?.length || 0)" class="note">{{ `${p.examples.length}건을 예로 보여 드려요.` }}</p></template>
     <p v-for="x in p.notes || []" :key="x" class="note" data-no-i18n>{{ x }}</p><p v-if="err" class="say bad" role="alert" data-no-i18n>{{ err }}</p>
     <div class="row"><button class="b main press" :disabled="busy" data-testid="data-source-go" @click="go">{{ busy ? '바꾸는 중…' : p.may ? '바꾸기' : '관리하는 사람에게 제안하기' }}</button><button class="b press" :disabled="busy" data-testid="data-source-cancel" @click="emit('cancel')">그만두기</button></div></div>
 </template>

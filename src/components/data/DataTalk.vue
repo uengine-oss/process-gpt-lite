@@ -56,7 +56,7 @@ defineExpose({ send, write: (t) => { text.value = t; nextTick(() => box.value?.f
         <p v-if="m.text" class="tx" :class="{ bad: m.bad }" :data-no-i18n="m.own ? null : true">{{ m.text }}</p>
         <button v-if="m.retry && i === list.length - 1 && !busy" class="b sm press rt" data-testid="data-talk-retry" @click="send(m.retry)">다시 하기</button>
         <div v-if="m.kind === 'query'" class="card"><DataAnswer :s="m.s" keep @saved="emit('saved')" /></div>
-        <div v-else-if="m.kind === 'where'" class="card"><p class="tag2">{{ m.r.there ? '이미 회사 테이블에 값을 넣고 있어요. 열마다 어디서 오는지 보여 드려요.' : '열마다 어디서 오는지 보여 드려요.' }}</p><button v-if="!plain" class="b sm press" style="margin-top:8px" data-testid="data-talk-where" @click="emit('where', m.r.table)">자료가 온 곳 보기</button></div>
+        <div v-else-if="m.kind === 'where'" class="card"><p class="tag2">{{ m.r.there ? '이미 회사 테이블에 값을 넣고 있어요. 각 열의 값이 어디서 오는지 보여 드려요.' : '각 열의 값이 어디서 오는지 보여 드려요.' }}</p><button v-if="!plain" class="b sm press" style="margin-top:8px" data-testid="data-talk-where" @click="emit('where', m.r.table)">자료가 온 곳 보기</button></div>
         <div v-else-if="ASKS.includes(m.kind)" class="card"><p v-if="m.over" class="tag2" data-testid="data-talk-over">{{ over(m) }}</p>
           <DataPlan v-else-if="m.kind === 'change'" :plan="m.plan" :said="m.said" @done="finished(m, $event)" @cancel="m.over = 'left'; emit('preview', null)" />
           <DataSourcePlan v-else-if="m.kind === 'source'" :plan="m.plan" :said="m.said" @done="finished(m, $event)" @cancel="m.over = 'left'" />
@@ -78,5 +78,6 @@ defineExpose({ send, write: (t) => { text.value = t; nextTick(() => box.value?.f
 .m { display: flex; flex-direction: column; gap: 6px; min-width: 0; } .m.me { align-items: flex-end; }
 .tx { margin: 0; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; } .me .tx { background: var(--ink); color: var(--ink-inverse); padding: 8px 14px; border-radius: 18px; max-width: 88%; }
 .bad { color: var(--color-error); } .tag2 { margin: 0; font-size: 13.5px; color: var(--text-secondary); } .wait { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 13.5px; margin: 0; font-variant-numeric: tabular-nums; } .rt { align-self: flex-start; } .plain { height: auto; } .plain .ls { overflow: visible; }
-form { display: flex; gap: 8px; align-items: flex-end; padding-top: 10px; } form textarea { min-height: 42px !important; max-height: 140px; border-radius: 21px !important; padding: 10px 16px !important; resize: none; field-sizing: content; }
+/* only its own form: a card inside this one (모아 보는 테이블) is a form too */
+.tk > form { display: flex; gap: 8px; align-items: flex-end; padding-top: 10px; } .tk > form textarea { min-height: 42px !important; max-height: 140px; border-radius: 21px !important; padding: 10px 16px !important; resize: none; field-sizing: content; }
 </style>

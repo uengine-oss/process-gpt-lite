@@ -81,7 +81,7 @@ export async function run(user, connId, plan, given = {}) {
   if (told.unsure && base.whole) Object.assign(base, { whole: null, first: L('끝난 일의 값이 아직 자료에 들어오지 않았을 수 있어요.', 'Values of finished work may not be in the data yet.') })
   if (given.read) {
     const r = given.read, all = Math.max(r.total, r.ids.length), m = r.ids.length - r.lacks.length
-    Object.assign(base, { whole: m === all, first: m === all ? null : L(`${all}건 가운데 ${m}건까지 읽었어요.`, `Read ${m} of ${all}.`), read: { name: r.name, rule: r.rule, n: m, total: all, lacks: r.lacks.length, lack: r.lacks.slice(0, 50) } })
+    Object.assign(base, { whole: m === all, first: m === all ? null : L(`${all}건 가운데 ${m}건 읽었어요.`, `Read ${m} of ${all}.`), read: { name: r.name, rule: r.rule, n: m, total: all, lacks: r.lacks.length, lack: r.lacks.slice(0, 50) } })
     if (all > r.ids.length) notes.push(L(`한 번에 가장 최근 ${OR.LIMITS.cases}건까지 읽어요. 기간이나 조건을 좁히면 나머지도 읽을 수 있어요.`, `The latest ${OR.LIMITS.cases} are read at a time. Narrow the period or conditions to read the rest.`))
   }
   if (sum.out) base.out = { n: sum.out, cases: got.outs.map((c) => ({ id: c.id || c.inst, name: c.name || L('(이름 없음)', '(no name)'), url: O.caseUrl(c.inst) })) }
@@ -163,7 +163,7 @@ export async function namesFor(user, g, keys, { w, at }) {
 }
 
 // a sensitive column in a room where not everybody may see it
-export const notHere = () => err(403, L('이 방에서 답할 수 없는 열이 들어 있어요.', "It includes a column that can't be told in this room."), 'room')
+export const notHere = () => err(403, L('이 방에서 알려 줄 수 없는 열이 들어 있어요.', "It includes a column that can't be told in this room."), 'room')
 // does a plan with something read in it fit, before anything is read
 export async function fits(user, w, plan, how, scope = null) {
   const cat = await O.catalog(user, { w, need: JSON.stringify([plan, how]) })
@@ -173,7 +173,7 @@ export async function fits(user, w, plan, how, scope = null) {
   if (!OR.usesRead(plan)) throw err(422, L('읽어서 정한 값("read")을 plan 에서 쓰지 않았어요. 그 값으로 거르거나 묶거나 list 에 넣어 주세요.', 'The plan does not use what is read ("read").'), 'query')
   if (scope?.procs && !scope.procs.includes(how.proc)) throw outOf()
 }
-const outOf = () => err(422, L('여기서 묻는 프로세스에 없는 칸이에요.', 'That field is not of the process asked about here.'), 'query')
+const outOf = () => err(422, L('물어본 프로세스에 없는 입력란이에요.', 'That field is not of the process asked about here.'), 'query')
 // ---------- the cases and steps ----------
 async function ofCases(x, plan, given) {
   const rd = given.read || null, cat = await O.catalog(x.user, { w: x.w, need: JSON.stringify(plan) + (rd?.proc || '') }), home = cat.home
@@ -204,7 +204,7 @@ async function ofCases(x, plan, given) {
     col: (l) => `s.${byKey.get(keyOf(l)).key}`, st: (l) => { const u = byKey.get(keyOf(l)); return u.far || u.column.field ? `s.${u.key}_st` : null } }
   const sees = new Map(cat.tables.map((t) => [t.id, t.virtual ? { sees: 'all', open: true } : AC.over(x.w, t, home.owns.get(t.id))]))
   const step = fields.length > 0 || far.length > 0
-  return { conn: null, home, cat, p, sees, src, told, source: rd ? 'read' : step ? 'step' : 'state', from: rd ? L('건마다 적힌 글을 AI가 읽고 정한 값으로 셌어요. 틀릴 수 있으니 아래 목록에서 확인해 주세요.', 'Counted from what AI judged by reading each case. It can be wrong: check the list below.') : !step ? L('지금 확인한 건의 정보로 셌어요.', 'Counted from what the cases say now.') : told.fixed && !told.table ? L('단계에 적힌 값으로 셌어요. 사람이 고친 값은 그 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value, that value is used.') : told.table ? L('단계에 적힌 값으로 셌어요. 테이블에서 사람이 고친 값은 그 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value in a table, that value is used.') : L('단계에 적힌 값으로 셌어요.', 'Counted from what the steps say.') }
+  return { conn: null, home, cat, p, sees, src, told, source: rd ? 'read' : step ? 'step' : 'state', from: rd ? L('건마다 적힌 글을 AI가 읽고 정한 값으로 셌어요. 틀릴 수 있으니 아래 목록에서 확인해 주세요.', 'Counted from what AI judged by reading each case. It can be wrong: check the list below.') : !step ? L('지금 확인한 건의 정보로 셌어요.', 'Counted from what the cases say now.') : told.fixed && !told.table ? L('단계에 적힌 값으로 셌어요. 사람이 고친 값이 있으면 고친 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value, that value is used.') : told.table ? L('단계에 적힌 값으로 셌어요. 테이블에서 사람이 고친 값은 그 값으로 셌어요.', 'Counted from what the steps say. Where someone corrected a value in a table, that value is used.') : L('단계에 적힌 값으로 셌어요.', 'Counted from what the steps say.') }
 }
 
 // ---------- the company's tables, or another system's ----------

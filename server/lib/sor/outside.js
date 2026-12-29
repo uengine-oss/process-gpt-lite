@@ -46,7 +46,7 @@ export async function connect(user, { name, address, schema = 'public', kind = '
   const seen = await look(user, { address })
   if (!seen.home) throw err(422, L('이 계정으로는 회사 자료의 집을 만들 수 없어요. 스키마와 계정을 만들 수 있는 계정(Supabase 는 postgres)으로 연결해 주세요.', "This account can't make the company's home. Connect with one that may create schemas and roles (postgres on Supabase)."), 'account')
   const had = await DB.home()
-  const kept = () => err(409, L('사람이 고치거나 지운 값이 있어서 집을 옮길 수 없어요. 먼저 정한 자리에 그대로 두고, 이 데이터베이스는 바깥 자료로 연결해 주세요.', 'People have corrected or erased values here, so the home stays where it is. Connect this database as outside data instead.'), 'home')
+  const kept = () => err(409, L('사람이 고치거나 지운 값이 있어서 회사 자료를 두는 데이터베이스를 바꿀 수 없어요. 기존 데이터베이스를 그대로 쓰고, 이 데이터베이스는 바깥 자료로 연결해 주세요.', 'People have corrected or erased values here, so the home stays where it is. Connect this database as outside data instead.'), 'home')
   if (had) await upgrade(had)
   if (had && await G.any(had)) throw kept()
   if (had && (await read(had)).tables.length) throw err(409, L('이미 만든 테이블이 있어서 집을 옮길 수 없어요. 먼저 정한 자리에 그대로 두고, 이 데이터베이스는 바깥 자료로 연결해 주세요.', 'There already are tables, so the home stays where it is. Connect this database as outside data instead.'), 'home')
@@ -82,7 +82,7 @@ export async function describe(user, id, { tables }) {
   for (const [key, x] of Object.entries(tables || {})) {
     const t = tableOf(cat, key)
     if (!t) throw AC.denied()
-    if (x.see !== undefined && !['team', 'roles', 'managers'].includes(x.see)) throw err(422, L('보는 사람을 다시 골라 주세요.', 'Choose who can see it.'), 'see')
+    if (x.see !== undefined && !['team', 'roles', 'managers'].includes(x.see)) throw err(422, L('볼 수 있는 사람을 골라 주세요.', 'Choose who can see it.'), 'see')
     const was = set[t.name] || {}, columns = { ...(was.columns || {}) }
     for (const [ck, y] of Object.entries(x.columns || {})) { const c = own(t).find((z) => z.id === ck || z.name === ck); if (!c) throw AC.denied(); columns[c.name] = { ...(columns[c.name] || {}), ...(y.label !== undefined ? { label: line(y.label, 60) || c.name } : {}), ...(y.sensitive !== undefined ? { sensitive: !!y.sensitive } : {}), ...(y.kind && KINDS[y.kind] ? { kind: y.kind } : {}), ...(y.unit !== undefined ? { unit: line(y.unit, 20) } : {}) } }
     set[t.name] = { ...was, ...(x.label !== undefined ? { label: line(x.label, 60) || t.name } : {}), ...(x.desc !== undefined ? { desc: line(x.desc, 300) } : {}), ...(x.see !== undefined ? { see: x.see } : {}), ...(x.roles !== undefined ? { roles: (Array.isArray(x.roles) ? x.roles : []).map((r) => line(r, 60)).filter(Boolean).slice(0, 20) } : {}), ...(x.title !== undefined && own(t).some((c) => c.id === x.title || c.name === x.title) ? { title: x.title } : {}), columns }

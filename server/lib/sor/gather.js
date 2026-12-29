@@ -1,4 +1,4 @@
-// 회사 자료 — 모아 보는 테이블(change data-ask-anywhere, design D12): 건마다 한 행인 표를 값을 베끼지 않고 볼 때마다 원본에서 꺼내 보인다.
+// 회사 자료 — 모아 보는 테이블(change data-ask-anywhere, design D12): 건마다 한 행인 테이블을, 값을 베끼지 않고 볼 때마다 원본에서 꺼내 보인다.
 //   정의   저장한 통계와 같은 곳(pro_sor_queries, gathered)에 「건」의 목록 계획으로 둔다. 저장하는 업무 값은 사람이 고친 것뿐이다(grown.js)
 //   올리기 raise: 회사 테이블을 만들고 칸을 잇는다(bind.js confirm). 행은 지금처럼 뒤따라 도는 차례(outbox.js)가 채우며 고친 값과 뺀 표시를 함께 옮긴다
 //   되돌리기 unraise: 사람이 한 것(고친 값 · 지운 값 · 지운 행)을 grown_values 로 옮겨 적고 테이블을 거둔다. 건에서 오지 않은 행이 있으면 하지 않는다
@@ -42,7 +42,7 @@ export async function open(user, id, { away = false } = {}) {
   if (!said) throw AC.denied()
   if (said.problem || !cat) throw err(said.problem && cat ? 422 : 503, said.problem || L('지금은 답하지 못해요. 잠시 뒤에 다시 열어 주세요.', "This can't be answered now. Open it again shortly."), 'gone')
   const p = Q.check(cat, row.plan), procs = procsOf(cat, p)
-  if (raisedTable(cat.home.cat, row)) throw err(410, L('회사 테이블로 올린 표예요. 회사 테이블에서 열어 주세요.', 'This was made a company table. Open it there.'), 'raised', { table: row.raised_to })
+  if (raisedTable(cat.home.cat, row)) throw err(410, L('회사 테이블로 올린 것이에요. 회사 테이블에서 열어 주세요.', 'This was made a company table. Open it there.'), 'raised', { table: row.raised_to })
   return { o, w: o.w, row, cat, p, procs, home: cat.home, mine: said.mine, name: row.name }
 }
 // which processes its rows are of
@@ -80,9 +80,9 @@ export const count = async (user, p) => { const c = await pool.connect(); try { 
 // (one row a case, of one process, and nothing counted)
 function checked(cat, plan) {
   const p = Q.check(cat, plan, { fresh: true })
-  if (p.table.id !== O.CASES || !p.list) throw err(422, L('건마다 한 행인 표만 모아 볼 수 있어요.', 'Only a table with one row a case can be gathered.'), 'query')
+  if (p.table.id !== O.CASES || !p.list) throw err(422, L('건마다 한 행인 테이블만 모아 볼 수 있어요.', 'Only a table with one row a case can be gathered.'), 'query')
   const procs = procsOf(cat, p)
-  if (procs.length !== 1) throw err(422, L('한 표에는 프로세스 하나의 건만 모을 수 있어요. where 의 process 로 하나를 정해 주세요.', 'One table gathers the cases of one process. Name it with a process filter.'), 'query')
+  if (procs.length !== 1) throw err(422, L('한 테이블에는 프로세스 하나의 건만 모을 수 있어요. where 의 process 로 하나를 정해 주세요.', 'One table gathers the cases of one process. Name it with a process filter.'), 'query')
   return { p, procs }
 }
 export async function preview(user, { plan, name = '' }) {
@@ -94,15 +94,15 @@ export async function preview(user, { plan, name = '' }) {
 }
 export async function make(user, { name, plan }) {
   const label = line(name, 60)
-  if (!label) throw err(422, L('표의 이름을 적어 주세요.', 'Give the table a name.'), 'name')
+  if (!label) throw err(422, L('테이블 이름을 적어 주세요.', 'Give the table a name.'), 'name')
   const x = await preview(user, { plan })
   const [r] = await q(`insert into pro_sor_queries (tenant_id, connection_id, name, plan, created_by, put_away_by, gathered) values ($1,null,$2,$3,$4,$5,true) returning id`, [T(), label, JSON.stringify(x.plan), user.id, SV.KEPT])
   return { id: r.id }
 }
 export async function rename(user, id, { name }) {
   const v = await open(user, id), label = line(name, 60)
-  if (!v.mine) forbid('이 표를 만든 사람이나 관리자만 할 수 있어요.', 'Only who made this table or an administrator can do this.')
-  if (!label) throw err(422, L('표의 이름을 적어 주세요.', 'Give the table a name.'), 'name')
+  if (!v.mine) forbid('이 테이블을 만든 사람이나 관리자만 할 수 있어요.', 'Only who made this table or an administrator can do this.')
+  if (!label) throw err(422, L('테이블 이름을 적어 주세요.', 'Give the table a name.'), 'name')
   await q('update pro_sor_queries set name=$2 where id=$1', [id, label])
   return { ok: true }
 }
@@ -155,7 +155,7 @@ export async function back(user, id, caseId) {
     const { rows: l } = await c.query(`select id::text as id from ${quoted(DB.sysOf(v.home.conn))}.grown_values where origin = 'person' and state in ('row_out', 'out') and view_id = $1 and case_id = $2`, [v.row.id, String(caseId)])
     await G.drop(c, v.home.conn, l.map((r) => r.id))
   })
-  await said(user, v.home.conn, L(`「${v.name}」 표에 「${taken.seen.name || L('(이름 없음)', '(no name)')}」 건을 다시 넣음`, `Put the case "${taken.seen.name || '(no name)'}" back into "${v.name}"`), v.procs)
+  await said(user, v.home.conn, L(`「${v.name}」 테이블에 「${taken.seen.name || L('(이름 없음)', '(no name)')}」 건을 다시 넣음`, `Put the case "${taken.seen.name || '(no name)'}" back into "${v.name}"`), v.procs)
   return { ok: true }
 }
 
@@ -201,11 +201,11 @@ export async function edit(user, id, { case: caseId, column, value, was = null }
   if (x.link?.shut) shut()
   if (x.link && !x.link.there) throw err(422, L('사람이 뺀 행이에요. 다시 넣은 뒤에 고쳐 주세요.', 'A person took this row out. Put it back first.'), 'row_gone')
   if (x.link) return R.edit(user, null, x.link.t.id, x.link.row, { vals: { [x.link.c.id]: value }, was: { [x.link.c.id]: was } })
-  if (['file', 'person'].includes(x.c.kind) || x.f.type === 'multi') throw err(422, L('이 값은 여기서 고칠 수 없어요. 단계에서 다시 내 주세요.', "This value can't be changed here. Hand it in again at its step."), 'column')
+  if (['file', 'person'].includes(x.c.kind) || x.f.type === 'multi') throw err(422, L('이 값은 여기서 고칠 수 없어요. 해당 단계에서 다시 제출해 주세요.', "This value can't be changed here. Hand it in again at its step."), 'column')
   if (!x.step.at) throw err(422, L('아직 이 값을 적는 단계가 끝나지 않았어요.', 'The step that writes this value is not finished yet.'), 'before')
   if (x.mine.some((l) => l.state === 'out')) throw err(422, L('사람이 뺀 행이에요. 다시 넣은 뒤에 고쳐 주세요.', 'A person took this row out. Put it back first.'), 'row_gone')
   const got = valueOf(x.c, value, x.f.options), now = (G.over(x.step, x.mine) || x.step).v ?? null
-  if (!got.ok) throw err(422, L(`「${x.c.label}」에 넣을 수 없는 값이에요.`, `This can't be put in "${x.c.label}".`), 'value')
+  if (!got.ok) throw err(422, L(`「${x.c.label}」에 넣을 수 없는 값이에요. 값을 고쳐 주세요.`, `This can't be put in "${x.c.label}".`), 'value')
   if (!same(now, was) && !same(now, got.value)) throw changed(x, now)
   if (same(now, got.value)) return { changed: 0 }
   const conn = x.conn || await ensureHome(user)
@@ -220,7 +220,7 @@ export async function settle(user, id, { case: caseId, column, take }) {
   if (!had || x.link) throw err(409, L('이미 정해졌어요.', 'This is settled already.'), 'handled')
   if (take === 'mine') await put(user, x, x.conn, had.value)
   else if (take === 'step') await G.write(user, x.conn, (c) => G.drop(c, x.conn, [had.id]))
-  else throw err(400, L('고를 수 없는 답이에요.', 'That is not one of the answers.'), 'answer')
+  else throw err(400, L('고를 수 있는 답이 아니에요. 다른 답을 골라 주세요.', 'That is not one of the answers.'), 'answer')
   return { ok: true }
 }
 export async function history(user, id, { case: caseId, column }) {
@@ -248,7 +248,7 @@ export async function erase(user, id, { case: caseId, column }) {
   const x = await cell(user, id, { case: caseId, column })
   if (!x.manage) forbid('값을 지우는 것은 관리하는 사람만 할 수 있어요.', 'Only the managers can erase values.')
   if (x.link?.shut) shut()
-  const left = [L('단계의 산출물과 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')]
+  const left = [L('단계에서 만든 자료와 그 건의 대화', "The step's own output and that case's chat"), L('내려받거나 연 엑셀 파일', 'Excel files already downloaded or opened')]
   if (x.link?.there) { const r = await R.erase(user, null, x.link.t.id, x.link.row, { columns: [x.link.c.id] }); await G.unread([x.key.case_id]); return r }
   const conn = x.conn || await ensureHome(user)
   await upgrade(conn)
@@ -261,7 +261,7 @@ const SEES = ['team', 'case', 'managers']
 async function raising(user, id, { see = 'case', name = null }) {
   const v = await open(user, id), proc = v.procs[0], B = await import('./bind.js')
   if (!keepsAll(v.w, v.procs)) forbid('회사 테이블로 올리는 것은 이 프로세스를 관리하는 사람만 할 수 있어요.', 'Only the ones who manage this process can make it a company table.')
-  if (!SEES.includes(see)) throw err(422, L('보는 사람을 다시 골라 주세요.', 'Choose who can see it.'), 'see')
+  if (!SEES.includes(see)) throw err(422, L('볼 수 있는 사람을 골라 주세요.', 'Choose who can see it.'), 'see')
   const cat = v.home.cat, p = await B.processOf(proc.kind, proc.key), [b] = p?.binding_version ? await q('select * from pro_sor_bindings where process_id=$1 and version=$2', [p.id, p.binding_version]) : []
   const { steps } = await SRC.stepsOf(proc.kind, proc.key), valid = new Set(steps.flatMap((s) => s.fields.map((f) => `${s.id} ${f.key}`)))
   let label = line(name, 60) || v.name
@@ -275,8 +275,8 @@ async function raising(user, id, { see = 'case', name = null }) {
     columns.push({ id: id_, _of: c.id, label: columns.some((y) => y.label === c.label) ? `${c.label} 2` : c.label, ...(c.ref?.table && tableOf(cat, c.ref.table) ? { ref: c.ref.table } : { kind: kind === 'ref' ? 'text' : kind }), ...(kind === 'choice' ? { choices: c.choices } : {}), ...(c.unit ? { unit: c.unit } : {}), sensitive: !c.ref && !named && ['text', 'longtext', 'email', 'phone', 'file', 'person'].includes(kind) })
     links.push({ step: named ? steps[0].id : c.field.step, source: named ? SRC.CASE : c.field.key, table: tid, column: id_ })
   }
-  if (already.length) throw err(422, L(`이미 회사 테이블에 들어가는 값이 있어서 올릴 수 없어요: ${already.join(', ')}. 그 열을 뺀 표를 만들어 올려 주세요.`, `Some values already go to a company table: ${already.join(', ')}. Make a table without them first.`), 'linked')
-  if (!links.length) throw err(422, L('단계에서 온 값이 없어서 회사 테이블로 만들 것이 없어요.', 'Nothing in it comes from a step.'), 'plan')
+  if (already.length) throw err(422, L(`이미 회사 테이블에 들어가는 값이 있어서 올릴 수 없어요: ${already.join(', ')}. 그 열을 뺀 테이블을 만들어 올려 주세요.`, `Some values already go to a company table: ${already.join(', ')}. Make a table without them first.`), 'linked')
+  if (!links.length) throw err(422, L('단계에서 가져온 값이 없어요.', 'Nothing in it comes from a step.'), 'plan')
   for (const x of v.p.list) { const by = x.column.currency_by || x.currency, c = columns.find((y) => y._of === x.column.id), to = by && columns.find((y) => y._of === by); if (c && to) { c.currency_by = to.id; c.kind = 'money' } }
   for (const c of columns) delete c._of
   const title = v.p.list.findIndex((x) => x.column.id === 'name') >= 0 ? links.find((l) => l.source === SRC.CASE)?.column : null
@@ -292,7 +292,7 @@ export async function raise(user, id, opts = {}) {
   const x = await raising(user, id, opts), B = await import('./bind.js')
   // (said first which table it becomes: the turn that fills its rows leaves out the ones taken out here. A stop before the table is there is as if nothing was done)
   const [mine] = await q(`update pro_sor_queries set raised_to=$2 where id=$1 and (raised_to is null or not (raised_to = any($3::text[]))) returning id`, [id, x.tid, x.v.home.cat?.tables.map((t) => t.id) || []])
-  if (!mine) throw err(409, L('다른 사람이 먼저 올렸어요.', 'Someone else did it first.'), 'changed')
+  if (!mine) throw err(409, L('다른 사람이 먼저 회사 테이블로 만들었어요.', 'Someone else did it first.'), 'changed')
   try { await B.confirm(user, x.given) } catch (e) { await q('update pro_sor_queries set raised_to=null where id=$1 and raised_to=$2', [id, x.tid]); throw e }
   await q(`update pro_sor_queries s set raised_change=(select c.id from pro_sor_changes c where c.tenant_id=s.tenant_id and $2 = any(c.tables) order by c.created_at limit 1) where s.id=$1`, [id, x.tid])
   return { table: x.tid, connection: (await DB.home()).id }
@@ -322,18 +322,18 @@ export async function unraise(user, change, { token = null, dry = false } = {}) 
         const cat = await read(conn, c), t = tableOf(cat, row.raised_to)
         if (!t || t.id !== row.raised_to) { out = { done: [], losses: [], notes: [], token: null, tables: [row.raised_to], took: 0 }; return }
         const used = cat.tables.filter((x) => x.id !== t.id).flatMap((x) => x.columns.filter((y) => y.ref?.table === t.id).map((y) => `${x.label} · ${y.label}`))
-        if (used.length) throw err(422, L(`「${t.label}」을(를) 그 뒤에 이은 곳이 있어서 되돌릴 수 없어요: ${used.join(', ')}`, `"${t.label}" has been linked since (${used.join(', ')}), so it can't be undone.`), 'blocked')
+        if (used.length) throw err(422, L(`그 뒤에 「${t.label}」에 연결한 곳이 있어 되돌릴 수 없어요: ${used.join(', ')}`, `"${t.label}" has been linked since (${used.join(', ')}), so it can't be undone.`), 'blocked')
         await c.query(`lock table ${at(cat, t)} in share row exclusive mode`)
         const { rows: pairs } = await c.query(`select k.case_id, k.row_id::text as row, s.id is not null as there from ${sys}.cases k left join ${at(cat, t)} s on s.id = k.row_id where k.table_id = $1 and k.case_id not like 'hand:%'`, [t.id])
         const { rows: [n] } = await c.query(`select count(*) filter (where k.n is null)::int as hand, count(*) filter (where k.n > 1)::int as joined from ${at(cat, t)} s left join (select row_id, count(distinct case_id) as n from ${sys}.cases where table_id = $1 and case_id not like 'hand:%' group by 1) k on k.row_id = s.id`, [t.id])
-        if (n.hand) throw err(422, L(`건에서 오지 않고 사람이 더한 ${n.hand}행이 있어서 되돌릴 수 없어요. 그 행은 그대로 있어요.`, `${n.hand} rows were added by hand and come from no case, so this can't be undone. They stay as they are.`), 'blocked')
-        if (n.joined) throw err(422, L(`두 건을 하나로 합친 ${n.joined}행이 있어서 되돌릴 수 없어요. 그 행은 그대로 있어요.`, `${n.joined} rows were joined from two cases, so this can't be undone. They stay as they are.`), 'blocked')
+        if (n.hand) throw err(422, L(`건에서 가져오지 않고 사람이 직접 더한 행이 ${n.hand}개 있어 되돌릴 수 없어요. 그 행은 그대로 있어요.`, `${n.hand} rows were added by hand and come from no case, so this can't be undone. They stay as they are.`), 'blocked')
+        if (n.joined) throw err(422, L(`두 건을 하나로 합친 행이 ${n.joined}개 있어 되돌릴 수 없어요. 그 행은 그대로 있어요.`, `${n.joined} rows were joined from two cases, so this can't be undone. They stay as they are.`), 'blocked')
         const cols = own(t), linked = cols.filter((x) => mine.some((l) => l.column === x.id)), losses = [], notes = [], gone = pairs.filter((r) => !r.there)
         for (const x of cols.filter((y) => !linked.includes(y))) { const m = (await c.query(`select count(*)::int as n from ${at(cat, t)} where ${quoted(x.name)} is not null`)).rows[0].n; if (m) losses.push({ n: m, text: L(`그 뒤에 더한 「${x.label}」 열의 값 ${m}개가 사라져요.`, `${m} values of "${x.label}", added since, go away.`) }) }
         const out_ = [...new Set([...gone.map((r) => r.case_id), ...kept.map((r) => r.case_id)])]
         if (out_.length) notes.push(L(`지운 행 ${out_.length}개는 계속 나오지 않아요.`, `The ${out_.length} rows that were deleted stay out.`))
         const agreed = crypto.createHash('sha256').update(JSON.stringify([change, losses])).digest('hex')
-        out = { done: [L(`「${t.label}」을(를) 다시 모아 보는 테이블로 바꿔요. 고친 값과 지운 값은 그대로예요.`, `"${t.label}" becomes a gathered table again. Corrected and erased values stay.`)], losses: losses.map((x) => x.text), notes, token: agreed, tables: [t.id], took: out_.length }
+        out = { done: [L(`「${t.label}」을(를) 다시 모아 보는 테이블로 바꿔요. 고친 값은 그대로 두고, 지운 값은 지운 상태로 둬요.`, `"${t.label}" becomes a gathered table again. Corrected and erased values stay.`)], losses: losses.map((x) => x.text), notes, token: agreed, tables: [t.id], took: out_.length }
         if (dry) throw new Back()
         if (losses.length && token !== agreed) throw err(409, L('사라질 것이 있어서 한 번 더 확인해 주세요.', 'Something will be lost, so please confirm once more.'), 'confirm', { losses: out.losses })
         const { seq } = await CH.backUp(c, conn, cat, [t], { change: id, kind: 'restore' })

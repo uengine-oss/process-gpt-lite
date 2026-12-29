@@ -6271,9 +6271,191 @@
   "아직 만들지 못했어요": "Not made yet",
   "다시 만들고 있어요…": "Making it again…",
   "이번에도 만들지 못했어요. 잠시 뒤 다시 해 보거나 이대로 정해 주세요.": "It couldn't be made this time either. Try again in a moment, or set it as it is.",
-  "다시 만들기를 시작하지 못했어요. 이미 만든 내용은 그대로 있으니 잠시 뒤 다시 해 주세요.": "Couldn't start making it again. What is already made is still there — try again in a moment."
+  "다시 만들기를 시작하지 못했어요. 이미 만든 내용은 그대로 있으니 잠시 뒤 다시 해 주세요.": "Couldn't start making it again. What is already made is still there — try again in a moment.",
+  "멈추는 중…": "Stopping…",
+  "아직 읽는 중이에요.": "Still reading.",
+  "이어서 보기": "Keep watching",
+  "모든 프로세스에서 찾기": "Look in every process",
+  "원본을 읽고 있어요": "Reading the originals",
+  "이 프로세스의 건에서 찾아요:": "Looking in the cases of this process:",
+  "이 프로젝트의 건에서 찾아요:": "Looking in the cases of this project:",
+  "이 건들에 대해 물어보세요": "Ask about these cases",
+  "프로세스의 단계가 끝날 때마다 값이 들어가는 회사 테이블을 만들어요.": "This makes a company table that fills each time a step of the process is done.",
+  "새 테이블 이름": "Name of the new table",
+  "」에서 고르기": "\", picked from",
+  "사람이 적어요": "Written by people",
+  "새 열": "New column",
+  "이미 있는 테이블": "Existing table",
+  "아직 건이 없어요. 앞으로 단계가 끝나면 값이 들어가요.": "No cases yet. Values come in as steps are done.",
+  "단계가 적은 값으로 되돌림": "Back to the step's value",
+  "사람이 고침": "Corrected by a person",
+  "행을 뺌": "Row taken out",
+  "값 고치기": "Correct the value",
+  "값을 지웠어요.": "The value is erased.",
+  "다음 위치에 있는 값은 따로 지워야 해요.": "These places have to be cleared separately.",
+  "그 뒤에 단계가 적은 값": "What the step said since",
+  "값": "Value",
+  "단계에서 나온 결과는 그대로 두고, 어디서든 이 값을 먼저 써요.": "The step's output stays as it is. This value is used first everywhere.",
+  "값 지우기": "Erase the value",
+  "마지막에 고친 것 되돌리기": "Undo the last correction",
+  "계산으로 채워지는 열이라 고칠 수 없어요. 계산에 쓰인 값을 고치면 함께 바뀌어요.": "This column is worked out, so it can't be corrected. It follows the values it is made from.",
+  "아직 이 값을 적는 단계가 끝나지 않았어요.": "The step that writes this value is not finished yet.",
+  "이 건에 함께한 사람과 관리하는 사람만 고칠 수 있어요.": "Only people on this case and its managers can correct it.",
+  "이 열은 여기서 고칠 수 없어요. 해당 단계에서 다시 제출해 주세요.": "This column can't be corrected here. Hand it in again at its step.",
+  "고친 값과 기록, 남겨 둔 사본에서도 지워요. 되돌릴 수 없어요. 단계에서 나온 결과에는 남아 있어요.": "It is erased from the corrections, the history and the kept copies too. This can't be undone. The step's own output still has it.",
+  "이 값을 지울까요?": "Erase this value?",
+  "자료가 온 곳": "Where the data comes from",
+  "테이블을 바꾸거나 값이 오는 곳을 바꾸면 여기에 남고, 30일 안에는 되돌릴 수 있어요.": "Changes to tables and to where values come from stay here, and can be undone within 30 days.",
+  "지금 있는 값은 달라지지 않아요. 앞으로 끝나는 단계부터 새 입력란의 값이 들어와요.": "Nothing there now changes. From the next finished step on, values come from the new field.",
+  "목록 접기": "Hide the list",
+  "내가 볼 수 있는 것까지 보기": "See everything I may see",
+  "내 대화 열기": "Open my chat",
+  "내 대화에 답이 있어요. 나만 볼 수 있어요.": "The answer is in your own chat. Only you can see it.",
+  "30일 안에는 되살릴 수 있어요. 고친 값은 그대로 있어요.": "It can be brought back within 30 days. Corrected values stay.",
+  "테이블을 치웠어요": "The table is put away",
+  "테이블 메뉴 ▾": "Table menu ▾",
+  "회사 테이블로 만들기": "Make it a company table",
+  "볼 수 있는 건이 없어요": "No cases you can see",
+  "프로세스에 건이 생기면 바로 보여요.": "Cases show here as soon as the process has any.",
+  "고친 값": "Corrected",
+  "단계가 적은 값과 달라요": "Differs from the step",
+  "읽을 수 없는 값": "Can't be read",
+  "지워진 값": "Erased",
+  "단계가 적은 값:": "Step's value:",
+  "비어 있음": "Empty",
+  "내가 볼 수 있는 건만 보여요.": "Only cases you can see are shown.",
+  "이 테이블을 치울까요?": "Put this table away?",
+  "값을 회사 테이블에 넣어 두고, 단계가 끝날 때마다 행을 채워요. 고친 값과 지운 값도 그대로 옮겨요. 「바뀐 기록」에서 되돌릴 수 있어요.": "The values are kept in a company table, and rows fill in as steps are done. Corrected and erased values move over as they are. You can undo this in \"Changes\".",
+  "계산으로 채워지는 열은 옮겨지지 않아요:": "Columns that are worked out don't move over:",
+  "다른 사람의 목록에서도 빠져요. 30일 안에는 되살릴 수 있고, 고친 값은 건에 그대로 남아요.": "It leaves other people's lists too. It can be brought back within 30 days, and corrected values stay with their cases.",
+  "자료가 온 곳 보기": "See where it comes from",
+  "다시 쌓기 시작했어요. 멈춘 동안 끝난 단계의 값도 들어와요.": "Filling again. Values of steps done while it was stopped come in too.",
+  "쌓기를 멈췄어요. 이미 쌓인 자료는 그대로 있어요.": "Stopped filling. What is there already stays.",
+  "사람이 직접 적는 테이블이에요. 단계에서 들어오는 값은 없어요.": "People write in this table themselves. No step fills it.",
+  "가져올 곳 말하기": "Say where to take it from",
+  "이 입력란이 없어져 값이 들어오지 않아요.": "This field is gone, so no value comes in.",
+  "값이 들어오지 않는 열은 어느 단계에서 값을 가져올지 적어 주세요.": "For a column with no values coming in, write which step to take them from.",
+  "바꾸기 전에 몇 건이 달라지는지 먼저 보여 드려요.": "You see how many cases change before anything does.",
+  "잘못된 것이 있으면 말해 주세요": "Say so if something is wrong",
+  "적은 말은 관리하는 사람에게 제안으로 가요.": "What you write goes to the managers as a suggestion.",
+  "멈춘 동안 끝난 단계의 값도 함께 들어와요.": "Values of steps done while it was stopped come in too.",
+  "멈춰도 이미 쌓인 자료는 그대로 있어요.": "What is there already stays when you stop.",
+  "바꾼 뒤": "After",
+  "이렇게 판단한 건": "Cases judged this way",
+  "다시 넣었어요.": "Put back.",
+  "고친 기록이 없어 단계가 적은 값으로 다시 넣어요": "No record of corrections: put back with what the steps say",
+  "그 뒤에 단계가 새 값을 적었어요": "The step has said something new since",
+  "다시 넣기": "Put back",
+  "그만뒀어요. 아무것도 바꾸지 않았어요.": "Stopped. Nothing was changed.",
+  "만들었어요. 「테이블」 탭에서 다시 열 수 있어요.": "Made. You can open it again in the \"Tables\" tab.",
+  "만들었어요. 끝난 단계의 값이 들어오고 있어요.": "Made. Values of finished steps are coming in.",
+  "만들지 않았어요.": "Not made.",
+  "각 열의 값이 어디서 오는지 보여 드려요.": "Here is where each column comes from.",
+  "이미 회사 테이블에 값을 넣고 있어요. 각 열의 값이 어디서 오는지 보여 드려요.": "It fills a company table already. Here is where each column comes from.",
+  "예: 「요청 내용」은 분석 단계에서 가져와": "e.g. Take \"Request\" from the analysis step",
+  "볼 수 있는 회사 테이블이 아직 없어요": "No company tables you can see yet",
+  "아직 회사 테이블이 없어요": "No company tables yet",
+  "테이블이 없어도 위의 칸에서 무엇이든 물어볼 수 있어요. 여러 건을 한 테이블로 모아 보고 싶으면 말해 주세요.": "You can ask anything in the box above without a table. To see cases gathered in one table, say so in words.",
+  "모아 보는 테이블": "Gathered tables",
+  "원본에서 바로 모아 보여 드려요. 값을 따로 복사하지 않아 항상 최신 값이에요.": "Gathered straight from the originals. No values are copied, so they are always current.",
+  "원본에서 바로 모아 보는 테이블": "Gathered straight from the originals",
+  "회사 테이블": "Company tables",
+  "이 건에 적힌 값, 진행 상황과 그 이유, 앞 단계에서 나온 결과를 물어보세요. 질문은 작업 지시가 아니라서 아무것도 바뀌지 않아요.": "Ask about the values written in this case, how it stands and why, and what earlier steps produced. A question is not an instruction, so nothing changes.",
+  "」 단계의 값": "\" step's value",
+  "지금 값은 「": "The value now is \"",
+  "」이에요. 그래도 바꾸려면 다시 저장해 주세요.": "\". To change it anyway, save again.",
+  "」 테이블에 들어 있는 값이에요. 고치면 그 테이블의 값이 바뀌어요.": "\" holds this value. Correcting it changes that table.",
+  "」 프로세스를 찾을 수 없어 값이 들어오지 않아요.": "\" can't be found, so no value comes in.",
+  "」 프로세스의 값을 쌓지 않고 멈춰 두었어요.": "\" is stopped, so its values are not kept.",
+  "」 프로세스의 단계가 끝날 때마다 값이 들어와요.": "\" fills this each time one of its steps is done.",
+  "」 단계의 「": "\" · \"",
+  "」 프로세스의 값을 그만 쌓을까요? 이미 쌓인 자료는 그대로 있어요.": "\": stop keeping its values? What is there already stays.",
+  "」 프로세스의 값을 다시 쌓을까요?": "\": keep its values again?",
+  "」의 단계가 바뀌어 값이 들어오지 않는 열이 있어요.": "\" has changed, and some columns no longer get values.",
+  "읽은 곳": "Read in",
+  "이력과 남겨 둔 예전 모습에서도 지웠어요. 다음 위치에 있는 값은 따로 지워야 해요.": "It is erased from the history and the kept copies too. The values in these places have to be erased separately."
  },
  "patterns": [
+  [
+   "이미 끝난 단계의 값도 넣어요. 지금 볼 수 있는 건은 {0}건이에요.",
+   "Values of steps already done go in too. You can see {0} cases now."
+  ],
+  [
+   "「{0}」 단계의 「{1}」은(는) 앞으로 「{2}」 테이블에서 골라 넣어요.",
+   "\"{1}\" of \"{0}\" will be picked from the table \"{2}\" from now on."
+  ],
+  [
+   "끝난 단계가 {0}개 있지만, 이 테이블에 들어온 값이 없어요.",
+   "{0} steps are done, but no value has come into this table."
+  ],
+  [
+   "이 입력란이 없어져 {0}부터 값이 들어오지 않아요.",
+   "This field is gone, so no value has come in since {0}."
+  ],
+  [
+   "원본을 읽고 있어요 · {0}건 가운데 {1}건 읽었어요",
+   "Reading the originals · {1} of {0} read"
+  ],
+  [
+   "앞의 물음을 읽고 있어요 · 앞에 {0}개",
+   "Reading other questions first · {0} ahead"
+  ],
+  [
+   "지금 볼 수 있는 건은 {0}건이에요.",
+   "You can see {0} cases now."
+  ],
+  [
+   "지금 있는 {0}건으로 행을 만들어요.",
+   "Rows are made from the {0} cases there now."
+  ],
+  [
+   "사람이 뺀 {0}건은 넣지 않아요.",
+   "The {0} cases people took out are left out."
+  ],
+  [
+   "「{0}」에 메모 열을 추가해 줘",
+   "Add a note column to \"{0}\""
+  ],
+  [
+   "{0}건을 예로 보여 드려요.",
+   "{0} are shown as examples."
+  ],
+  [
+   "「{0}」 단계에서 만든 행",
+   "The row made at \"{0}\""
+  ],
+  [
+   "{0}건의 값이 달라져요.",
+   "The values of {0} cases change."
+  ],
+  [
+   "「{0}」 단계의 「{1}」",
+   "\"{1}\" of \"{0}\""
+  ],
+  [
+   "읽지 못한 건 {0}건",
+   "{0} cases not read"
+  ],
+  [
+   "사람이 뺀 행 {0}개",
+   "{0} rows people took out"
+  ],
+  [
+   "치운 테이블 ({0})",
+   "Put away ({0})"
+  ],
+  [
+   "읽는 중 · {0}초",
+   "Reading · {0} s"
+  ],
+  [
+   "{0}건 열어 보기",
+   "Open the {0} cases"
+  ],
+  [
+   "{0}에 멈췄어요.",
+   "Stopped on {0}."
+  ],
   [
    "「{0}」 치우기",
    "Put away “{0}”"
@@ -6325,6 +6507,10 @@
   [
    "인터넷 연결을 기다려요 · {0}%",
    "Waiting for the internet · {0}%"
+  ],
+  [
+   "{0}의 {1} 합계",
+   "Total {1} of {0}"
   ],
   [
    "{0}일 맞음",
@@ -8523,6 +8709,10 @@
    "{1} of {0}"
   ],
   [
+   "{0}별 {1} 수",
+   "{1} per {0}"
+  ],
+  [
    "나: {0}",
    "Me: {0}"
   ],
@@ -8609,6 +8799,10 @@
   [
    "{0} 지식",
    "{0} knowledge"
+  ],
+  [
+   "「{0}」은",
+   "\"{0}\" comes from"
   ],
   [
    "시작{0}",

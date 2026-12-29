@@ -21,13 +21,13 @@ const PROMPT = `너는 회사의 업무 자료(실제 데이터베이스 테이�
 사람의 말을 다음 가운데 하나의 JSON 으로만 바꾼다. SQL 을 쓰지 않는다.
 1) 구조를 바꾸자는 말 → {"kind":"change","ops":[…],"say":"한 문장"}
 2) 숫자 · 통계 · 순위 · 목록을 묻는 말 → {"kind":"query"}. read_only 가 true 일 때만 "plan":{…} 과 "say":"한 문장" 을 함께 적는다
-3) 있는 열의 값을 프로세스의 다른 칸에서 가져오라는 말(값이 엉뚱한 곳에서 왔다는 말도) → {"kind":"source","table":"테이블의 name","column":"열의 name","from":"processes 의 칸 id","say":"한 문장"}
+3) 있는 열의 값을 프로세스의 다른 칸에서 가져오라는 말(값이 엉뚱한 곳에서 왔다는 말도) → {"kind":"source","table":"테이블의 name","column":"열의 name","from":"processes 의 칸 id 또는 case_name(그 건의 이름)","say":"한 문장"}
 4) 어떤 테이블의 값이 어디서 오는지 묻는 말 → {"kind":"where","table":"테이블의 name","say":"한 문장"}
-5) 프로세스의 건들을 표로 모아 보거나 관리하자는 말 → {"kind":"gather","process":"p1","name":"짧은 표 이름","columns":["name","칸 id",…],"why":"왜 이것으로 되는지 한 문장","say":"한 문장"}
+5) 프로세스의 건들을 테이블 하나로 모아 보거나 관리하자는 말 → {"kind":"gather","process":"p1","name":"짧은 테이블 이름","columns":["name","칸 id",…],"why":"왜 이것으로 되는지 한 문장","say":"한 문장"}
 6) 프로세스의 단계가 채우는 회사 테이블을 새로 만들자는 말 → {"kind":"table","process":"p1","why":"왜 회사 테이블이어야 하는지 한 문장","say":"한 문장"}
 7) 프로세스가 회사 테이블에 값을 넣는 것을 멈추거나 다시 시작하자는 말 → {"kind":"state","process":"p1","on":false,"say":"한 문장"}
 8) 모두 아니거나 무엇을 가리키는지 알 수 없으면 → {"kind":"say","say":"쉬운 말로 대답하거나 되묻기"}
-5와 6 가르기: 건마다 한 행이면 되는 표는 5다. 고객 · 제품처럼 여러 프로세스가 함께 쓰거나 사람이 행을 직접 더해야 하는 대상이면 6이다. 어느 프로세스에서도 오지 않고 사람이 직접 적을 테이블이면 1의 add_table 이다.
+5와 6 가르기: 건마다 한 행이면 되는 테이블은 5다. 고객 · 제품처럼 여러 프로세스가 함께 쓰거나 사람이 행을 직접 더해야 하는 대상이면 6이다. 어느 프로세스에서도 오지 않고 사람이 직접 적을 테이블이면 1의 add_table 이다.
 비어 있어도 넣으라는 말은 1의 set_required(required false)다. processes 의 단계와 칸은 이름이 비슷한지가 아니라 무엇을 적는 칸인지로 고른다.
 ops 에 쓸 수 있는 것(다른 key 를 쓰지 않는다. table · column 은 tables 의 name):
 {"op":"add_table","name":"영문 복수형","label":"이름","desc":"설명","see":"team|case|managers","title":"이름으로 보일 열의 name","columns":[열…]}
@@ -93,9 +93,10 @@ async function right(user, { raw, w, cat, known, said }, deps) {
   const table = () => tableOf(cat, String(raw.table)) || plan_('그런 테이블이 없다. tables 의 name 으로 적는다')
   if (raw.kind === 'where') { const t = table(); return { kind: 'where', table: t.id, source: await SO.of(user, t.id) } }
   if (raw.kind === 'source') {
-    const t = table(), c = t.columns.find((x) => x.name === raw.column || x.id === raw.column) || plan_('그런 열이 없다'), f = known.cat.fields.find((x) => x.id === known.names.get(String(raw.from))) || plan_('from 에는 processes 에 있는 칸의 id 를 적는다')
+    const t = table(), c = t.columns.find((x) => x.name === raw.column || x.id === raw.column) || plan_('그런 열이 없다'), named = raw.from === 'case_name', f = named ? null : known.cat.fields.find((x) => x.id === known.names.get(String(raw.from))) || plan_('from 에는 processes 에 있는 칸의 id 나 case_name 을 적는다')
     const p = (await SO.of(user, t.id)).process
-    if (p && f.field.proc.toLowerCase() !== (await procIdOf(p)).toLowerCase()) throw err(422, L(`「${t.label}」은(는) 「${p.name}」 프로세스가 채우는 테이블이라 다른 프로세스의 칸에서 가져올 수 없어요.`, `"${t.label}" is filled by the process "${p.name}", so a field of another process can't be its source.`), 'source')
+    if (named) return { kind: 'source', ...await SO.preview(user, { table: t.id, column: c.id, ...await SO.caseField(p) }) }
+    if (p && f.field.proc.toLowerCase() !== (await procIdOf(p)).toLowerCase()) throw err(422, L(`「${t.label}」은(는) 「${p.name}」 프로세스에서 값을 가져오는 테이블이라 다른 프로세스의 입력란에서는 값을 가져올 수 없어요.`, `"${t.label}" is filled by the process "${p.name}", so a field of another process can't be its source.`), 'source')
     return { kind: 'source', ...await SO.preview(user, { table: t.id, column: c.id, step: f.field.step, source: f.field.key }) }
   }
   if (raw.kind === 'gather') {
