@@ -155,7 +155,8 @@ test('GB-A-03 멈추기', { skip }, async () => {
   j = await go(x)
   assert.deepEqual([j.status, j.result.read.reused, j.result.unread], ['done', kept, []], '읽은 것은 다시 읽지 않는다')
   // while its rows are written: what came until then is the draft, and the rest can be asked for
-  const rows = pause()
+  // (the reading agent may have ended by itself — its tools said the work is over — before it was told to: counted from here)
+  const rows = pause(), told = x.agent.stopped.length
   model.answer = async (label) => { if (['wire_work', 'wire_team', 'wire_way'].includes(label)) await rows.stop(); return null }
   await J.enqueue(x.u.id, x.tid, draftOf(j.result))
   await rows.here
@@ -163,13 +164,22 @@ test('GB-A-03 멈추기', { skip }, async () => {
   await stop()
   j = await over(x)
   rows.go()
-  assert.deepEqual([j.status, j.result.missing.map((m) => m.again), j.result.ops.length > 20, j.input.stop, x.agent.stopped.length], ['done', [true, true, true], true, undefined, 1])
+  assert.deepEqual([j.status, j.result.missing.map((m) => m.again), j.result.ops.length > 20, j.input.stop, x.agent.stopped.length - told], ['done', [true, true, true], true, undefined, 1])
   // not begun yet: over at once
   const { perPerson } = J.JOBS
   J.JOBS.perPerson = 0
   try { await J.enqueue(x.u.id, x.tid, { kind: 'start', fresh: true }); j = (await stop()).job } finally { J.JOBS.perPerson = perPerson }
   assert.deepEqual([j.status, j.error.code], ['failed', 'stopped'])
   assert.equal((await stop()).job.status, 'failed', '돌고 있는 것이 없으면 그대로')
+})
+
+test('GB-A-03 일의 행이 도중에 사라져도 에이전트에 멈추라고 한다', { skip }, async () => {
+  const hold = pause(), x = await setup({ on: { read: hold.stop } })
+  await J.enqueue(x.u.id, x.tid, { kind: 'start' })
+  await hold.here
+  await q('delete from pro_project_goal_jobs where project_id=$1', [x.tid])
+  try { await wait(() => x.agent.stopped.length === 1, 'the agent to be told to stop') } finally { hold.go() }
+  await J._test.idle()
 })
 
 test('GB-A-04 서버가 다시 떠도 남은 줄부터', { skip }, async () => {

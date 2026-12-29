@@ -354,14 +354,16 @@ export async function work({ job, kind, sk, parts, known, begin, gate, service =
       const go = service.turn({ userId: job.user_id, conv, message, signal: ac.signal, kind, R, alive: () => gate.alive() && !ac.signal.aborted, onEvent: (e) => { if (e?.type !== 'heartbeat' && e?.type !== 'ping') last = Date.now(); if (e?.type === 'error') error = clean(e.message || e.error || e.content, 160) || 'error' } })
         .then(() => { ended = true }, (e) => { if (!ac.signal.aborted) broke = e; ended = true })
       // (until its answer ends, or there is nothing more to wait for: all of it is in, it was stopped, the time is over, or nothing moved for long)
-      while (!ended) {
-        await Promise.race([go, sleep(WAITS.lookMs), new Promise((ok) => { wakes.set(key, ok) })])
-        const had = state.calls
-        if (await look() || gate.stopped() || !gate.alive() || Date.now() > end) break
-        if (state.calls !== had) last = Date.now()
-        if (Date.now() - last > A.quietMs) { console.warn(`[goals] agent quiet for ${A.quietMs} ms`); break }
-      }
-      if (!ended) { ac.abort(); await service.stop({ userId: job.user_id, conv }).catch(() => {}) }
+      // (and told to stop however this ends: a work that is over throws here, and its agent would go on by itself)
+      try {
+        while (!ended) {
+          await Promise.race([go, sleep(WAITS.lookMs), new Promise((ok) => { wakes.set(key, ok) })])
+          const had = state.calls
+          if (await look() || gate.stopped() || !gate.alive() || Date.now() > end) break
+          if (state.calls !== had) last = Date.now()
+          if (Date.now() - last > A.quietMs) { console.warn(`[goals] agent quiet for ${A.quietMs} ms`); break }
+        }
+      } finally { if (!ended) { ac.abort(); await service.stop({ userId: job.user_id, conv }).catch(() => {}) } }
       const then = await now(key).catch(() => state), moved = far(then) > before
       if (broke) {
         console.warn('[goals] agent', clean(broke.message, 160))
