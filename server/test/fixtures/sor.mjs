@@ -93,7 +93,7 @@ export async function world({ admin = '한서윤' } = {}) {
   W.clean = async () => {
     const conns = await q('select * from pro_sor_connections where tenant_id=$1', [TENANT]).catch(() => [])
     for (const c of conns.filter((x) => x.kind === 'inside')) await dropHome(pool, c.schema_name)
-    for (const t of ['pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_owners', 'pro_sor_processes', 'pro_sor_connections']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
+    for (const t of ['pro_sor_questions', 'pro_sor_hints', 'pro_sor_issues', 'pro_sor_outbox', 'pro_sor_queries', 'pro_sor_changes', 'pro_sor_packs', 'pro_sor_owners', 'pro_sor_processes', 'pro_sor_connections']) await q(`delete from ${t} where tenant_id=$1`, [TENANT]).catch(() => {})
     const insts = [...made.insts, ...(await q('select unnest(instances) as i from pro_po_cases where tenant_id=$1', [TENANT]).catch(() => [])).map((r) => r.i)]
     await q(`delete from notifications where url in (select '/todolist/' || id::text from todolist where proc_inst_id = any($1))`, [insts]).catch(() => {})
     await q('delete from todolist where tenant_id=$1', [TENANT]).catch(() => {})

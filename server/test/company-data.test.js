@@ -42,6 +42,13 @@ test('조회 계획은 있는 테이블 · 열 · 관계만 받고, 무엇을 �
   assert.deepEqual(Q.keep(Q.check(all, Q.keep(p))), Q.keep(p)); assert.equal(Q.check(all, { ...plan, where: [] }).currency.column.id, 'l-currency')
   for (const x of [{ table: 'nope' }, { ...plan, sql: '1' }, { ...plan, measures: [{ op: 'sum', column: 'subject' }] }, { ...plan, group: [{ path: ['amount'], column: 'name' }] }, { ...plan, where: [{ column: 'currency', op: 'is', value: '엔' }] }, { ...plan, group: [{ column: 'currency', by: 'month' }] }, { table: 'incidents', measures: [{ op: 'duration', column: 'title', to: 'done_at' }] }, { table: 'leads', group: [{ column: 'id' }] }]) bad(() => Q.check(all, x), 'query')
 })
+test('걸린 시간은 단위를 스스로 말한다: 모델의 새 계획에 없으면 까닭을 주어 다시 받고, 옛 통계는 시간 그대로다', () => {
+  const span = (more) => ({ table: 'incidents', measures: [{ op: 'duration', column: 'done_at', to: 'done_at', ...more }] }), fresh = { fresh: true }
+  assert.throws(() => Q.check(all, span(), fresh), (e) => e.code === 'query' && /단위\(unit\)/.test(e.message)); assert.throws(() => Q.check(all, span({ unit: 'hour' }), fresh), /몇 시간인지 알 수 없어요/)
+  const day = Q.check(all, span({ unit: 'day' }), fresh); assert.equal(Q.keep(day).measures[0].unit, 'day'); assert.match(Q.explain(all, day), /걸린 날수의 평균/); assert.deepEqual(Q.keep(Q.check(all, Q.keep(day))), Q.keep(day))
+  const old = Q.check(all, span()); assert.equal(old.measures[0].unit, 'hour'); assert.match(Q.explain(all, old), /걸린 시간의 평균/)
+  bad(() => Q.check(all, span({ unit: 'week' })), 'query'); bad(() => Q.check(all, { table: 'leads', measures: [{ op: 'sum', column: 'amount', unit: 'day' }] }), 'query')
+})
 test('모델의 제안은 정의와 지금 테이블에 대어 본다: 있는 대상은 가리키고, 남의 테이블에는 잇지 않으며, 놓을 곳이 없는 칸은 드러난다', () => {
   const steps = [{ id: 'report', name: '접수', role: '', fields: S.fieldsOfStep({}, { fields: FORMS.report }) }], owns = new Map([['t-customer', { kind: 'def', key: 'other' }]]), cat = after(none, PACKS.customer.ops)
   const raw = { tables: [{ key: 'inc', label: '고객', name: 'incidents', see: 'team', rows: 'case', title: 'title', columns: [{ key: 'customer', label: '고객', kind: 'text', ref: { table: 'customers', sure: true, why: '고객을 적는 칸' } }, { key: 'title', label: '일', kind: 'number', sensitive: false }, { key: 'made_up', label: '없는 칸', kind: 'text' }] }],

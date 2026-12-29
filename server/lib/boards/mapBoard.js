@@ -63,7 +63,7 @@ export async function mapBoards(user, { inProject = null } = {}, deps = {}) {
   const [counts, mine] = await Promise.all([
     q(`select c.bundle as proc,
          count(*) filter (where c.status = 'running' and i.status::text <> 'COMPLETED')::int as open, count(*)::int as cases,
-         max(coalesce(i.updated_at, c.updated_at)) filter (where c.status = 'running' and i.status::text <> 'COMPLETED') as last
+         max(coalesce(i.updated_at, c.updated_at)) as last
        from pro_po_cases c join bpm_proc_inst i on i.proc_inst_id = ${NOW_INST} and i.tenant_id = c.tenant_id
        where c.tenant_id=$1 and not coalesce(i.is_deleted,false) and ${INVOLVED}
          and ($4::text[] is null or ${FIRST_INST} = any($4::text[])) group by 1`, [T(), ...who(user), inProject]),
