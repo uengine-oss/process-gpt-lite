@@ -1,6 +1,7 @@
 // 회사 자료 화면이 함께 쓰는 것: 부르기 · 종류의 이름 · 값 적기. 서버 routes/sor.js
-import { ref } from 'vue'
-import { api } from '../../api.js'
+import { ref, reactive } from 'vue'
+import { api, auth, refreshToken } from '../../api.js'
+import { BASE } from '../../base.js'
 export { call } from '../board/boardApi.js'
 
 export const KIND = { text: '글', longtext: '긴 글', email: '메일', phone: '전화', number: '숫자', money: '금액', date: '날짜', datetime: '날짜와 시각', choice: '고르기', checkbox: '예 · 아니오', person: '사람', ref: '다른 테이블의 행', file: '파일', other: '그 밖' }
@@ -32,3 +33,48 @@ export const needFolk = () => (asked ||= api('/people').then((r) => { folk.value
 // a file's address comes from a step's answer: only a web address or one of ours is opened
 export const fileUrl = (v) => (/^(https?:\/\/|\/(?!\/))/i.test(v?.url || '') ? v.url : '')
 export const linkTo = (t, row = null) => ({ path: `/data/${encodeURIComponent(t.id)}${row ? `/${encodeURIComponent(row)}` : ''}`, query: t.outside && t.connection ? { c: t.connection } : {} })
+
+// ---------- asking (server POST /data/ask · /data/stats/run): the answer comes as lines of JSON — {phase} … {answer} | {error} ----------
+async function lines(path, body, { signal, onPhase }) {
+  const go = () => fetch(`${BASE}/api${path}`, { method: 'POST', signal, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', Authorization: `Bearer ${auth.get()?.session?.access_token || ''}` } })
+  let r = await go()
+  if (r.status === 401 && await refreshToken()) r = await go()
+  if (!r.ok) { const j = await r.json().catch(() => null); throw Object.assign(new Error(j?.error || LOST), { status: r.status }) }
+  const reader = r.body.getReader(), dec = new TextDecoder()
+  let buf = '', out = null
+  const take = (l) => { if (!l.trim()) return; const x = JSON.parse(l); if (x.error) throw Object.assign(new Error(x.error), { code: x.code }); if (x.phase) onPhase(x.phase); if (x.answer) out = x.answer }
+  for (;;) {
+    const { done, value } = await reader.read()
+    buf += done ? dec.decode() : dec.decode(value, { stream: true })
+    const ls = buf.split('\n'); buf = ls.pop()
+    ls.forEach(take)
+    if (done) break
+  }
+  take(buf)
+  if (!out) throw new Error(LOST)
+  return out
+}
+const LOST = '답을 받지 못했어요. 잠시 뒤 다시 해 주세요.', ASK = '/data/ask', RUN = '/data/stats/run'
+// one question or saved statistic on the screen: what it is waiting for, then its answer. A new go() gives up the one before it; while it
+// waits, or when it fails, no number is there — neither 0 nor the last one
+export function counting(answer = null) {
+  let ctl = null, last = null
+  const s = reactive({ phase: '', answer, err: '', left: false, asked: false, held: false,
+    ask: (body) => go(ASK, body), run: (body) => go(RUN, body),
+    // (counting again goes by the plan: the sentence is not read by the model again)
+    again: () => { const a = s.answer; return a?.plan ? go(RUN, { plan: a.plan, connection: a.connection ?? null, question: a.id ?? null }) : last && go(...last) },
+    // (held: in line behind the other cards of this screen — again() starts it)
+    hold: (body) => { last = [RUN, body]; Object.assign(s, { phase: 'wait', held: true }) },
+    stop: () => { if (!s.phase) return; ctl?.abort(); ctl = null; Object.assign(s, { phase: '', held: false, left: true }) } })
+  async function go(path, body) {
+    ctl?.abort(); last = [path, body]
+    const mine = ctl = new AbortController()
+    Object.assign(s, { phase: path === ASK ? 'plan' : 'count', answer: null, err: '', left: false, held: false, asked: path === ASK })
+    let a = null
+    try { a = await lines(path, body, { signal: mine.signal, onPhase: (p) => { if (ctl === mine) s.phase = p } }) } catch (e) { if (ctl === mine) s.err = e.name === 'TypeError' || e.name === 'SyntaxError' ? LOST : e.message }
+    if (ctl !== mine) return null
+    ctl = null; s.phase = ''; s.answer = a
+    return a
+  }
+  return s
+}

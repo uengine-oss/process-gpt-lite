@@ -129,7 +129,7 @@ export function valuesFrom(t, vals, { all = false } = {}) {
   const out = new Map()
   for (const [k, v] of Object.entries(vals || {})) {
     const c = columnOf(t, k)
-    if (!c || c.system || c.kind === 'other') throw err(422, L(`「${t.label}」에 없는 칸이에요.`, `"${t.label}" has no such column.`), 'column')
+    if (!c || c.system || c.kind === 'other') throw err(422, L(`「${t.label}」에 없는 열이에요.`, `"${t.label}" has no such column.`), 'column')
     const got = valueOf(c, v)
     if (!got.ok) throw err(422, L(`「${c.label}」에 넣을 수 없는 값이에요.`, `This can't be put in "${c.label}".`), 'value')
     if (got.value === null && c.required) throw err(422, L(`「${c.label}」은(는) 꼭 채워야 해요.`, `"${c.label}" is required.`), 'required')
@@ -209,7 +209,7 @@ export async function history(user, connId, tableId, id) {
   const seen = new Set(a.w.cases)
   return { list: rows.map((r) => ({ seq: r.seq, at: r.happened_at && r.via === 'step' ? r.happened_at : r.at, op: r.op.trim(), via: r.via || 'direct', who: r.via ? names[r.actor] || r.actor_name || null : null, login: r.via ? null : r.login, step: r.step_name || null, case: r.case_id && (a.may.manage || seen.has(r.case_id)) ? r.case_id : null,
     erased: r.op.trim() !== 'T' && !r.old && !r.new,
-    cells: [...new Set([...Object.keys(r.old || {}), ...Object.keys(r.new || {})])].map((k) => { const old = then.column(k, r.seq), c = old && (then.here(old.id) || old); return !open_ && (!c || c.sensitive) ? { label: c?.label || L('지금은 없는 칸', 'A column that is gone'), hidden: true } : { column: c?.id || null, label: c?.label || k, kind: c?.kind || 'text', from: r.old?.[k] ?? null, to: r.new?.[k] ?? null } }) })) }
+    cells: [...new Set([...Object.keys(r.old || {}), ...Object.keys(r.new || {})])].map((k) => { const old = then.column(k, r.seq), c = old && (then.here(old.id) || old); return !open_ && (!c || c.sensitive) ? { label: c?.label || L('지금은 없는 열', 'A column that is gone'), hidden: true } : { column: c?.id || null, label: c?.label || k, kind: c?.kind || 'text', from: r.old?.[k] ?? null, to: r.new?.[k] ?? null } }) })) }
 }
 // a person asks for their data to be erased: the row's cells, and those cells in the log and in every kept copy. That it happened stays.
 export async function erase(user, connId, tableId, id, { columns = null } = {}) {
@@ -217,8 +217,8 @@ export async function erase(user, connId, tableId, id, { columns = null } = {}) 
   if (a.conn.kind === 'outside' || !a.may.manage) throw err(403, L('값을 지우는 것은 관리하는 사람만 할 수 있어요.', 'Only the managers can erase values.'), 'forbidden')
   if (!UUID.test(String(id))) throw AC.denied()
   const cols = (columns || own(a.t).filter((c) => c.sensitive).map((c) => c.id)).map((k) => columnOf(a.t, k)).filter((c) => c && !c.system)
-  if (!cols.length) throw err(422, L('지울 칸을 골라 주세요.', 'Choose what to erase.'), 'column')
-  if (cols.some((c) => c.required)) throw err(422, L(`꼭 채우는 칸은 비울 수 없어요: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. 행을 지우거나 다른 말로 고쳐 주세요.`, `Required columns can't be emptied: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. Delete the row or write something else.`), 'required')
+  if (!cols.length) throw err(422, L('값을 지울 열을 골라 주세요.', 'Choose what to erase.'), 'column')
+  if (cols.some((c) => c.required)) throw err(422, L(`꼭 채워야 하는 열은 비울 수 없어요: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. 행을 지우거나 다른 값으로 고쳐 주세요.`, `Required columns can't be emptied: ${cols.filter((c) => c.required).map((c) => c.label).join(', ')}. Delete the row or write something else.`), 'required')
   const sys = quoted(DB.sysOf(a.conn)), chosen = new Set(cols.map((c) => c.id))
   let gone = [id], base = []
   const copies = await DB.patient(() => DB.tx(a.conn, { role: 'own', act: act(user, { via: 'erase' }), statementMs: 60_000, lockMs: 5000 }, async (c) => {
