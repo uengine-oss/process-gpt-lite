@@ -203,6 +203,7 @@ process-miner (mining 프로필) ──▶ db (handover_events 읽기, 제안은
 | `SOR_READ_COMPANY` | `PRO_SOR_READ_COMPANY` | `3` | 회사 하나가 한 번에 읽히는 수 |
 | `SOR_READ_SERVER` | `PRO_SOR_READ_SERVER` | `6` | 서버 하나가 한 번에 읽는 수 |
 | `SOR_READ_ALL` | `PRO_SOR_READ_ALL` | `30` | 모든 서버를 합쳐 한 번에 읽는 수. 모델이 견딜 수 있는 만큼으로 둡니다 |
+| `SOR_READ_GRACE_MS` | `PRO_SOR_READ_GRACE_MS` | `100000` | 읽기만 하는 서버가 꺼질 때 읽던 것을 기다리는 시간(밀리초) |
 | `SOR_READ_WORKER` | `PRO_SOR_READ_WORKER` | (비움) | `off` 이면 Lite 서버는 읽지 않습니다. 읽기만 하는 서버를 같은 이미지와 설정으로 `node workers/dataReads.js` 로 띄운 때만 씁니다. 띄우지 않고 끄면 물은 것이 차례만 기다립니다 |
 
 읽은 값은 하루 뒤에 지웁니다. 물음을 지우면 읽기를 멈추고 바로 지웁니다.

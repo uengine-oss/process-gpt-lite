@@ -53,7 +53,7 @@ export async function chatTurn({ user, threadId, thread, text, hist = [], turn =
     if (a.kind === 'say' && ['none', 'missing', 'unclear'].includes(a.why)) { TP.release(turn); return { why: L(`(회사 자료에서 먼저 찾아 보았지만 셀 수 없었습니다: ${a.say} 건 수나 금액을 직접 적게 되면 회사 자료에서 센 것이 아니라고 함께 말하세요.)`, `(The company data was looked in first but could not answer: ${a.say} If you state counts or amounts yourself, say they were not counted from the company data.)`) } }
     return await post(a)
   } catch (e) {
-    if (signal?.aborted) { if (id) { await post({ kind: 'stopped', id, said: text, scope: scopeOf(thread), message: L('멈췄어요.', 'Stopped.') }).catch(() => {}); if (turn) turn.told = true } throw e }
+    if (signal?.aborted) { if (id) { await post({ kind: 'stopped', id, said: text, scope: scopeOf(thread), message: L('멈췄어요.', 'Stopped.') }).catch(() => {}); if (turn) turn.told = true } throw turn ? Object.assign(new Error('stopped while the company data was looked in'), { turnStopped: true }) : e }
     if (!e.status) console.warn('[company data] chat', e.message)
     return post({ kind: 'failed', id: null, said: text, scope: scopeOf(thread), message: e.status ? e.message : L('지금은 답하지 못해요. 잠시 뒤에 다시 물어봐 주세요.', "This can't be answered right now. Try again shortly.") })
   }

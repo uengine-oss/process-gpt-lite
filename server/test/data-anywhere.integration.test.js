@@ -5,7 +5,7 @@ import * as F from './fixtures/sor.mjs'
 
 await F.env({ PRO_SOR_PRIVATE_HOSTS: '1' })
 const S = await import('../lib/sor/index.js'), DB = await import('../lib/sor/db.js'), CD = await import('../lib/companyData.js'), W0 = await import('../lib/boards/work.js'), TM = await import('../mcp/team.js'), MO = await import('../lib/mailOut.js'), RD = await import('../lib/sor/reading.js')
-const { q, pool } = await import('../lib/supa.js'), { config } = await import('../config.js'), { mainThread, roomRows } = await import('../lib/store.js'), { instanceThread } = await import('../lib/engine.js')
+const { q, pool } = await import('../lib/supa.js'), { config } = await import('../config.js'), { mainThread, roomRows } = await import('../lib/store.js'), BUS = await import('../lib/bus.js'), { instanceThread } = await import('../lib/engine.js')
 const [{ ok }] = await q(`select exists (select 1 from information_schema.columns where table_name='pro_sor_questions' and column_name='read_state') as ok`).catch(() => [{ ok: false }])
 const t = (name, fn) => test(name, { skip: ok ? false : '108 을 돌리지 않은 DB' }, fn)
 const W = ok ? await F.world() : null, P = {}, D = {}, C = {}, threads = []
@@ -35,7 +35,11 @@ t('채팅에서 물으면 센 답이 글과 함께 온다. 회사 자료로 답�
 t('프로젝트 방에서는 방의 모두가 볼 수 있는 것만 답하고, 더 볼 수 있는 것은 물은 사람의 채팅에만 온다', async () => {
   const th = await thread(P.lee, 'project', '증설 프로젝트'); await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [th.id, P.moon.id, P.lee.id, config.tenantId])
   for (const i of [C.a, C.b]) await q('insert into pro_instance_projects (tenant_id, proc_inst_id, thread_id) values ($1,$2,$3)', [config.tenantId, i, th.id])
+  const heard = {}, ear = (p) => { heard[p.id] = []; BUS.subscribe(p.id, { write: (x) => { heard[p.id].push(String(x)); return true }, on() {}, once() {}, writableLength: 0, end() {}, destroy() {} }) }; ear(P.lee); ear(P.moon)
   reply = COUNT; const a = await say(P.lee, th, '이 프로젝트의 건은 몇 건?'); assert.match(a.msg.content.text, /\*\*1건\*\*/); assert.match(a.msg.content.text, /방의 모두/); assert.equal(a.msg.content.data.more, true)
+  // (that there is more is the asker's own to know: the server tells nobody else, now or when the room is read again)
+  const dataOf = async (p) => (await roomRows(th.id, p.id)).at(-1).content.data; assert.equal((await dataOf(P.lee)).more, true); assert.equal('more' in await dataOf(P.moon), false); assert.equal((await dataOf(P.moon)).kind, 'answer')
+  assert.ok(heard[P.lee.id].join('').includes('"more":true')); assert.ok(heard[P.moon.id].join('').includes('방의 모두')); assert.ok(!heard[P.moon.id].join('').includes('"more"'))
   const r = await CD.alone(P.lee, a.msg.content.data.id, data); assert.equal(r.thread, (await mainThread(P.lee.id)).id); threads.push(r.thread)
   const mine = (await roomRows(r.thread, P.lee.id)).at(-1); assert.match(mine.content.text, /\*\*2건\*\*/); assert.equal(mine.content.private.owner, P.lee.id)
   assert.equal((await roomRows(th.id, P.moon.id)).filter((m) => /\*\*2건/.test(m.content.text)).length, 0)
@@ -45,7 +49,7 @@ t('프로젝트 방에서는 방의 모두가 볼 수 있는 것만 답하고, �
 })
 t('민감한 열은 관리자가 물어도 방에서 답하지 않고, 그 사람의 채팅에는 답한다', async () => {
   await S.installPack(D.customer, F.PACKS.customer); await S.confirm(P.boss, { kind: 'def', key: D.customer, ...await S.propose(P.boss, { kind: 'def', key: D.customer }) })
-  conn = await DB.home(); assert.ok(conn, '회사 자료의 집'); await W.run(D.customer, 'register', { name: '가온테크', grade: '핵심', contact: '010-0000-1111' }, { by: P.lee }); const OB = await import('../lib/sor/outbox.js'); await OB.glance()
+  conn = await DB.home(); assert.ok(conn, '회사 자료의 집'); C.cust = await W.run(D.customer, 'register', { name: '가온테크', grade: '핵심', contact: '010-0000-1111' }, { by: P.lee }); const OB = await import('../lib/sor/outbox.js'); await OB.glance()
   const m = await S.model(P.boss), tab = m.places.flatMap((p) => p.tables).find((x) => x.label === '고객'), col = tab.columns.find((c) => c.label === '연락처' || c.label.includes('연락처'))
   if (!col.sensitive) await S.apply(P.boss, { connection: conn.id, ops: [{ op: 'set_column', table: tab.id, column: col.id, sensitive: true }] })
   const th = await thread(P.boss, 'project', '고객 방'); await q(`insert into pro_project_members(thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [th.id, P.moon.id, P.boss.id, config.tenantId])
@@ -60,7 +64,13 @@ t('건의 화면: 값을 물으면 단계의 이름과 함께 답하고, 까닭�
   await S.gather.erase(P.boss, v, { case: C.a, column: '1' })
   reply = { none: true }; const seen = [], llm = { chatJson: async (_, u) => { seen.push(JSON.parse(u)); return { answer: '그 값은 지워졌어요.' } } }
   const b = await W0.ask(P.lee, C.a, { text: '금액이 왜 필요했어?' }, { ...deps, llm }); assert.equal(b.answer, '그 값은 지워졌어요.'); assert.ok(!JSON.stringify(seen).includes('1000000')); assert.deepEqual(seen[0].erased, ['견적 · 예상 금액'])
-  assert.equal(seen[0].output.subject, '가온 증설')
+  assert.equal(seen[0].output.subject, '가온 증설'); assert.equal(seen[0].company_rows, undefined)
+  // the company-table rows of this case, as this person sees them there: a sensitive column only for who may
+  await (await import('../lib/sor/outbox.js')).drain((await q('select id from pro_sor_processes where tenant_id=$1', [config.tenantId]))[0].id)
+  const inst = C.cust, look = async (p) => { seen.length = 0; await W0.ask(p, inst, { text: '이 고객은 왜 핵심이야?' }, { ...deps, llm }); return seen[0].company_rows }
+  const all = await look(P.boss); assert.equal(all.length, 1); assert.equal(all[0].table, '고객'); assert.ok(all[0].values.some((v) => v.value === '가온테크'))
+  await S.rows.erase(P.boss, null, (await S.model(P.boss)).places[0].tables.find((x) => x.label === '고객').id, (await S.rows.list(P.boss, null, (await S.model(P.boss)).places[0].tables.find((x) => x.label === '고객').id)).rows[0].id, { columns: [(await S.model(P.boss)).places[0].tables.find((x) => x.label === '고객').columns.find((c) => c.label.includes('연락처')).id] })
+  assert.ok(!JSON.stringify([await look(P.boss), seen]).includes('010-0000-1111'), '지운 값은 테이블에서도 산출물에서도 주지 않는다')
 })
 t('내 차례의 대화창: 값을 물으면 출력이 그대로고 같은 길로 답한다. 고쳐 달라면 고친다', async () => {
   const i = await W.start(D.sales, { people: [P.lee], name: '다온 이전' }); C.c = i; await W.step(i, D.sales, 'lead', { subject: '다온 이전' }, { by: P.lee, startedAgo: 9, endedAgo: 8 })
@@ -88,4 +98,14 @@ t('에이전트의 도구: 그 사람과 그 방의 권한으로 세고, 방을 
   assert.match((await call(P.lee, { question: '증설은 몇 건?' }, { conv })).answer, /\*\*1건\*\*/)
   assert.equal((await q('select count(*)::int as n from pro_sor_questions where tenant_id=$1 and said=$2', [config.tenantId, '증설은 몇 건?']))[0].n, 1)
   await q('delete from pro_instance_projects where thread_id=$1', [th.id])
+})
+t('채팅에서 읽는 도중에 멈추면 「멈췄어요」 한 마디와 다시 찾을 자리만 남고, 못 했다는 말이 따라오지 않는다', async () => {
+  const th = await thread(P.lee, 'chat', '멈춤'), turns = await import('../lib/turns.js'), turn = turns.enqueue({ userId: P.lee.id, threadId: th.id })
+  reply = (x) => (x.cases ? { cases: [] } : { read: { name: '멈춤', kind: 'checkbox', rule: '멈춤이면 예', from: [idOf(x, '리드 접수', '건명')] }, plan: { table: 'cases', measures: [{ op: 'count' }], where: [{ column: 'read', op: 'is', value: true }] } })
+  await RD.stopReadWorker({ graceMs: 500 }); const now = say(P.lee, th, '멈춘 건은 몇 건?', { turn }) // (nobody reads: it stays in the line)
+  for (let i = 0; i < 100 && !(await q(`select 1 from pro_sor_questions where tenant_id=$1 and said='멈춘 건은 몇 건?' and read_state='wait'`, [config.tenantId])).length; i++) await new Promise((r) => setTimeout(r, 50))
+  await new Promise((r) => setTimeout(r, 900)); turn.stopped = true; turn.abort.abort()
+  await assert.rejects(now, (e) => e.turnStopped === true, '멈춘 턴이다: 실패로 말하지 않는다'); turn.finish()
+  const got = await roomRows(th.id, P.lee.id)
+  assert.equal(got.length, 1); assert.equal(got[0].content.data.kind, 'stopped'); assert.ok(got[0].content.data.id); assert.equal(turn.told, true)
 })

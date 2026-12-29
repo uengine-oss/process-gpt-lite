@@ -54,6 +54,13 @@ t('관리하는 사람이 지운 값은 모델에게 주지 않고, 지운 뒤�
   await W.step(C.a, D.inc, 'fix', { cause: '전원 장치를 다시 봤다' }, { by: P.lee, startedAgo: -0.001, endedAgo: -0.002 })
   assert.equal((await ask(P.lee, '전원 문제는 다시 몇 건?')).result.rows[0].values[0], '2')
 })
+t('읽는 도중에 지운 값은 남기지 않는다: 그 값 없이 다시 읽고 답한다', async () => {
+  const i = await inc('새로 꺼짐', '전원 퓨즈가 끊겼다'), v = (await S.gather.list(P.boss)).list.find((x) => x.name === '인시던트').id; prompts.length = 0; wait = 700; let gone = false
+  const a = await ask(P.lee, '읽는 도중 전원 문제는 몇 건?', {}, { live: (x) => { if (x.phase === 'read' && x.total && !gone) { gone = true; S.gather.erase(P.boss, v, { case: i, column: '1' }) } } }); wait = 0
+  assert.equal(a.kind, 'answer', JSON.stringify(a)); assert.equal(gone, true); assert.ok(!JSON.stringify(prompts.at(-1)).includes('퓨즈')); assert.ok(!a.result.matches.rows.some((r) => r.cells[0] === '새로 꺼짐'))
+  const [k] = await q("select read_values->>$2 as v, read_result::text as r, read_how ? 'stale' as s from pro_sor_questions where tenant_id=$1 and said like '읽는 도중%'", [config.tenantId, i]); assert.equal(k.s, false); assert.ok(!k.r.includes('퓨즈'))
+  await q('update bpm_proc_inst set is_deleted=true, deleted_at=now() where proc_inst_id=$1', [i])
+})
 t('읽지 못한 건은 몇 건인지 먼저 말하고, 까닭과 함께 보인다', async () => {
   const i = await W.start(D.inc, { people: [P.lee], name: '긴 원인' }); await W.step(i, D.inc, 'report', { title: '긴 원인' }, { by: P.lee, startedAgo: 9, endedAgo: 8 }); await W.step(i, D.inc, 'fix', { cause: `디스크 ${'가'.repeat(19_999)}` }, { by: P.lee })
   const had = OR.LIMITS.chars; OR.LIMITS.chars = 1000

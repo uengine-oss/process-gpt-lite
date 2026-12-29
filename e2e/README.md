@@ -6364,12 +6364,17 @@ cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle
 |---|---|---|---|---|
 | 글의 뜻을 묻으면 볼 수 있는 건만 읽고, 건마다 정한 값을 서버가 셈 · 근거의 자리 | DG-04 | `data-reading` 1 · F-DAA-01 | DB · feature | ✅(모델은 대역) |
 | 관리하는 사람이 지운 값은 모델에게 주지 않음 · 그 뒤에 낸 값은 읽음 | DG-11 | `data-reading` 2 | DB | ✅ |
-| 읽지 못한 건은 몇 건인지 먼저 말하고 까닭을 보임 · 짐작하지 않음 | DG-08 | `data-reading` 3 · 7 · F-DAA-01 | DB · feature | ✅ |
-| 멈추기 · 다시 찾기 · 물음을 지우면 읽기도 끝남 · 서버가 죽음 | DG-07 · 18 | `data-reading` 4 · 5 | DB | ✅ |
-| 한 사람 하나 · 앞에 몇이 있는지 · 서버 둘이 한 일을 둘이 읽지 않음 | DG-07 | `data-reading` 6 | DB(두 서버) | ✅ |
-| 프로세스 · 건의 범위 · 볼 수 없는 건은 없는 것과 같음 | DG-05 | `data-reading` 8 · F-DAA-02 | DB · feature | ✅ |
-| 여럿이 보는 방은 모두가 볼 수 있는 것만 · 더 볼 수 있는 것은 물은 사람의 채팅에만 · 민감한 열 | DG-06 | `data-reading` 9 · `data-anywhere` 2 · 3 · F-DAA-06 | DB · feature | ✅ |
+| 읽지 못한 건은 몇 건인지 먼저 말하고 까닭을 보임 · 짐작하지 않음 | DG-08 | `data-reading` 4 · 8 · F-DAA-01 | DB · feature | ✅ |
+| 멈추기 · 다시 찾기 · 물음을 지우면 읽기도 끝남 · 서버가 죽음 | DG-07 · 18 | `data-reading` 5 · 6 | DB | ✅ |
+| 한 사람 하나 · 앞에 몇이 있는지 · 서버 둘이 한 일을 둘이 읽지 않음 | DG-07 | `data-reading` 7 | DB(두 서버) | ✅ |
+| 프로세스 · 건의 범위 · 볼 수 없는 건은 없는 것과 같음 | DG-05 | `data-reading` 9 · F-DAA-02 | DB · feature | ✅ |
+| 여럿이 보는 방은 모두가 볼 수 있는 것만 · 더 볼 수 있는 것은 물은 사람의 채팅에만 · 민감한 열 | DG-06 | `data-reading` 10 · `data-anywhere` 2 · 3 · F-DAA-06 | DB · feature | ✅ |
 | 채팅에서 바로 답함 · 답할 수 없으면 까닭을 달아 에이전트로 | DG-05 | `data-anywhere` 1 · F-DAA-06 | DB · feature | ✅ |
+| 채팅에서 읽는 도중에 멈추면 「멈췄어요」와 「다시 찾기」만 남음(못 했다는 말이 따라오지 않음) | DG-07 | `data-anywhere` 7 · F-DAA-06 | DB · feature | ✅ |
+| 「더 볼 수 있음」은 서버가 물은 사람에게만 줌(목록 · 실시간) | DG-06 | `data-anywhere` 2 | DB | ✅ |
+| 건의 까닭 답은 그 건에 이어진 회사 테이블의 행도 읽음 · 그 사람이 볼 수 있는 것만 | DG-05 | `data-anywhere` 4 | DB | ✅ |
+| 읽는 도중에 지운 값은 잠시 둔 답에 남지 않음 | DG-11 | `data-reading` 3 | DB | ✅ |
+| 다른 회사의 사람은 모아 보는 테이블 · 출처 · 읽은 물음에 닿지 못함 | DG-06 | `data-gather` | DB | ✅ |
 | 건의 화면의 「질문하기」 · 내 차례의 대화창은 물으면 출력을 두고 답함 | DG-05 · F-WI-02 | `data-anywhere` 4 · 5 | DB | ✅ |
 | 에이전트의 도구: 사람은 대화의 신원, 방은 지금 턴. 모르면 숫자를 주지 않음 | DG-06 | `data-anywhere` 6 | DB | ✅ |
 | 모아 보는 테이블: 값을 베끼지 않음 · 볼 수 있는 건만 · 고친 값만 저장 · 나란히 고칠 때 · 단계가 다른 값을 낼 때 | DG-20 | `data-gather` 1~4 · F-DAA-03 | DB · feature | ✅ |

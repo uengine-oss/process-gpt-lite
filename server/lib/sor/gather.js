@@ -21,11 +21,10 @@ import * as SRC from './sources.js'
 import { read, tableOf, columnOf, own, at, show } from './catalog.js'
 import { names as namesThen } from './was.js'
 import { ensureHome, upgrade } from './provision.js'
-import { err, quoted, valueOf, same, UUID } from './types.js'
+import { HAND, err, quoted, valueOf, same, UUID } from './types.js'
 
 const T = () => config.tenantId
 export const PAGE = 50
-const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 export const BADGE = () => L('원본에서 바로 모아 보는 테이블', 'A table gathered straight from the originals')
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const lower = (s) => String(s).toLowerCase()

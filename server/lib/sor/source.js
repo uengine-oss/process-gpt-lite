@@ -17,11 +17,10 @@ import * as B from './bind.js'
 import { read, tableOf, columnOf, own, at, show, titleOf } from './catalog.js'
 import { names as namesThen } from './was.js'
 import { upgrade } from './provision.js'
-import { err, quoted, valueOf, same } from './types.js'
+import { HAND, err, quoted, valueOf, same } from './types.js'
 import { nudge } from './outbox.js'
 
 const T = () => config.tenantId
-const HAND = ['hand', 'sheet', 'import', 'direct', 'merge']
 const PART = 2000
 export const EXAMPLES = 5
 const text = (v) => (v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -155,7 +154,7 @@ async function plan(user, x) {
   // (one row of several cases: the one whose step ended last says it)
   for (const r of rows) { const g = got.get(r.case_id); if (!g) continue; const had = by.get(r.row); if (!had || new Date(g.at || 0) > new Date(had.g.at || 0)) by.set(r.row, { r, g }) }
   for (const { r, g } of by.values()) {
-    if (r.via && HAND.includes(r.via)) { if (!same(r.v, g.v)) out.kept++; continue }
+    if (r.via && HAND.has(r.via)) { if (!same(r.v, g.v)) out.kept++; continue }
     const next = g.gone || (r.erased && !(new Date(g.at || 0) > new Date(r.erased))) ? null : g.v
     if (same(r.v, next)) continue
     if (next === null && (x.c.required || titleOf(x.t)?.id === x.c.id)) { out.kept++; continue }
@@ -246,7 +245,7 @@ export async function undo(user, row, { dry = false } = {}) {
     return { cur: await cells(h, x, sys), old: new Map(list.map((l) => { const k = Object.keys(l.old || {}).find((n) => then.column(n, l.seq)?.id === c.id); return [l.row, { seq: l.seq, has: !!k, v: k ? l.old[k] : null }] })) }
   })
   // written by a step since: what the earlier source says of that case now
-  const since = cur.filter((r) => !HAND.includes(r.via) && old.get(r.row)?.seq !== r.seq && new Date(r.wrote || 0) > new Date(row.decided_at || 0)), from = o.from.filter((l) => now.some((s) => s.id === l.step && s.fields.some((f) => f.key === l.source)))
+  const since = cur.filter((r) => !HAND.has(r.via) && old.get(r.row)?.seq !== r.seq && new Date(r.wrote || 0) > new Date(row.decided_at || 0)), from = o.from.filter((l) => now.some((s) => s.id === l.step && s.fields.some((f) => f.key === l.source)))
   const was = await Promise.all(from.map((l) => fresh(user, x.w, x.conn, x.p, c, l, since.map((r) => r.case_id))))
   const rows = []
   for (const r of cur) {

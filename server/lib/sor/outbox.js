@@ -14,7 +14,7 @@ import * as DB from './db.js'
 import * as SRC from './sources.js'
 import { owners } from './access.js'
 import { mustFill, read, tableOf, columnOf, own, titleOf, at, selectList, show } from './catalog.js'
-import { quoted, valueOf, same, UUID } from './types.js'
+import { HAND, quoted, valueOf, same, UUID } from './types.js'
 import { insertRow, updateRow } from './rows.js'
 import { names } from './was.js'
 import { lookAlikes } from './merge.js'
@@ -144,7 +144,6 @@ async function about(c, cat, t, e, vals) {
   const cols = own(t).filter((x) => by.includes(x.name) && x.kind !== 'other')
   return cols.length ? cols : [...vals.keys()].filter((x) => vals.get(x) !== null).slice(0, 12)
 }
-const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 
 // the links a case's 「요청 접수」 was sent by, of these tables, and the text its request filled the first step with (read from what was sent, not kept beside the values: a step sent again after a restore is
 // looked at the same way). A company whose processes were never linked that way has none — one small query

@@ -105,16 +105,20 @@ export async function perform(job, deps = {}) {
   try {
     const [u] = await q('select max(email) as email, max(username) as name from users where id::text = $1', [job.user_id]), user = { id: job.user_id, email: u?.email || null, name: u?.name || '' }
     const s = await SC.resolve(user, job.scope, { room: job.how.room }), { what, plan } = job.how, given = { w: s.rw, scope: SC.forRun(s), signal: quit.signal }
-    const got = await read({ user, w: s.rw, scope: given.scope, people: [user.id, ...(job.how.room || [])] }, plan, what, { ...deps, signal: quit.signal, on: (done, total) => hold(', read_done = $3, read_total = $4', [done, total]) })
-    const result = await S.run(user, null, plan, { ...given, fresh: true, read: got })
-    if (!result.list) {
-      const { limit, order, measures, group, chart, ...rest } = plan
-      result.matches = (await S.run(user, null, { table: rest.table, where: rest.where, list: [{ column: 'name' }, { column: OR.READ }] }, { ...given, read: got })).list
+    for (let n = 0; ; n++) {
+      const got = await read({ user, w: s.rw, scope: given.scope, people: [user.id, ...(job.how.room || [])] }, plan, what, { ...deps, signal: quit.signal, on: (done, total) => hold(', read_done = $3, read_total = $4', [done, total]) })
+      const result = await S.run(user, null, plan, { ...given, fresh: true, read: got })
+      if (!result.list) {
+        const { limit, order, measures, group, chart, ...rest } = plan
+        result.matches = (await S.run(user, null, { table: rest.table, where: rest.where, list: [{ column: 'name' }, { column: OR.READ }] }, { ...given, read: got })).list
+      }
+      if (quit.signal.aborted) throw stopped()
+      const kept = await q(`update pro_sor_questions set read_state = 'done', read_values = $3, read_result = $4, read_tokens = $5, read_ended = now(), read_until = null, source = 'read', whole = $6, store_ms = $7, wait_ms = $8, plan = $9 where ${HELD} and not coalesce((read_how->>'stale')::boolean, false) returning id`,
+        [job.id, WORKER_ID, JSON.stringify(Object.fromEntries(got.values)), JSON.stringify(result), got.tokens, result.whole, Math.round(result.store_ms), Math.round(result.waited_ms), JSON.stringify(result.plan)])
+      if (kept.length) return { done: true }
+      // (a value was erased while this read: read again without it. Not for ever)
+      if (n >= 2 || !(await q(`update pro_sor_questions set read_how = read_how - 'stale' where ${HELD} returning id`, [job.id, WORKER_ID])).length) throw stopped()
     }
-    if (quit.signal.aborted) throw stopped()
-    await q(`update pro_sor_questions set read_state = 'done', read_values = $3, read_result = $4, read_tokens = $5, read_ended = now(), read_until = null, source = 'read', whole = $6, store_ms = $7, wait_ms = $8, plan = $9 where ${HELD}`,
-      [job.id, WORKER_ID, JSON.stringify(Object.fromEntries(got.values)), JSON.stringify(result), got.tokens, result.whole, Math.round(result.store_ms), Math.round(result.waited_ms), JSON.stringify(result.plan)])
-    return { done: true }
   } catch (e) {
     if (quit.signal.aborted) return { stopped: true }
     console.warn('[company data] read', e.code || '', e.status ? '' : e.message)

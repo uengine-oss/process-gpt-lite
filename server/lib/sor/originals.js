@@ -22,6 +22,21 @@ export const LIMITS = { cases: 200, ms: 90_000, batch: 20, together: 3, chars: 2
 const KINDS = ['checkbox', 'choice', 'text', 'number', 'date']
 const bad = (ko, en) => err(422, L(ko, en), 'query')
 
+// ---------- the company-table rows a case made or points at, as this person may see them (rows.js get: what they can't see isn't there) ----------
+export const ROWS = 10
+export async function rowsOfCase(user, instId) {
+  const { resolve } = await import('./scope.js'), { get } = await import('./rows.js'), conn = await DB.home()
+  if (!conn) return []
+  const s = await resolve(user, { kind: 'case', id: String(instId) })
+  const { rows } = await DB.tx(conn, { readOnly: true }, (c) => c.query(`select table_id, row_id::text as id from ${quoted(DB.sysOf(conn))}.cases where case_id = $1 group by 1, 2 order by max(at) desc limit ${ROWS}`, [s.id])), out = []
+  for (const r of rows) {
+    const x = await get(user, null, r.table_id, r.id).catch((e) => { if (e.status) return null; throw e })
+    if (!x) continue
+    const told = (c) => { const v = x.row.vals[c.id]; return v === null || v === undefined || v === '' ? null : c.id in x.refs ? x.refs[c.id].names[String(v)] ?? null : typeof v === 'object' ? v.name || null : String(v).slice(0, 2000) }
+    out.push({ table: x.table.label, values: x.columns.map((c) => ({ name: c.label, value: told(c) })).filter((v) => v.value !== null) })
+  }
+  return out.filter((r) => r.values.length)
+}
 // ---------- what a person had taken away ----------
 // → {of(case, proc, step, key, at) → 'erased' | 'out' | null}. A home that can't be reached throws: nothing written in a field may then be given
 export async function hidden(conn, ids) {

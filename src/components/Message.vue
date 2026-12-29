@@ -505,7 +505,7 @@ onMounted(async () => {
       <!-- the words above are the summary; what the browser kept for them, as cards with their sources, under it -->
       <EvidenceCards v-if="c.evidence?.items?.length" :evidence="c.evidence" />
       <LinkPreviews v-else :text="replies ? replies.body : c.text" />
-      <DataChatAnswer v-if="c.data?.kind" :data="c.data" :me="String(app.me?.id || '')" :message="String(msg.id)" askable @again="app.send($event, msg.thread_id)" />
+      <DataChatAnswer v-if="c.data?.kind" :data="c.data" :me="String(meId || '')" :message="String(msg.id)" askable @again="app.send($event, msg.thread_id)" />
       <MailChips v-if="mailRefs.length" :refs="mailRefs" :event="c.mailEvent || ''" />
       <!-- 회사 프로세스 지도의 업무 에이전트: 일 정의의 점검 항목마다 지켰는지(근거는 마우스를 올리면) -->
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">

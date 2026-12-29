@@ -518,7 +518,7 @@ export async function feedback(user, todoId, { text = '', values = {}, surface =
 // sentences. Both lines go in the case's conversation; the answer shows where it was asked. Nothing is handed in, no draft changes.
 const ASK_SYSTEM = () => L(
   `당신은 업무 프로세스의 한 건을 함께 보는 에이전트입니다. 사람이 이 건의 지금 단계에 대해 묻습니다.
-입력: 건과 프로세스 이름, 지금 단계(이름 · 지시 · 체크포인트 · 지금 상태와 까닭 · 담당), 이 단계의 출력(초안이나 낸 값), 앞 단계들의 산출물, 그리고 물음.
+입력: 건과 프로세스 이름, 지금 단계(이름 · 지시 · 체크포인트 · 지금 상태와 까닭 · 담당), 이 단계의 출력(초안이나 낸 값), 앞 단계들의 산출물, 이 건에 이어진 회사 테이블의 행(company_rows, 이 사람이 볼 수 있는 것만), 그리고 물음.
 JSON 으로만 답하세요: {"answer": "<물음의 답 — 세 문장 안팎, 입력에 있는 사실만>"}.
 - 입력에 없는 사실을 지어내지 않습니다. 모르면 무엇을 보면 알 수 있는지 말합니다.
 - 건 수나 금액은 입력의 글에 적힌 것만 말하고 회사 전체의 수를 짐작하지 않습니다.
@@ -526,7 +526,7 @@ JSON 으로만 답하세요: {"answer": "<물음의 답 — 세 문장 안팎, �
 - 누가 무엇을 할 수 있는지 물으면 입력의 who_can 만 보고 답합니다.
 - 값을 고치거나 단계를 내지 않습니다. 고치게 하려면 「피드백 보내기」를 쓰라고 알려 줍니다.`,
   `You are an agent looking at one case of a business process with a person, who asks about the case's step now.
-Input: the case and process names, the step now (name, instruction, checkpoints, its state and why, who holds it), the step's output (the draft or what was handed in), the earlier steps' outputs, and the question.
+Input: the case and process names, the step now (name, instruction, checkpoints, its state and why, who holds it), the step's output (the draft or what was handed in), the earlier steps' outputs, the rows of the company's tables linked to this case (company_rows, only what this person may see), and the question.
 Answer only with JSON: {"answer": "<the answer — about three sentences, only facts the input has>"}.
 - Do not make up facts the input does not have. If you do not know, say what would tell.
 - State only counts and amounts written in the input's text; never guess one for the company.
@@ -553,12 +553,14 @@ async function answered(user, instance, work, words, deps) {
   // (the step on the screen, handed in already: what was erased of it is not told either)
   const own = work.output && work.step ? { own: true, activity: work.step.id, name: work.step.name, at: (await q('select end_date from todolist where id::text = $1 and tenant_id = $2', [String(work.todoId), T()]))[0]?.end_date || 0, fields: Object.keys(work.output).map((key) => ({ key, label: work.form?.fields?.find((f) => (f.key || f.id) === key)?.text || key })) } : null
   const all = await outputsOf(user, instance, [...work.history, ...(own ? [own] : [])], deps), was = { ...all, history: all.history.filter((h) => !h.own) }
+  // (what the company's tables hold of this case, as this person may see it: with the database away, nothing)
+  const rows = deps.sor === null || was.down ? [] : await (await mod(deps, 'originals', '../sor/originals.js')).rowsOfCase?.(user, instance.inst.proc_inst_id).catch((e) => { if (e.status !== 404) console.warn('[work] company rows', e.message); return [] }) || []
   const mine = all.history.find((h) => h.own), now = own ? Object.fromEntries(Object.entries(work.output).filter(([k]) => mine?.fields.some((f) => f.key === k))) : work.draft?.values || work.values || {}
   const payload = {
     case: instance.inst?.display_name || instance.inst?.proc_inst_name || '', process: instance.def?.name || '',
     step: work.step ? { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints || [], state: work.state, why: work.reason?.code || '', holders: work.holders || [] } : null,
     output: was.down ? {} : now,
-    earlier: earlierText(was.history), ...(was.erased.length ? { erased: was.erased } : {}), ...(was.down ? { earlier_unread: true } : {}), who_can: whoText(work), question: words,
+    earlier: earlierText(was.history), ...(rows.length ? { company_rows: rows } : {}), ...(was.erased.length ? { erased: was.erased } : {}), ...(was.down ? { earlier_unread: true } : {}), who_can: whoText(work), question: words,
   }
   const LLM = await mod(deps, 'llm', '../llm.js')
   let out

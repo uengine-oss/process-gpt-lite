@@ -4,7 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as F from './fixtures/sor.mjs'
 
-await F.env({ PRO_SOR_PRIVATE_HOSTS: '1' })
+const OTHER = `gather-other-${Math.random().toString(16).slice(2, 8)}`
+await F.env({ PRO_SOR_PRIVATE_HOSTS: '1', PRO_TENANT_HOSTS: `other.localhost=${OTHER}` })
 const S = await import('../lib/sor/index.js'), OB = await import('../lib/sor/outbox.js'), DB = await import('../lib/sor/db.js'), G = await import('../lib/sor/grown.js'), CH = await import('../lib/sor/change.js')
 const { q, pool } = await import('../lib/supa.js'), { config } = await import('../config.js')
 const [{ ok }] = await q(`select exists (select 1 from information_schema.columns where table_name='pro_sor_queries' and column_name='gathered') as ok`).catch(() => [{ ok: false }])
@@ -121,6 +122,14 @@ t('버린 건은 빠지고, 영영 지워진 건의 고친 값과 이력은 하�
 t('고친 값이 있으면 집을 옮기지 못하고, 자료 계정은 보조 테이블에 바로 쓰지 못한다', async () => {
   await assert.rejects(DB.tx(conn, {}, (c) => c.query(`insert into "${conn.schema_name}_sys".grown_values (state, proc, case_id) values ('fixed', 'x', 'y')`)), (e) => (assert.equal(e.code, '42501'), true))
   assert.equal(await G.any(conn), true)
+})
+t('다른 회사에서는 모아 보는 테이블과 출처, 읽은 물음에 닿지 못한다', async () => {
+  const { withTenant } = await import('../lib/tenant.js'), asked = (await q('insert into pro_sor_questions (tenant_id, user_id, said) values ($1,$2,$3) returning id::text as id', [config.tenantId, P.boss.id, '다른 회사에서 볼 물음']))[0].id
+  await q('insert into tenants (id) values ($1) on conflict do nothing', [OTHER])
+  try {
+    const out = await withTenant(OTHER, async () => { const x = []; for (const f of [() => S.gather.rows(P.boss, view), () => S.gather.edit(P.boss, view, { case: cases.a, column: '1', value: '1' }), () => S.gather.erase(P.boss, view, { case: cases.a, column: '1' }), () => S.gather.raise(P.boss, view, {}), () => S.source.of(P.boss, on.table), () => S.putback.back(P.boss, on.table, cases.a), () => S.reading.redo(P.boss, asked)]) x.push(await f().then(() => 'open', (e) => e.status)); return x })
+    assert.ok(out.every((s) => s === 404 || s === 403), JSON.stringify(out))
+  } finally { await q('delete from tenants where id=$1', [OTHER]).catch(() => {}) }
 })
 t('표를 치우면 만든 사람과 관리자만 되살릴 수 있고, 고친 값은 남는다', async () => {
   await assert.rejects(S.saved.putAway(P.other, view)); await S.saved.putAway(P.sales, view); assert.equal((await S.gather.list(P.sales)).away.length, 1); await assert.rejects(open()); assert.ok((await sum()).v > 0)

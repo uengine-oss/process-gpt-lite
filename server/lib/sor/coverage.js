@@ -11,10 +11,9 @@ import * as SRC from './sources.js'
 import * as G from './grown.js'
 import { names } from './was.js'
 import { tableOf, columnOf, at } from './catalog.js'
-import { UUID, quoted } from './types.js'
+import { HAND, UUID, quoted } from './types.js'
 
 export const LIMITS = { cases: 100_000 }
-const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 const time = (d) => (d ? new Date(d).getTime() : 0)
 const textSql = (c, a) => (c.kind === 'file' ? `coalesce(${a}.${quoted(c.name)}->>'name', ${a}.${quoted(c.name)}->>'url')` : `${a}.${quoted(c.name)}::text`)
 // how this person may see a table: every row, the rows of their own cases, none

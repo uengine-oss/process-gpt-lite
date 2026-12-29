@@ -96,8 +96,8 @@ async function blank(c, conn, { proc = null, step = null, key = null, case_id })
   for (const r of rows) await c.query(`update ${sys}.${quoted(r.copy)} set value = null, src_fp = null where case_id = $1 and ($2::text is null or (lower(proc) = lower($2) and step = $3 and key = $4))`, [case_id, proc, step, key])
   return rows.length
 }
-// what was read of these cases for a question is let go of (reading.js)
-export const unread = (cases) => q(`update pro_sor_questions set read_values = null, read_result = null where tenant_id = $1 and read_values ?| $2::text[]`, [config.tenantId, cases]).catch((e) => { if (e.code !== '42703') throw e })
+// what was read of these cases for a question is let go of, and a reading that is on its way starts over before it keeps anything (reading.js)
+export const unread = (cases) => q(`update pro_sor_questions set read_values = null, read_result = null, read_how = case when read_state = 'run' then read_how || '{"stale":true}' else read_how end where tenant_id = $1 and (read_values ?| $2::text[] or read_state = 'run')`, [config.tenantId, cases]).catch((e) => { if (e.code !== '42703') throw e })
 // the cases that are gone for good (not only thrown away): their corrected values go too, within a day (outbox.js days)
 export async function sweep(conn) {
   const ids = await DB.tx(conn, { readOnly: true }, (c) => c.query(`select distinct case_id from ${at(conn)}`)).then((r) => r.rows.map((x) => x.case_id)).catch(without)
