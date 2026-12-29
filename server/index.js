@@ -23,6 +23,7 @@ import { createProject } from './lib/projectStore.js'
 import { driveSyncRoutes } from './routes/driveSync.js'
 import { startDriveSync } from './lib/driveSyncWorker.js'
 import { startPdfPageWorker, workerOn as pdfPageWorkerOn } from './lib/pdfPageJobs.js'
+import { startReadWorker, workerOn as dataReadWorkerOn } from './lib/sor/reading.js'
 import { startVideoReadWorker, workerOn as videoReadWorkerOn } from './lib/videoReadJobs.js'
 // 프로젝트를 여럿이(lib/projectMembers.js): a project's owner and the members who accepted open its room — the chat stays its owner's
 import { projectMemberRoutes } from './routes/projectMembers.js'
@@ -1705,6 +1706,8 @@ const server = app.listen(config.port, async () => {
   // picture-PDF page reads (lib/pdfPageJobs.js — change agent-ocr-transcribe): a single install takes its own jobs in this process; in production the
   // work pods do (server/workers/pdfPages.js, KEDA) and this server only puts them in — PRO_PDF_PAGES_WORKER=off. (A test stack too: its jobs.)
   if (pdfPageWorkerOn()) asJob('pdf_pages', () => startPdfPageWorker())
+  // …and the originals read for a question about the company's data (lib/sor/reading.js — PRO_SOR_READ_WORKER=off where work pods do it)
+  if (dataReadWorkerOn()) asJob('data_read', () => startReadWorker())
   // …and the videos people attach (lib/videoReadJobs.js), the same way
   if (videoReadWorkerOn()) asJob('video_read', () => startVideoReadWorker())
   // the reading and the first draft of a project's goals (lib/projectGoalJobs.js): any number of servers, one at a time per project

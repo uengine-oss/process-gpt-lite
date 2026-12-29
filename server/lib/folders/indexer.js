@@ -67,7 +67,8 @@ const readCapped = (f, cap) => new Promise((resolve) => {
   st.on('end', () => end(Buffer.concat(parts).toString('utf8')))
   st.on('error', () => end(null))
 })
-export async function extract(name, buf) {
+// cells: also the numbers in a workbook's cells, sheet by sheet (what a step handed in is read whole — lib/sor/originals.js). Off for the folders' index: it stays as it was
+export async function extract(name, buf, { cells = false } = {}) {
   const ext = readAs(kindOf(name), buf)
   if (ext === 'ole') {
     const r = await extractLegacy(buf)
@@ -77,6 +78,7 @@ export async function extract(name, buf) {
   if (PARTS[ext]) {
     const zip = await JSZip.loadAsync(buf).catch(() => null)
     if (!zip) return { text: '', pages: 1 }
+    if (cells && ext === 'xlsx') return cellsOf(zip)
     const names = Object.keys(zip.files).filter(PARTS[ext]).sort((a, b) => num(a) - num(b))
     let text = '', used = 0
     for (const n of names) {
@@ -98,6 +100,23 @@ export async function extract(name, buf) {
     const info = await run('pdfinfo', [f])
     return { text, pages: Number(/Pages:\s+(\d+)/.exec(info)?.[1]) || 1 }
   } finally { fs.rm(tmp, { recursive: true, force: true }).catch(() => {}) }
+}
+
+// a workbook's cells as they are shown, one row a line. (mining/worker.js xlsxSheets gives a formula's own text, for a form to be filled in, and has no limit on
+// what a part unpacks to — so it is not shared.) cut: a part was too large to be read whole
+async function cellsOf(zip) {
+  let used = 0, cut = false
+  const part = async (n) => { const f = zip.file(n); if (!f) return ''; const x = await readCapped(f, Math.min(PART_MAX, TOTAL_MAX - used)); if (x === null) { cut = true; return '' } used += x.length; return x }
+  const shared = [...(await part('xl/sharedStrings.xml')).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => strip(m[1]).trim())
+  const names = Object.keys(zip.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b)), out = []
+  for (const n of names) {
+    const lines = [...(await part(n)).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map((r) => [...r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(([, a, inner = '']) => {
+      const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1], t = /\bt="([^"]+)"/.exec(a)?.[1]
+      return (t === 's' ? shared[Number(v)] ?? '' : t === 'inlineStr' ? strip(inner).trim() : v ?? '')
+    }).filter((x) => x !== '').join(' | ')).filter(Boolean)
+    if (lines.length) out.push(lines.join('\n'))
+  }
+  return { text: out.join('\n\n'), pages: Math.max(1, names.length), ...(cut ? { cut } : {}) }
 }
 
 // tier 0 for main, then the cards that are missing or stale (in the background)

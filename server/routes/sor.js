@@ -1,6 +1,7 @@
 // HTTP routes of the company's data (회사 자료 — lib/sor). What each person may see or do is asked in lib/sor/access.js, every time.
 import express from 'express'
 import * as S from '../lib/sor/index.js'
+import * as CD from '../lib/companyData.js'
 import { L } from '../lib/sor/say.js'
 
 export function sorRoutes(auth) {
@@ -17,8 +18,8 @@ export function sorRoutes(auth) {
     try {
       await S.assertReady()
       res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' }); res.flushHeaders()
-      let last = null
-      line({ answer: await fn(req, { signal: gone.signal, live: (phase) => { if (phase !== last) line({ phase: last = phase }) } }) })
+      let last = ''
+      line({ answer: await fn(req, { signal: gone.signal, live: (now) => { const x = typeof now === 'string' ? { phase: now } : now, s = JSON.stringify(x); if (s !== last) { last = s; line(x) } } }) })
     } catch (e) {
       if (gone.signal.aborted) return
       if (!res.headersSent) return fail(req, res, e)
@@ -36,7 +37,7 @@ export function sorRoutes(auth) {
   r.post('/data/apply', auth, h((q) => S.apply(me(q), b(q))))
   r.post('/data/suggest', auth, h((q) => S.suggest(me(q), b(q))))
   r.get('/data/keeping', auth, h((q) => S.keeping(me(q))))
-r.get('/data/changes', auth, h((q) => S.changes(me(q))))
+  r.get('/data/changes', auth, h((q) => S.changes(me(q))))
   r.get('/data/changes/:id', auth, h((q) => S.change(me(q), q.params.id)))
   r.post('/data/changes/:id/decide', auth, h((q) => S.decide(me(q), q.params.id, b(q))))
   r.post('/data/changes/:id/undo', auth, h((q) => S.undo(me(q), q.params.id, b(q))))
@@ -94,6 +95,11 @@ r.get('/data/changes', auth, h((q) => S.changes(me(q))))
   // what to ask, and what I asked
   r.get('/data/hints', auth, h((q) => S.hints.forUser(me(q), { process: typeof q.query.process === 'string' && q.query.process ? q.query.process : null })))
   r.get('/data/questions', auth, h(async (q) => ({ list: await S.questions.mine(me(q)) })))
+  // what is being read for a question: stopped, or read once more by the same plan
+  r.post('/data/questions/:id/stop', auth, h((q) => S.reading.stop(me(q), q.params.id)))
+  r.post('/data/questions/:id/read', auth, flow((q, on) => CD.redo(me(q), q.params.id, { ...on, message: b(q).message || null })))
+  // asked in a room where not all of it may be told: what I may see, into my own chat
+  r.post('/data/questions/:id/alone', auth, flow((q, on) => CD.alone(me(q), q.params.id, on)))
   r.delete('/data/questions/:id', auth, h((q) => S.questions.forget(me(q), q.params.id)))
   r.delete('/data/questions', auth, h((q) => S.questions.forgetAll(me(q))))
   // databases of the company's own

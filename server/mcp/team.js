@@ -7,6 +7,7 @@
 // when the working agent judges they meant it (said so, a standing rule, a nuance to keep again and again — the skill's words, skills/project-plan
 // prompts/tool.md · tool-en.md). Also writes nothing: a signed offer the turn that called it puts into its own room. On this server because
 // pgpt-team is already on every company's common tool list — a new server would need a line there first.
+// company_data_ask (change data-ask-anywhere — lib/companyData.js): the company's cases and data asked in a sentence, counted by the server.
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -16,6 +17,8 @@ import { asUser, langOf } from '../lib/lang.js'
 import { jobOf } from '../lib/usage.js'
 import * as AT from '../lib/askTeammate.js'
 import * as PP from '../lib/projectPrinciple.js'
+import * as CD from '../lib/companyData.js'
+import { conversationOf } from './mail.js'
 
 const SCHEMA = {
   type: 'object',
@@ -38,12 +41,14 @@ const SCHEMA = {
 export async function tools(lang = 'ko') {
   const sk = await AT.askSkill()
   const description = (lang === 'en' ? sk.prompts['tool-en'] : sk.prompts.tool) || sk.prompts.tool
-  return [{ name: 'ask_teammate', description, inputSchema: SCHEMA }, await PP.toolDef(lang)]
+  return [{ name: 'ask_teammate', description, inputSchema: SCHEMA }, await PP.toolDef(lang), CD.agentTool(lang)]
 }
 // one line of JSON: deepagents streams the result as text, which the chat turn reads back (lib/askTeammate.js offerFromOutput)
 const text = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o) }] })
 
-export async function callTool(user, name, args = {}) {
+export async function callTool(user, name, args = {}, { conv = null, deps = {} } = {}) {
+  // (the company's data, by the person's own right and the room their turn is in — lib/companyData.js)
+  if (name === CD.AGENT) return text(await CD.agentAsk(user, args, { conv, deps }))
   if (name === PP.TOOL) {
     const r = PP.offerFor(user, args)
     return r.ok ? text(r) : { isError: true, ...text(r) }
@@ -53,7 +58,7 @@ export async function callTool(user, name, args = {}) {
   return r.ok ? text(r) : { isError: true, ...text(r) }
 }
 
-function buildServer(user) {
+function buildServer(user, conv = null) {
   const server = new Server({ name: 'pgpt-team', version: '1.0.0' }, { capabilities: { tools: {} } })
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: await tools(user ? await langOf(user.id) : 'ko') }))
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -61,7 +66,7 @@ function buildServer(user) {
     try {
       console.log(`[mcp] team.${params.name} user=${user.id.slice(0, 8)}`)
       // an agent's call carries no language header: the caller's saved language and company (lib/lang.js)
-      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}), jobOf('agent_tool', { feature: 'team' }))
+      return await asUser(user.id, () => callTool(user, params.name, params.arguments || {}, { conv }), jobOf('agent_tool', { feature: 'team' }))
     } catch (e) { return { isError: true, ...text(e.message) } }
   })
   return server
@@ -75,7 +80,7 @@ export function mountTeam(app) {
     const u = jwt ? await mcpUser(jwt, { conv: req.headers['x-conversation-id'] || null, path: req.path }) : null
     if (jwt && !u) return res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'unauthorized: invalid or expired user JWT' }, id: null })
     const user = u ? { id: u.id, email: u.email, name: (await signedIn(u)).name, jwt } : null
-    const server = buildServer(user)
+    const server = buildServer(user, conversationOf(req.headers['x-conversation-id']))
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
     res.on('close', () => { transport.close(); server.close() })
     await server.connect(transport)

@@ -24,6 +24,7 @@ import * as OB from './outbox.js'
 import * as SRC from './sources.js'
 import * as SNAP from './snapshots.js'
 import * as GA from './gather.js'
+import * as RD from './reading.js'
 import { read, tableOf, columnOf, own, titleOf, at } from './catalog.js'
 import { ensureHome, upgrade } from './provision.js'
 import { compile } from './plan.js'
@@ -291,4 +292,4 @@ export async function madeBy(user, { case: caseId, table }) {
   const row = (await DB.tx(a.conn, { readOnly: true }, (c) => c.query(`select row_id::text as id from ${quoted(DB.sysOf(a.conn))}.cases where case_id=$1 and table_id=$2 order by at desc limit 1`, [String(caseId), a.t.id]))).rows[0]
   return row ? { row: (await R.pick(user, null, table, { ids: [row.id] }, { w: a.w, cat: a.cat })).rows[0] || null } : { row: null }
 }
-export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, GA as gather, SH as sheet, CH as change_, DB as db }
+export { ask, R as rows, S as stats, SV as saved, HI as hints, QU as questions, I as issues, TK as talk, OUT as outside, GA as gather, RD as reading, SH as sheet, CH as change_, DB as db }

@@ -107,6 +107,7 @@ import * as CP from './chatProject.js'
 // 프로젝트에서 한 일 → 프로세스 마이닝 · 「프로세스 지도로 보내」 (lib/projectMining.js)
 import * as PM from './projectMining.js'
 import { WHO_CAN } from './boards/whoCan.js'
+import * as CD from './companyData.js'
 import { oddsOf, TURN_ODDS_MS } from './decide.js'
 
 // Files attached to the turn being handled, picked up by the deepagents call that answers it.
@@ -118,6 +119,7 @@ const pinned = new Map() // slot -> {conversationId, title}
 
 const ROUTER_TOOLS = [
   WHO_CAN, // (a case's own conversation only — routerToolOffered inCase)
+  CD.TOOL, // (the person's own typed words, where the company's data is ready — routerToolOffered data)
   {
     type: 'function',
     function: {
@@ -387,9 +389,10 @@ const ARG_EN = {
 // send_to_process_map only in a project thread (the main chat's 「지도에 넣어」 stays the process agent's create / edit_map)
 // (my_pc only with the person's PC line — a desktop app linked that runs a CLI, the person's own typed words: lib/localAgents/handoff.js)
 // (reply only for words that may be only conversation — replyOffered)
-export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false, reply = false, inCase = false } = {}) => (t) => {
+export const routerToolOffered = ({ appHint = '', scenarios = false, inProject = false, pc = false, reply = false, inCase = false, data = false } = {}) => (t) => {
   const name = t.function.name
   if (name === 'who_can') return !!inCase
+  if (name === 'company_data') return !!data
   if (name === 'my_pc') return !!pc
   if (name === 'reply') return !!reply
   if (name === 'panel_record') return !!appHint
@@ -491,6 +494,8 @@ export function runTurn(args) {
       console.log(`[turn] stopped before a handler started thread=${String(args.threadId).slice(0, 8)}`)
       // (stopped because its person is out of the room — lib/turns.js dropPerson: nothing of theirs is written there)
       if (turn.gone) return null
+      // (stopped while the originals were read: said there, with 「다시 찾기」 — lib/companyData.js)
+      if (turn.told) return null
       return await addMessage(args.user.id, args.threadId, 'agent', 'text', { text: `(${stoppedText()})`, stopped: true, ...TP.saved(turn, 'stopped') })
     } finally {
       // (a raise of this turn that never came to its own end — a failure before the higher model ran)
@@ -1518,7 +1523,9 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
       // (the person's PC, for my_pc — only for their own typed words: not words Lite composed, a habit's, a routine's, a message run again, or
       // words sent back from a run on that PC — lib/localAgents/handoff.js)
       pc: pcOffered({ typed, composed, habitId, handback, again, noPc, store }) ? () => import('./localAgents/handoff.js').then((PH) => PH.routerHint(user, threadId)) : null,
-      reply: replyOn })),
+      reply: replyOn,
+      // (a question for the company's data — lib/companyData.js: the person's own typed words with nothing attached)
+      data: typedBy(store) && !files.length ? () => CD.offered(user) : null })),
     signal: store?.turn?.abort.signal,
   })
   checkpoint(store?.turn)
@@ -1543,7 +1550,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     if (store) store.fresh = true
     return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
   }
-  const call = routed?.call
+  let call = routed?.call, looked = ''
   // (asked from a view narrowed to one conversation — the main chat's or a project's sub-topic: an answer written here is that conversation's,
   // as an answer the agent writes there is — so the person's words and it stay together with the card the tool files there: a conversation
   // moved into a project takes them along, spec thread-to-project)
@@ -1555,6 +1562,15 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // this room's materials (lib/quickAnswer.js, with 「더 깊게 조사할까요?」 under it). The rest — work, unsure, unread — is the agent's.
   // (2026-12-19 recording: a question about RDF triples and graph RAG got a plan of three steps and the deep agent's report — the router's
   // DELEGATE is its default for any question, so it alone no longer sends such a question away)
+  // 회사의 건과 자료를 묻는 말 (lib/companyData.js — change data-ask-anywhere): answered from the company's data with no plan and no agent; what that data
+  // can't answer goes on as if the router had named no tool, with why it couldn't
+  if (call?.function.name === 'company_data') {
+    const r = await CD.chatTurn({ user: { ...user, jwt: session?.access_token }, threadId, thread: roomOf || await getThread(userId, threadId), text: typed, hist, turn: store?.turn, tag: ackTag })
+    if (r.done) { noAgentTurn(); console.log(`[router] company data answered thread=${String(threadId).slice(0, 8)}`); return r.msg }
+    checkpoint(store?.turn)
+    call = null; looked = r.why
+  }
+  const words = [text, context, looked].filter(Boolean).join('\n\n')
   const quickAsk = replyOn && (!call || call.function.name === 'reply')
   const read = quickAsk && talkRead ? await talkRead : null
   const quick = quickAsk ? SA.quickVerdict({ call, args: routed?.args || {}, read }) : null
@@ -1564,11 +1580,11 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
     const r = await quickTurn({ user, threadId, text: typed, kind: quick.kind, hist, plan: planText, onDelta, store, materials: roomMats, ackTag })
     if (r) return r
     // (nothing at all was written — the model failed or was late: the agent takes the turn, never an empty bubble)
-    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+    return delegate({ user, session, threadId, text: words, onDelta })
   }
   // a panel only when the words ask for one; the router otherwise turns "안내문 … 만들어줘" follow-ups into apps
   const strayPanel = call?.function.name === 'create_panel' && !PANEL_WORDS.test(text) && !PANEL_WORDS_EN.test(text)
-  if (!call || strayPanel) return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+  if (!call || strayPanel) return delegate({ user, session, threadId, text: words, onDelta })
 
   const args = routed.args
   // 짧은 대화 (reply — change router-short-answers): the router's answer is the whole turn — no agent, no plan card. An empty answer is no
@@ -1578,7 +1594,7 @@ async function handleTurn({ user, session, retry, disconnect, threadId, text, co
   // takes the turn, as with no tool. Logged by its shape only)
   if (short && quick?.how !== 'router') {
     console.log(`[router] reply not taken (${quick?.why || 'agent'}${read?.p != null ? ` here ${read.p.toFixed(2)}` : ''}${read?.via ? ` via ${read.via}` : ''}) → agent thread=${String(threadId).slice(0, 8)}`)
-    return delegate({ user, session, threadId, text: context ? `${text}\n\n${context}` : text, onDelta })
+    return delegate({ user, session, threadId, text: words, onDelta })
   }
   if (short) {
     const h = { kind: 'reply', label: L('바로 답', 'Answered here') }
@@ -1868,8 +1884,8 @@ export const routerStats = { calls: 0, fallbacks: 0, timeouts: 0, errors: 0, bad
 const routerCounts = () => `fallbacks ${routerStats.fallbacks} of ${routerStats.calls} (timeouts ${routerStats.timeouts}, errors ${routerStats.errors}, bad arguments ${routerStats.badArgs}; asked again ${routerStats.retried}, answered then ${routerStats.answeredOnRetry})`
 const isTimeout = (e) => /TimeoutError/.test(e?.name || '') || /timeout|timed out/i.test(String(e?.message || ''))
 export const TOOL_OPTIONS = () => [
-  { key: 'tool', label: L('지금 도구가 할 일이다: 예약(정해진 때 · 되풀이해 할 일, 그 결과를 어떻게 받을지 — 알림 없이 목록에만 두기까지 — 함께 말해도) · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
-    'A tool must do it now: a schedule or reminder (work to do at a time or repeatedly, even with how to be told about it — or no alert at all), notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, work on the person\'s own computer (its device details, files, command output, installing)') },
+  { key: 'tool', label: L('지금 도구가 할 일이다: 예약(정해진 때 · 되풀이해 할 일, 그 결과를 어떻게 받을지 — 알림 없이 목록에만 두기까지 — 함께 말해도) · 알림 · 팀원에게 알리기 · 사이트에서 하는 일(로그인 · 주문 · 신청) · 패널 기록 · 프로세스 시작 · 메일 보내기 · 이 대화로 프로젝트 시작 · 이 대화를 프로젝트로 옮기기 · 브라우저 에이전트의 회사 가드레일 바꾸기 · 회사의 프로세스 건이나 회사 자료를 세거나 찾거나 견주는 물음(몇 건 · 어느 건 · 합계) · 내 PC 에서 하는 일(그 PC 의 장치 정보 · 파일 · 명령 결과 · 설치)',
+    'A tool must do it now: a schedule or reminder (work to do at a time or repeatedly, even with how to be told about it — or no alert at all), notifying a teammate, work on a website (signing in, ordering, applying), a panel record, starting a process, sending a mail, starting a project from this conversation, moving this conversation into a project, changing the company guardrails of the browser agent, a question answered by counting, finding or comparing the company\'s own process cases or data (how many, which ones, totals), work on the person\'s own computer (its device details, files, command output, installing)') },
   { key: 'agent', label: L('에이전트가 할 일이다: 답 · 조사 · 요약 · 문서나 파일 작성', 'Work for the agent: an answer, research, a summary, writing a document or file') },
 ]
 // does this message need one of the router's tools? → {want, via: 'odds'|'structure', p?}
@@ -1892,10 +1908,10 @@ export async function toolWanted({ text, attachments = 0, judge = oddsOf }) {
 // ways: the person's ways from their other projects (lib/personWays.js waysNote — text, or () => a promise of it; '' outside a project): data in a
 // user message beside the plan's — a new project's 「학습 노트북 만들어 줘」 goes the way their other projects made theirs (change
 // person-habits-across-projects); this project's plan wins where it differs
-export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', ways = '', signal, attachments = 0, inProject = false, inCase = false, pc = null, reply = false, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
+export async function routeTurn({ user, session, hist, now, tasks = [], plan = '', ways = '', signal, attachments = 0, inProject = false, inCase = false, pc = null, reply = false, data = null, call = chat, judge = oddsOf, limitMs = ROUTER_MS, retryMs = ROUTER_RETRY_MS, only = null, tokens = ROUTER_TOKENS, retry = true }) {
   const userId = user.id
   const t0 = Date.now()
-  const [skillList, processHint, teamHint, appHint, schedHint, pcHint, waysData] = await Promise.all([
+  const [skillList, processHint, teamHint, appHint, schedHint, pcHint, waysData, dataOn] = await Promise.all([
     capped(skillsOf(userId, session.access_token), HINT_MS, []),
     capped(processCatalogHint(), HINT_MS, ''),
     capped(teamCatalogHint(userId), HINT_MS, ''),
@@ -1903,6 +1919,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
     capped(scheduleCatalogHint(userId), HINT_MS, ''),
     pc ? capped(Promise.resolve().then(pc), HINT_MS, '') : '',
     typeof ways === 'function' ? capped(Promise.resolve().then(ways), HINT_MS, '') : String(ways || ''),
+    data ? capped(Promise.resolve().then(data), HINT_MS, false) : false,
   ])
   const skillHint = skillList.length ? `\n${L('사용 가능한 스킬(주기 작업에 쓸 수 있음)', 'Available skills (usable for recurring tasks)')}: ${skillList.map((k) => `${k.name} — ${k.description.slice(0, 80)}`).join(' / ')}` : ''
   // the browser skills, the same way: name and description only (lib/browserSkills.js — a body is read when a task uses it)
@@ -1932,7 +1949,7 @@ export async function routeTurn({ user, session, hist, now, tasks = [], plan = '
       maxTokens: tokens, timeoutMs: ms, signal,
       // with no apps to name, a small router model still reaches for panel_record ("'문서 작성' 패널을 찾지 못했어요")
       // (send_mail is the demo scenarios' — the demo outbox, config.scenarios; off, a mail request goes where it went before them)
-      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, inCase, pc: !!pcHint, reply: short })).filter((t) => !only || only.includes(t.function.name))),
+      tools: routerTools(ROUTER_TOOLS.filter(routerToolOffered({ appHint, scenarios: config.scenarios, inProject, inCase, pc: !!pcHint, reply: short, data: !!dataOn })).filter((t) => !only || only.includes(t.function.name))),
       messages: [
         { role: 'system', content: isEn()
           ? PERSONA_EN.replace('{now}', now) + skillHint + browserHint + processHint + teamHint + appHint + schedHint + (pcHint || '') + taskHint + planHint + waysHint + '\nCall a tool only when a specific tool is needed; for any other question, document writing, analysis or work, answer with the single word "DELEGATE" and no tool.' + replyHint
