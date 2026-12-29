@@ -229,6 +229,9 @@ export async function stream(path, body, onEvent, { onAccepted, signal } = {}) {
 }
 
 const EVENT_TYPES = ['message', 'thread', 'action', 'panel', 'panel.deleted', 'panelapp', 'panelapp.rows', 'panelapp.deleted', 'panelapp.changed', 'status', 'browser.frame', 'browser.click', 'process', 'mission', 'notifications', 'agenda', 'team', 'meeting', 'local_presence',
+  // a step's run on someone's desktop (server lib/localAgents/steps.js note): its card on Home and the instance page, live — what it waits
+  // for, its last line, its link gone or back
+  'local_run',
   // a chat turn while it runs: its plan, stage, to-dos, steps and notes (server lib/turnPlan.js — the plan card and the progress panel), and a
   // to-do active for long (turn.notice — its line in the panel and the pill's amber dot)
   'turn.start', 'turn.plan', 'turn.stage', 'turn.todos', 'turn.step', 'turn.note', 'turn.call', 'turn.notice', 'turn.raise', 'turn.end',

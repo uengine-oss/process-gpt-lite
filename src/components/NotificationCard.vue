@@ -49,9 +49,9 @@ const teamVerb = (title) => (/나를 언급했어요|\bmentioned you\b/.test(tit
 const ASK_VERB = { question: '질문', approval: '승인', login: '로그인', hands: '확인' }
 // 정기 작업 나누기(server lib/teamJobs): 구독한 작업의 새 결과 · 내 작업에 온 주기 변경 요청 · 함께 쓰는 작업의 바뀐 사정
 const JOB_VERB = { job_result: '결과', job_ask: '요청', job_news: '소식' }
-const verb = computed(() => JOB_VERB[props.n.type] ? JOB_VERB[props.n.type] : props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'awareness' ? '상황' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
+const verb = computed(() => JOB_VERB[props.n.type] ? JOB_VERB[props.n.type] : props.n.type === 'away_back' ? '자리 비움' : props.n.type === 'awareness' ? '상황' : props.n.type === 'alarm_strong' ? '강력 알람' : props.n.type === 'agenda' ? '약속' : props.n.type === 'agenda_trip' ? '준비' : props.n.type === 'ai_ask' ? ASK_VERB[props.n.kind] || '질문' : props.n.type === 'local_wait' ? '답 기다림' : props.n.type === 'project_invite' ? '초대' : props.n.type === 'project_fork' ? '작업본' : props.n.type === 'project_handover' ? '맡기기' : props.n.type === 'context_access' ? '참고 요청' : props.n.type === 'context_sensitive' ? '민감 제안' : String(props.n.type || '').startsWith('context_access') ? '공유' : props.n.type === 'agent_failed' || props.n.type === 'mission_failed' ? '실패' : props.n.type === 'mining' ? '추천' : props.n.type === 'improve' ? '제약' : props.n.type === 'meeting_action' ? '할 일' : props.n.type === 'ask_teammate' ? '팀원 답' : props.n.type === 'chat' ? '메시지' : (props.n.type === 'team' ? teamVerb(props.n.title) : props.n.type === 'mention' ? '요청' : props.n.type !== 'workitem' ? '알림' : props.n.choices ? '결정' : '입력'))
 // process-gpt's own notification types share the table
-const kinds = { away_back: '자리 비움 대신 답', awareness: '휴대폰 상황인식', alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '지식 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork', job_result: '구독한 작업', job_ask: '함께 쓰는 작업', job_news: '함께 쓰는 작업' }
+const kinds = { away_back: '자리 비움 대신 답', awareness: '휴대폰 상황인식', alarm_strong: '받을 때까지 울리는 알람', agenda: '약속 알림', agenda_trip: '약속 알림', ai_ask: 'Process GPT', local_wait: '내 PC의 에이전트', context_access: '팀 맥락 공유', context_access_result: '팀 맥락 공유', context_access_digest: '팀 맥락 공유', context_sensitive: '팀 맥락 공유', agent_failed: '프로세스 에이전트 단계', mission_failed: '예약 실행 실패', mission: '예약 실행 결과', chat: 'process-gpt 채팅', handover: '업무 인계', merge_request: '변경 요청', mining: '프로세스 마이닝', improve: '프로세스 개선', folder_access: '지식 권한 요청', mail_access: '메일 본문 요청', ask_teammate: '팀원에게 묻기', project_invite: '프로젝트 초대', project_member: '프로젝트 참여', project_fork: '프로젝트 작업본', project_handover: '폴더 맡기기', skill_fork: '스킬 내 fork', job_result: '구독한 작업', job_ask: '함께 쓰는 작업', job_news: '함께 쓰는 작업' }
 const when = computed(() => {
   const d = new Date(props.n.at)
   const mins = Math.round((Date.now() - d) / 60000)
@@ -96,6 +96,9 @@ async function act(choice) {
   // a plan's reminder from a mail (server lib/agenda/store.js sourceUrl): that mail's sheet
   const mail = /^\/pro\/mail\/(.+)$/.exec(String(props.n.url || ''))
   if (!choice && mail) { app.dismissNotification(props.n); return app.openMailCard({ mailId: decodeURIComponent(mail[1]) }, 'home').catch(() => {}) }
+  // a local agent waits for my answer (server lib/localAgents/needs.js): where its card is — the notice goes when the wait is
+  // over, not when it is opened (so before the branches below that put a notice away)
+  if (!choice && props.n.type === 'local_wait') { if (narrow.value) app.dockOpen = false; return router.push(props.n.url || '/chat') }
   // a message in a 1:1 or group room (process-gpt's chat trigger: '/chats?id=<room>') opens that room
   const room = /^\/chats\?id=([\w.:-]+)/.exec(String(props.n.url || ''))
   if (!choice && room) { app.dismissNotification(props.n); return team.openMessenger(room[1]) }
@@ -142,7 +145,7 @@ async function act(choice) {
     <p v-else-if="n.type !== 'workitem'" class="who">{{ kinds[n.type] || 'process-gpt' }} · {{ when }}</p>
     <p v-else class="who">{{ n.process }}<template v-if="n.role"> · {{ n.role }}</template> · {{ when }}</p>
     <p v-if="ctxShown" class="ctx">{{ ctxShown }}</p>
-    <p v-if="localRun" class="lrun" :class="localRun.state" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `실행 중${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
+    <p v-if="localRun" class="lrun" :class="[localRun.state, { need: localRun.need }]" data-test="notice-local-run"><span class="dot" />{{ localRun.label }} · {{ localRun.state === 'queued' ? 'PC 앱이 켜지면 시작' : localRun.state === 'running' ? `${localRun.need ? '답 기다림' : '실행 중'}${localRun.device ? ` (${localRun.device})` : ''}` : '보냄' }}<template v-if="localRun.need"> — {{ localRun.need.text }}</template><template v-else-if="localRun.lines?.length"> — {{ localRun.lines.at(-1).text }}</template></p>
     <!-- an invitation into a project: what accepting means — the room's earlier conversation and outputs are shown too (server lib/projectMembers.js invite) -->
     <p v-if="n.type === 'project_invite' && n.text" class="ctx" data-test="project-invite-says">{{ n.text }}</p>
     <!-- …and, before anyone accepts, what sharing the room means: what the AI brings in — whoever asked, from their own mail or drive too — everyone sees -->
@@ -168,7 +171,7 @@ async function act(choice) {
       </template>
       <!-- a routine's strong alarm (server lib/alarms.js): 「받음」 puts it away here and on every device — the Android app stops ringing -->
       <button v-if="n.type === 'alarm_strong' || (n.level === 'urgent' && n.type !== 'awareness')" class="b main press" data-test="notice-alarm-ack" @click="app.dismissNotification(n)">받음</button>
-      <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : n.type === 'ai_ask' ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : n.type === 'job_result' ? '결과 보기' : n.type === 'job_ask' ? '요청 보기' : n.type === 'job_news' ? '팀 화면에서 보기' : '열기' }}</button>
+      <button class="b ghost press" :disabled="!!busy" @click="act()">{{ n.type === 'mention' ? '채팅에서 보기' : ['ai_ask', 'local_wait'].includes(n.type) ? '답하러 가기' : n.choices ? '자세히' : n.type === 'merge_request' || n.type === 'mining' ? '검토하기' : n.type === 'improve' ? '개선 보기' : n.type === 'agent_failed' ? '인스턴스 보기' : n.type === 'mission_failed' ? '실행 기록 보기' : n.type === 'project_fork' ? '작업본 열기' : n.type === 'project_handover' ? '프로젝트 열기' : n.type === 'skill_fork' ? '개선 후보 보기' : n.type === 'awareness' ? '대화로 이어 가기' : n.type === 'job_result' ? '결과 보기' : n.type === 'job_ask' ? '요청 보기' : n.type === 'job_news' ? '팀 화면에서 보기' : '열기' }}</button>
       <p v-if="actErr" class="ierr" data-test="notice-act-error">{{ actErr }}</p>
     </div>
   </div>
@@ -208,7 +211,7 @@ async function act(choice) {
 .ctx.shared { display: block; -webkit-line-clamp: unset; overflow: visible; margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); word-break: keep-all; }
 .lrun { margin: 8px 0 0; font-size: 13px; color: var(--text-secondary); display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lrun .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--color-attention); flex: none; align-self: center; }
-.lrun.running .dot { background: #34c759; animation: pulse 1.6s ease-in-out infinite; }
+.lrun.running:not(.need) .dot { background: #34c759; animation: pulse 1.6s ease-in-out infinite; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .b { height: 36px; padding: 0 16px; border-radius: 18px; font-size: 15px; background: rgba(0, 0, 0, .06); color: var(--text-primary); }
 .b.main { background: var(--color-attention); color: #fff; }

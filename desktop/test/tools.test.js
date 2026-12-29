@@ -543,7 +543,7 @@ test('DT-07 CLI 의 명령: Claude Code 는 --mcp-config(내 MCP 옆에) · 도�
   none.env = ENV
   const b = none.claudeArgs()
   assert.ok(!b.args.includes('--mcp-config'))
-  assert.equal(JSON.parse(fs.readFileSync(none.settingsFile, 'utf8')).permissions, undefined)
+  assert.deepEqual(JSON.parse(fs.readFileSync(none.settingsFile, 'utf8')).permissions, { defaultMode: 'acceptEdits' }, '도구가 없으면 허용 목록도 없다')
   const cx = codexMcp({ program })
   assert.deepEqual(cx.filter((x, k) => k % 2 === 0), ['-c', '-c', '-c', '-c'])
   assert.equal(cx[1], `mcp_servers.process_gpt_lite.command=${JSON.stringify(program.command)}`)

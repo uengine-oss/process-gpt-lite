@@ -83,30 +83,82 @@ const codexHome = (env = process.env) => env.CODEX_HOME || path.join(os.homedir(
 // how Claude Code names a folder in its config: the resolved path in NFC, with forward slashes on Windows (C:/Users/…)
 const claudeKey = (p, platform = process.platform) => { const n = path.resolve(p).normalize('NFC'); return platform === 'win32' ? n.replace(/\\/g, '/') : n }
 
+const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+// Claude Code's config is one file every Claude Code on this computer reads and rewrites whole; each takes a lock first — a directory
+// `.claude.json.lock` beside it (the proper-lockfile convention, seen with 2.1.358): made = held, kept fresh by its holder, left behind by a
+// dead one when it is older than LOCK_STALE_MS. The same lock is taken here (change local-agent-no-stall): without it, what another Claude Code
+// wrote between our read and our rename (a finished first run, an account's own values) was put back as it had been.
+const LOCK_STALE_MS = 10_000
+const LOCK_WAIT_MS = 1500
+// → fn's value, or undefined when the lock could not be had (nothing was written then)
+function withConfigLock(file, fn, { waitMs = LOCK_WAIT_MS } = {}) {
+  const lock = `${file}.lock`
+  const until = Date.now() + waitMs
+  for (;;) {
+    try { fs.mkdirSync(lock); break } catch (e) {
+      if (e.code === 'ENOENT') { fs.mkdirSync(path.dirname(file), { recursive: true }); continue }
+      if (e.code !== 'EEXIST' && !(WIN && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code))) throw e
+      let age = 0
+      try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { continue }
+      if (age > LOCK_STALE_MS) { try { fs.rmdirSync(lock) } catch { /* someone else took it over */ } continue }
+      if (Date.now() >= until) return undefined
+      nap(25)
+    }
+  }
+  try { return fn() } finally { try { fs.rmdirSync(lock) } catch { /* gone */ } }
+}
+
 // A folder the runner made for a job is trusted in Claude Code — what the person would do in the trust dialog, written the way Claude
 // Code itself tells to (projects[<folder>].hasTrustDialogAccepted in its config), only for folders under the runner's own data folder.
-// (atomic replace; if a running Claude Code overwrites it meanwhile, the dialog shows in the terminal and the person answers it there)
-function trustClaudeFolder(dir, { root, env = process.env } = {}) {
+// Only that one value changes: under Claude Code's own lock, from the file as it is at that moment, by an atomic replace; a write that came in
+// without the lock is seen (the file is not the one that was read) and its values are kept. When the lock cannot be had, nothing is written:
+// the dialog shows in the terminal, and the run says so (relay.js).
+function trustClaudeFolder(dir, { root, env = process.env, waitMs } = {}) {
   const real = fs.realpathSync(dir)
   if (root) { const r = fs.realpathSync(root); if (real !== r && !real.startsWith(r + path.sep)) throw new Error('not a runner folder') }
   const key = claudeKey(real)
-  const file = claudeConfigFile(env)
-  let conf = {}
-  let mode = 0o600
-  try { const st = fs.statSync(file); mode = st.mode & 0o777; conf = JSON.parse(fs.readFileSync(file, 'utf8')) || {} } catch (e) { if (e.code !== 'ENOENT') return false }
-  if (conf.projects?.[key]?.hasTrustDialogAccepted === true) return true
-  conf.projects = conf.projects || {}
-  conf.projects[key] = { ...(conf.projects[key] || {}), hasTrustDialogAccepted: true }
-  const tmp = `${file}.pgl-${process.pid}-${Date.now()}`
-  fs.writeFileSync(tmp, JSON.stringify(conf, null, 2), { mode })
-  // (Windows: a rename over a file another process has open fails for a moment — tried again, then the dialog is the person's)
-  for (let i = 0; ; i++) {
-    try { fs.renameSync(tmp, file); break } catch (e) {
-      if (!WIN || i >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) { try { fs.rmSync(tmp, { force: true }) } catch { /* gone */ } throw e }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
-    }
+  // (a config kept elsewhere behind a link stays a link: the file it points to is replaced)
+  const file = safeReal(claudeConfigFile(env))
+  const stamp = () => { try { const st = fs.statSync(file); return `${st.ino}:${st.size}:${st.mtimeMs}` } catch { return '' } }
+  const read = () => {
+    const at = stamp()
+    try { const mode = fs.statSync(file).mode & 0o777; return { at, mode, conf: JSON.parse(fs.readFileSync(file, 'utf8')) || {} } } catch (e) { return e.code === 'ENOENT' ? { at, mode: 0o600, conf: {} } : null }
   }
-  return true
+  const has = (c) => c?.projects?.[key]?.hasTrustDialogAccepted === true
+  const now = read()
+  if (!now) return false
+  if (has(now.conf)) return true
+  return withConfigLock(file, () => {
+    for (let round = 0; round < 5; round++) {
+      const r = read()
+      if (!r) return false
+      if (has(r.conf)) return true
+      r.conf.projects = r.conf.projects || {}
+      r.conf.projects[key] = { ...(r.conf.projects[key] || {}), hasTrustDialogAccepted: true }
+      const tmp = `${file}.pgl-${process.pid}-${Date.now()}-${round}`
+      fs.writeFileSync(tmp, JSON.stringify(r.conf, null, 2), { mode: r.mode })
+      if (stamp() !== r.at) { fs.rmSync(tmp, { force: true }); nap(20); continue }
+      // (Windows: a rename over a file another process has open fails for a moment — tried again, then the dialog is the person's)
+      for (let i = 0; ; i++) {
+        try { fs.renameSync(tmp, file); return true } catch (e) {
+          if (!WIN || i >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) { try { fs.rmSync(tmp, { force: true }) } catch { /* gone */ } throw e }
+          nap(50)
+        }
+      }
+    }
+    return false
+  }, { waitMs }) === true
+}
+
+// Claude Code's first-run screens (the text style, its security notes) come while its config does not say they were done
+// (hasCompletedOnboarding) — on a computer where it was never opened in a terminal, and again after `/logout`, which takes that value back
+// although the person signs in elsewhere (measured with 2.1.358; 2026-12-29: a run waited there for its person). A run in Process GPT Lite
+// starts past them with Claude Code's own switch for one process — IS_DEMO=1 (documented: 「hides your email and organization … and skips
+// onboarding」) — so nothing of the person's settings is written: their next own terminal shows the screens, and they pick their style there.
+// Only when Claude Code said it is signed in: a sign-in is the person's, and its screen has to show.
+function skipsFirstRun({ env = process.env, loggedIn = null } = {}) {
+  if (loggedIn !== true) return false
+  try { return JSON.parse(fs.readFileSync(claudeConfigFile(env), 'utf8'))?.hasCompletedOnboarding !== true } catch (e) { return e.code === 'ENOENT' }
 }
 
 // One growing JSON-lines file read from where it was left (agent-share transcript.py: byte offset, the unfinished last line kept)
@@ -204,11 +256,12 @@ class CliSession extends EventEmitter {
   // permission: the person's desktop setting — 'auto' (the CLI's auto mode, when the installed CLI has it) · 'edits' (the default: a session
   // nobody said anything about asks as every session did before 0.2.12) · 'ask'
   // (clis.permissionArgs) · offers: what the installed CLI offers, from its own --help (clis.detect: permissionModes · approveForMe)
+  // loggedIn: whether the CLI said it is signed in (clis.detect; null: it could not be told) — skipsFirstRun
   constructor({ id = crypto.randomUUID(), agent, cwd, resume = null, prompt = '', stateDir, trustRoot = null, searchPath = C.augmentedPath(), env = {},
-    watch = [], cols = 100, rows = 30, log = () => {}, pty = null, version = null, annotate = null, tools = null, permission = 'edits', offers = null } = {}) {
+    watch = [], cols = 100, rows = 30, log = () => {}, pty = null, version = null, annotate = null, tools = null, permission = 'edits', offers = null, loggedIn = null } = {}) {
     super()
     Object.assign(this, { id, agent, cwd, resume, firstPrompt: prompt, stateDir, trustRoot, searchPath, extraEnv: env, watchPaths: watch, cols, rows, logFn: log, version, tools,
-      permission, offers: offers || {} })
+      permission, offers: offers || {}, loggedIn })
     this.annotate = annotate || ((it) => it)
     this.prompt0 = String(prompt || '')
     this.asks = new Map()     // the questions it shows now (prompts.js), oldest first
@@ -232,6 +285,7 @@ class CliSession extends EventEmitter {
     fs.mkdirSync(this.stateDir, { recursive: true, mode: 0o700 })
     this.realCwd = fs.realpathSync(this.cwd)
     const env = C.cliEnv({ TERM: 'xterm-256color', COLORTERM: 'truecolor', ...NO_ACCOUNT_SWITCH, ...this.extraEnv }, this.searchPath)
+    if (this.agent === 'claude-code' && !env.IS_DEMO && skipsFirstRun({ env, loggedIn: this.loggedIn })) env.IS_DEMO = '1'
     this.env = env
     // (a resumed Codex session: its rollout as it is now — what it holds is history; what Codex writes after is this session's)
     if (this.agent === 'codex' && this.resume) {
@@ -271,7 +325,12 @@ class CliSession extends EventEmitter {
     const prog = hookProgram()
     const cmd = (name) => ({ hooks: [{ type: 'command', command: prog.command, args: [...prog.args, name, this.hookFile] }] })
     const events = [...HOOKS, ...(newer(this.version, PERMISSION_HOOK_FROM) ? ['PermissionRequest'] : [])]
-    const settings = { hooks: Object.fromEntries(events.map((h) => [h, [cmd(h)]])), ...(this.tools ? { permissions: { allow: allowedTools(this.tools, this.permission).map(MT.claudeName) } } : {}) }
+    // how it asks is on the command line and, the same, in this session's settings (defaultMode): a Claude Code whose person keeps another
+    // default asks once 「Make auto mode your default permission mode?」 right after it started — the run's first message, pasted then, would
+    // answer it (their default changed, the message lost). With the two saying the same it does not ask (measured with 2.1.358).
+    const how = C.permissionArgs('claude-code', this.permission, this.offers)
+    const settings = { hooks: Object.fromEntries(events.map((h) => [h, [cmd(h)]])),
+      permissions: { defaultMode: how[1], ...(this.tools ? { allow: allowedTools(this.tools, this.permission).map(MT.claudeName) } : {}) } }
     this.settingsFile = path.join(this.stateDir, 'settings.json')
     fs.writeFileSync(this.settingsFile, JSON.stringify(settings, null, 2), { mode: 0o600 })
     // the app's MCP server, beside the person's own (no --strict-mcp-config)
@@ -282,13 +341,13 @@ class CliSession extends EventEmitter {
       fs.writeFileSync(this.mcpFile, JSON.stringify({ mcpServers: { [MT.SERVER_NAME]: { type: 'stdio', command: p.command, args: p.args, env: p.env || {} } } }, null, 2), { mode: 0o600 })
       mcp = ['--mcp-config', this.mcpFile]
     }
-    if (this.trustRoot) { try { trustClaudeFolder(this.cwd, { root: this.trustRoot, env: this.env }) } catch (e) { this.log(`trust: ${e.message}`) } }
+    if (this.trustRoot) { try { if (!trustClaudeFolder(this.cwd, { root: this.trustRoot, env: this.env })) this.log('trust: not written') } catch (e) { this.log(`trust: ${e.message}`) } }
     this.emit('session', this.cli)
     // the person's own settings, sign-in and commands stay (no --setting-sources); how it asks is the person's desktop setting — auto mode
     // when this Claude Code has it (its own classifier approves what is safe), else edits inside the work folder go without asking
     // (clis.permissionArgs — 2026-11-29: 「기본적으로 오토모드로 쉘을 띄울 때부터 띄울 수 없나?」)
     return { bin: C.CLIS['claude-code'].bin, args: [...(this.resume ? ['--resume', this.cli] : ['--session-id', this.cli]), '--settings', this.settingsFile, ...mcp,
-      ...C.permissionArgs('claude-code', this.permission, this.offers)] }
+      ...how] }
   }
 
   codexArgs() {
@@ -326,6 +385,13 @@ class CliSession extends EventEmitter {
   write(data) {
     if (this.exited || !this.p) return false
     this.lastInputAt = Date.now()
+    this.p.write(String(data))
+    return true
+  }
+  // What Lite chose on a screen the CLI stops at before its first message (relay.js — a screen that only informs or picks a look): only while
+  // that message is still to go in and the CLI does not take input yet. Not the person typing (the run's wait and 「who typed」 stay as they are).
+  press(data) {
+    if (this.exited || !this.p || this.ready || !this.pendingFirst() || this.asks.size) return false
     this.p.write(String(data))
     return true
   }
@@ -645,4 +711,4 @@ function briefOf(input = {}, rel = (s) => s) {
   return short(rel(String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || '')), 120)
 }
 
-module.exports = { CliSession, codexMcp, allowedTools, Tail, inputLine, trustClaudeFolder, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }
+module.exports = { CliSession, codexMcp, allowedTools, Tail, inputLine, trustClaudeFolder, withConfigLock, skipsFirstRun, claudeConfigFile, claudeKey, codexRollouts, codexMeta, codexRolloutOf, cliRecordOf, sizeOf, tookFirst, samePath, hookProgram, PROMPT_POINTER, sameStart, unwrapPaste }

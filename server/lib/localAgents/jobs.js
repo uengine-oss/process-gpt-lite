@@ -308,7 +308,8 @@ export async function onMessage(link, msg) {
 export async function onOnline(link) {
   const held = await q(`select * from pro_local_jobs where tenant_id=$1 and device_id=$2 and state in ('offered','running')`, [T(), link.id])
   for (const j of held) {
-    if (link.active.has(j.id)) { await sendSteers(j, link); continue }
+    // (its card said the link dropped: said again as it is now — running, or waiting for its person)
+    if (link.active.has(j.id)) { await sendSteers(j, link); if (j.state === 'running') await hk(j).note(j, 'link-back'); continue }
     // (an offer it never saw, or a run it no longer has — the app was restarted mid-run): offered again
     await set(j, { state: 'queued', device_id: null, why: 'lost' })
   }
