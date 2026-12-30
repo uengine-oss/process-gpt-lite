@@ -22,6 +22,10 @@ export function openRelay(jobId, { streams = ['term'] } = {}) {
   let timer = null
   let closed = false
   let retry = 0
+  // The card asks as soon as the run is sent (its live card — src/api.js local_run), which can be a moment before the server has the run's
+  // terminal, or while the PC's link is just back: 'no terminal' is asked again a few times before it is believed — a card that gave up would not show what the CLI waits for
+  let missed = 0
+  const soon = () => missed++ < 5
   // A local PTY may fall back to this already-open socket when the desktop sign-in changes.
   // Never inherit the previous worker's relay permissions in that case.
   const viewer = sessionUser()
@@ -42,7 +46,7 @@ export function openRelay(jobId, { streams = ['term'] } = {}) {
     clearTimeout(timer)
     let t
     try { t = await api(`/local-agents/jobs/${encodeURIComponent(jobId)}/term`, { method: 'POST' }) } catch (e) {
-      if (e.status === 403 || e.status === 404) return set('failed', e.message)
+      if (e.status === 403 || (e.status === 404 && !soon())) return set('failed', e.message)
       return again()
     }
     if (!current()) return
@@ -57,6 +61,7 @@ export function openRelay(jobId, { streams = ['term'] } = {}) {
       try { m = JSON.parse(e.data) } catch { return }
       if (m.type === 'session') {
         retry = 0
+        missed = 0
         // (a wait still on is sent again right after this)
         Object.assign(st, { owner: !!m.owner, cols: m.cols || st.cols, rows: m.rows || st.rows, agent: m.agent || st.agent, device: m.device || st.device, waiting: false, wait: null })
         set(m.live === false ? 'ended' : m.detached ? 'detached' : 'live')
@@ -70,10 +75,10 @@ export function openRelay(jobId, { streams = ['term'] } = {}) {
       else if (m.type === 'denied') denied = m.reason || ''
       emit(m.type, m)
     }
-    sock.onclose = () => {
+    sock.onclose = (e) => {
       if (closed || ws !== sock) return
       ws = null
-      if (denied) return set('failed', denied)
+      if (denied && !(e.code === 4404 && soon())) return set('failed', denied)
       if (st.state !== 'ended') again()
     }
   }

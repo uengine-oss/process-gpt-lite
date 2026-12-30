@@ -73,6 +73,8 @@ export function maskShapes(text) {
   for (const s of MASK) t = t.replace(s.re, () => { hidden++; return `[가림: ${s.id}]` })
   return { text: t, hidden }
 }
+// the key and token shapes in a text, as they are written there (a draft is not kept with one — lib/learned/draft.js)
+export const shapesIn = (text) => [...new Set([PEM, ...MASK.map((s) => s.re)].flatMap((re) => [...String(text ?? '').matchAll(re)].map((m) => m[0])))]
 
 // What a folder's tree must not hold, whatever it says: a link (mode 120000), another repository (a gitlink, 160000), and the files that
 // make git fetch or run something else (.gitmodules, .lfsconfig) → the reason, or null

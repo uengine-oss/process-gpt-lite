@@ -14,14 +14,13 @@ const tableError = () => Object.assign(new Error('단계별 모델 전환 설정
 
 // the company's settings (checked; the defaults — off — when there is no row or no table)
 export async function settingsOf(q, tenant) {
-  const [r] = await q(`select enabled, steps, budget, retention_days, raise_enabled, raise_day_limit from pro_model_retry_settings where tenant_id=$1`, [String(tenant)])
-    // (a database without sql/100 yet: the step-by-step answers as before, raising off)
-    .catch((e) => { if (e?.code !== '42703') throw e; return q(`select enabled, steps, budget, retention_days from pro_model_retry_settings where tenant_id=$1`, [String(tenant)]) })
+  // (every column there is: a database without sql/100 or sql/106 yet reads as raising · learning off)
+  const [r] = await q(`select * from pro_model_retry_settings where tenant_id=$1`, [String(tenant)])
     .catch((e) => { if (missingTable(e)) return []; throw e })
   if (!r) return structuredClone(DEFAULTS)
   try {
     return checkSettings({ enabled: r.enabled, steps: r.steps, budget: r.budget, retentionDays: r.retention_days,
-      raise: { enabled: r.raise_enabled === true, dayLimit: r.raise_day_limit ?? undefined } })
+      raise: { enabled: r.raise_enabled === true, dayLimit: r.raise_day_limit ?? undefined, learn: r.learn_enabled === true, learnDay: r.learn_day_limit ?? undefined } })
   } catch {
     // (a row an older server wrote that no longer checks: off, never a half-read policy)
     return { ...structuredClone(DEFAULTS), retentionDays: r.retention_days || RETENTION_DAYS }
@@ -47,6 +46,10 @@ export async function saveSettings(q, tenant, input, by, { verify = null } = {})
     if (e?.code === '42703') throw Object.assign(new Error('등급 설정을 저장할 칸이 없어요 — server/sql/100_raise_model.sql 을 먼저 실행해 주세요.'), { status: 503 })
     throw e
   }
+  await q(`update pro_model_retry_settings set learn_enabled=$2, learn_day_limit=$3 where tenant_id=$1 and (learn_enabled, learn_day_limit) is distinct from ($2, $3)`, [String(tenant), s.raise.learn, s.raise.learnDay]).catch((e) => {
+    if (e?.code !== '42703') throw e
+    if (s.raise.learn) throw Object.assign(new Error('이 기능에 필요한 테이블과 열이 아직 없어요. 설치 담당자에게 server/sql/106_learned_ways.sql 실행을 요청해 주세요.'), { status: 503 })
+  })
   return s
 }
 
@@ -66,7 +69,7 @@ export async function seatTiersOf(tenant, userId) {
 // every server (a second run finds nothing). → how many went
 export async function sweepExpired(q, { days = RETENTION_DAYS } = {}) {
   const [{ n }] = await q(`with d as (
-      delete from pro_model_retry r where r.state <> 'saved'
+      delete from pro_model_retry r where r.state <> 'saved' and not (r.job = 'way' and r.state in ('running', 'watching'))
         and r.created_at < now() - make_interval(days => coalesce((select s.retention_days from pro_model_retry_settings s where s.tenant_id = r.tenant_id), $1))
       returning 1)
     select count(*)::int as n from d`, [days]).catch((e) => { if (missingTable(e)) return [{ n: 0 }]; throw e })

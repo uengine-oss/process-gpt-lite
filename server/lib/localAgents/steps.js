@@ -22,6 +22,7 @@ import * as J from './jobs.js'
 import * as H from './hub.js'
 import * as KH from './knowhow.js'
 import * as R from './relay.js'
+import * as N from './needs.js'
 import { checkpointsOf } from '../ontology/checkpoints.js'
 
 const T = () => config.tenantId
@@ -179,7 +180,9 @@ export async function skillNames(act = {}, userId) {
   const names = new Set((act.skills || []).map(String))
   if (act.agent) for (const r of await q(`select skill_name from agent_skills where tenant_id=$1 and user_id::text=$2`, [T(), String(act.agent)]).catch(() => [])) names.add(r.skill_name)
   const own = (await q(`select skill_name from pro_skill_visibility where tenant_id=$1 and visibility='private' and author_id::text=$2`, [T(), String(userId)]).catch(() => [])).map((r) => r.skill_name)
-  return { shared: [...names], own }
+  // (a learned way that is off goes to no run, one that rests only when the step itself names it — folders/skills.js learnedOf)
+  const { off, resting } = own.length ? await (await import('../folders/skills.js')).learnedOf(userId) : { off: new Set(), resting: new Set() }
+  return { shared: [...names].filter((n) => !off.has(n)), own: own.filter((n) => !off.has(n) && (!resting.has(n) || names.has(n))) }
 }
 // a desktop job's folder token: that device, that job (the public path /api/local-git takes only these), a day at most
 const deviceScope = (job, link) => (link?.id ? { scope: 'device', device: link.id, job: job.id, hours: Math.min(24, Number(config.gitTokenHours) || 24) } : {})
@@ -419,7 +422,9 @@ export async function editRights(user, job) {
 
 // ---------- the card ----------
 const hhmm = (d) => new Date(d).toLocaleTimeString(L('ko-KR', 'en-US'), { hour: 'numeric', minute: '2-digit', timeZone: process.env.PRO_TZ || 'Asia/Seoul' })
-export function stateText(job, { device = '' } = {}) {
+// a run that is on while its desktop's link is gone — from the hub's presence too, not only the moment it went (as chat.js linkLost)
+const linkLost = (job) => job.state === 'running' && (job.why === 'link-lost' || (!!job.device_id && !H.linkOf(T(), String(job.device_id))))
+export function stateText(job, { device = '', need = null } = {}) {
   const a = LABEL(job.agent)
   const until = job.wait_minutes ? new Date(new Date(job.created_at).getTime() + job.wait_minutes * 60_000) : null
   const server = LABEL(job.server_agent)
@@ -429,9 +434,9 @@ export function stateText(job, { device = '' } = {}) {
       return L(`PC 앱이 켜지면 시작 — 담당자의 데스크톱이 꺼져 있어 기다리는 중이에요${until ? `. ${hhmm(until)}까지 켜지지 않으면 ${server}에게 맡겨요` : ''}`,
         `Starts when the desktop app is on — waiting: the assignee's desktop is off${until ? `. Handed to the ${server} if it is not on by ${hhmm(until)}` : ''}`)
     case 'offered': return L(`담당자의 데스크톱${device ? `(${device})` : ''}에 보냈어요 — 시작을 기다려요`, `Sent to the assignee's desktop${device ? ` (${device})` : ''} — waiting for it to start`)
-    case 'running': return job.why === 'link-lost'
+    case 'running': return linkLost(job)
       ? L(`데스크톱 연결이 끊겼어요 — ${a}${josa(a, '은', '는')} 계속 실행 중일 수 있어요. 다시 연결되면 이어서 알려요`, `The desktop's link dropped — ${a} may still be running; it reports when it is back`)
-      : L(`로컬 에이전트 실행 중 · ${a}${device ? ` (${device})` : ''}`, `Local agent running · ${a}${device ? ` (${device})` : ''}`)
+      : need ? N.needText(job.agent, need) : L(`로컬 에이전트 실행 중 · ${a}${device ? ` (${device})` : ''}`, `Local agent running · ${a}${device ? ` (${device})` : ''}`)
     case 'done': return L(`${iga(a)} 끝냈어요 — 결과를 이 일의 작업 지식에 넣었어요`, `${a} finished — the result is in this work's knowledge`)
     case 'failed': return L(`로컬 실행이 멈췄어요: ${String(job.error || '').slice(0, 160)}`, `The local run stopped: ${String(job.error || '').slice(0, 160)}`)
     case 'cancelled': return L('단계가 닫혀 로컬 실행을 멈췄어요', 'The step was closed, so the local run stopped')
@@ -466,11 +471,14 @@ const terminalDesk = (job) => deskCan(job, 'terminal')
 export function cardOf(job, { canSteer = null, canDelegate = null, worker = false, decide = null } = {}) {
   const live = ['running', 'offered'].includes(job.state)
   const why = STEER_WHY()
+  const need = linkLost(job) ? null : N.needView(N.needOf(job))
   const steers = (job.steers || []).map((s) => ({ id: s.id, text: s.text, name: s.name, from: s.from?.name || null, suggestionId: s.from?.suggestionId || null, at: s.at, state: steerState(s), sent: !!s.sent, received: !!s.received,
     applied: s.applied || null, failed: !!s.failed, reason: s.failed ? why[s.reason] || s.reason || '' : null }))
   return {
     jobId: job.id, todoId: String(job.todo_id), instId: job.proc_inst_id, activity: job.activity_name, agent: job.agent, label: A.LABEL[job.agent] || job.agent,
-    person: job.person_name || '', device: deviceName(job) || null, state: job.state, why: job.why || null, text: stateText(job, { device: deviceName(job) }),
+    person: job.person_name || '', device: deviceName(job) || null, state: job.state, why: linkLost(job) ? 'link-lost' : job.why || null, text: stateText(job, { device: deviceName(job), need }),
+    // what the CLI waits for from its person now (needs.js — a question it asked, a screen it stops at): {kind, text} or null
+    need,
     steering: steers.some((s) => ['sent', 'received', 'pending'].includes(s.state)), lines: (job.lines || []).slice(-12), steers,
     files: job.result?.files?.slice(0, 20) || [], branch: job.result?.branch || null, mode: job.mode, offline: job.offline, serverAgent: job.server_agent,
     serverLabel: LABEL(job.server_agent),
@@ -730,6 +738,7 @@ export function wire() {
     },
     // a run sent to a desktop that runs steps in a terminal, not open yet: a viewer may wait for it
     pending: async (ref) => { const j = await J.byId(ref); return !!j && ['offered', 'running'].includes(j.state) && !j.terminal && terminalDesk(j) },
+    ...N.hooks({ byId: J.byId, note, urlOf: async (j) => `/routines/${j.proc_inst_id}` }),
   })
 }
 

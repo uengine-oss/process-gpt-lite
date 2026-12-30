@@ -233,7 +233,14 @@ class Runner extends EventEmitter {
     if (msg.type === 'accepted') { const st = this.jobs.get(msg.jobId); if (st?.awaiting) st.awaiting(true); return }
     // what the CLI's owner typed in a viewer of its terminal (the server sends only the owner's — anyone else's input is dropped there;
     // checked here again) and the size their view wants
-    if (msg.type === 'pty-input') { const x = this.sessions.get(String(msg.sid || '')); if (x && this.owns(msg.byId)) this.typeInto(x, msg.data); return }
+    // (auto: what the server chose on a screen the CLI stops at before the run's first message — session.press; never later)
+    if (msg.type === 'pty-input') {
+      const x = this.sessions.get(String(msg.sid || ''))
+      if (!x || !this.owns(msg.byId)) return
+      // (its person typed there in the last minute — in this app's own window the server does not see it: the screen is theirs)
+      if (msg.auto === true) { if (Date.now() - (x.typedAt || 0) > 60_000) x.S.press(String(msg.data ?? '').slice(0, 64)) } else this.typeInto(x, msg.data)
+      return
+    }
     if (msg.type === 'pty-resize') { const x = this.sessions.get(String(msg.sid || '')); if (x) x.S.resize(msg.cols, msg.rows); return }
     // the owner's answer to what the CLI asks (a permission, a choice) — pressed on a card of the conversation: the keys go into the PTY
     // while that ask is still open (session.answer)
@@ -814,14 +821,16 @@ class Runner extends EventEmitter {
   // (start false: the caller listens first, then calls S.start())
   openSession({ kind, ref, agent, cwd, resume = null, prompt = '', stateDir, watch = [], env = {}, start = true, annotate = null, tools = null }) {
     if (!this.interactive()) throw new Error(`no terminal here: ${P.why() || 'headless mode'}`)
-    // (how it asks for permission: the person's setting, as far as the installed CLI offers it — clis.permissionArgs — for a run the person
-    // started themselves: a chat handed to this PC. A process step's run starts by itself when its job comes and its prompt carries mail
-    // text: it stays 'edits' (acceptEdits), as before — the same reason the headless command stays narrow)
+    // (how it asks for permission: the person's setting, as far as the installed CLI offers it — clis.permissionArgs — for a chat handed to
+    // this PC and, from 0.2.15, for a process step's run too: 2026-12-29 PO 「auto mode 설정까지도」. A step starts by itself and its prompt
+    // may carry mail text — what auto lets it do and what still stops it is in the change's design (local-agent-no-stall D3); never
+    // bypassPermissions. The headless command, which nobody can answer, keeps its fixed narrow list)
     const cap = this.caps[agent] || {}
-    const permission = kind === 'chat' ? ((this.prefs() || {}).permission ?? 'auto') : 'edits'
+    const permission = kind === 'chat' || kind === 'step' ? ((this.prefs() || {}).permission ?? 'auto') : 'edits'
     const S = new CliSession({ agent, cwd, resume, prompt, stateDir, trustRoot: this.dataDir, searchPath: this.searchPath, env: { ...this.sessionEnv, ...env },
       watch, cols: this.size.cols, rows: this.size.rows, log: (m) => this.log(m), version: cap.version || null, annotate, tools,
-      permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true, approveForMeResume: cap.approveForMeResume === true } })
+      permission, offers: { permissionModes: cap.permissionModes || null, approveForMe: cap.approveForMe === true, approveForMeResume: cap.approveForMeResume === true },
+      loggedIn: cap.loggedIn ?? null })
     const x = { S, kind, ref, out: '', timer: null, typedAt: 0, tx: [], txOut: [], txTimer: null }
     this.sessions.set(S.id, x)
     const flush = () => { clearTimeout(x.timer); x.timer = null; if (x.out) { this.send({ type: 'pty', sid: S.id, data: x.out }); x.out = ''; x.sentAt = Date.now() } }

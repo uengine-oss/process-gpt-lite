@@ -317,6 +317,7 @@ async function openNotification({ detail: n }) {
   if (mail) return app.openMailCard({ mailId: decodeURIComponent(mail[1]) }, 'home').catch(() => { app.dockOpen = true })
   if (room) return team.openMessenger(room[1], undefined, reply)
   if (n?.type === 'ai_ask' && /^\/(chat|projects\/|routines\/)/.test(String(n.place || ''))) { if (narrow.value) app.dockOpen = false; return router.push(n.place) }
+  if (n?.type === 'local_wait' && /^\/(chat|projects\/|routines\/)/.test(String(n.url || ''))) { if (narrow.value) app.dockOpen = false; return router.push(n.url) }
   if (n?.type === 'workitem' && n.instId) return router.push(`/routines/${encodeURIComponent(n.instId)}`)
   if (/^\/(projects|routines|settings)\//.test(String(n?.url || ''))) return router.push(n.url)
   // a scheduled run's result: the task's own conversation (server lib/missions.js chatUrl)

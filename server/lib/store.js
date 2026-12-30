@@ -19,13 +19,21 @@ export const getThread = async (userId, id) =>
 // accepted too — the room is one 단톡방 (spec project-room 「프로젝트를 여럿이」). Any other room: to whoever acted, as always.
 // (a room's own row — a 'thread' event — reaches a member without its internal ids: memberView)
 // (a private card — someone's own mail attachment, a page their browser task printed: lib/privateStore.js — reaches its own person only)
+// (what was asked and learned of a raised answer is its own person's: the others get the answer without it — ownBits)
 async function fanout(userId, threadId, type, data) {
   const a = threadId ? await audienceOf(threadId).catch(() => null) : null
   if (a?.kind !== 'project') return emit(userId, type, data)
   const hidden = (id) => type === 'message' && data?.content?.private && !privateSeenBy(data.content, id)
-  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) if (!hidden(id)) emit(id, type, type === 'thread' && id !== a.owner ? memberView(data) : data)
+  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) if (!hidden(id)) emit(id, type, type === 'thread' && id !== a.owner ? memberView(data) : type === 'message' ? ownBits(data, id) : data)
 }
 export { fanout as emitToRoom }
+
+// 배우기의 물음과 배운 방식의 이름 (change learn-from-raised-model): only for the person whose work it was (content.way.by, else content.raise.by)
+const LEARN_BITS = ['learn', 'learned', 'way', 'wayNotice']
+export function ownBits(m, viewerId) {
+  if (!m?.content || !LEARN_BITS.some((k) => k in m.content) || String(m.content.way?.by || m.content.raise?.by || '') === String(viewerId)) return m
+  return { ...m, content: Object.fromEntries(Object.entries(m.content).filter(([k]) => !LEARN_BITS.includes(k))) }
+}
 
 // who wrote a person's line in a project shared with others ({id, name} — the others' screens show their face and name on it). A line by
 // anyone but the owner always carries it — a member's first line too, whatever this server last read of the room's members
@@ -81,7 +89,7 @@ export async function setThreadStatus(userId, threadId, status) {
 // lib/projectNote.js), and never someone else's private card — their own mail attachment, a page their browser task printed (lib/privateStore.js)
 export async function roomRows(threadId, viewerId) {
   const rows = await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [threadId])
-  return rows.filter((m) => !m.content?.private || privateSeenBy(m.content, viewerId))
+  return rows.filter((m) => !m.content?.private || privateSeenBy(m.content, viewerId)).map((m) => ownBits(m, viewerId))
 }
 
 // Where a private card of this person's goes (their own mail attachment, a page their browser task printed — lib/privateStore.js): the room

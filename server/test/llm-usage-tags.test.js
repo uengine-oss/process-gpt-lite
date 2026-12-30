@@ -81,6 +81,16 @@ test('UT-02 뒷일(사람이 부르지 않은 일): job 꼬리표와 그 일의 
   assert.deepEqual(tagsOf(seen.at(-1)), ['feature:knowledge', 'job:agent_tool', T, 'user:system'])
 })
 
+test('DA-UT-04 배우기 한 번(learn_way): 그 안의 모든 호출이 같은 run 꼬리표, 동시에 도는 다른 배우기와 섞이지 않는다', async () => {
+  const runs = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'], from = seen.length
+  await Promise.all(runs.map((run) => U.asJob('learn_way', async () => { await ask(); await Promise.all([ask(), ask()]) }, { userId: PERSON, costRun: run })))
+  const got = seen.slice(from).map(tagsOf)
+  for (const run of runs) assert.equal(got.filter((t) => t.includes(`run:${run}`)).length, 3)
+  for (const t of got) assert.deepEqual(t.filter((x) => !x.startsWith('run:')), ['feature:skill', 'job:learn_way', T, `user:${PERSON}`])
+  await U.asJob('mail_poll', ask)
+  assert.ok(!tagsOf(seen.at(-1)).some((x) => x.startsWith('run:')))
+})
+
 test('UT-03 프로젝트 안의 일: project 꼬리표 — 그 일에만, 시작한 요청 · 일에는 번지지 않는다', async () => {
   await U.withUsage({ userId: PERSON, feature: 'chat' }, async () => {
     // a turn (lib/agent.js runTurn): its own context, the project set once its room is known
