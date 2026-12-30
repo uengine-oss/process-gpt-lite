@@ -1,6 +1,6 @@
 // 바로 길 안내(2026-12-19 대시보드 피드백 「티맵과 바로길안내도 진행해」, change android-nav-direct-route — 스펙 specs/context-app-links ·
 // android-app). 사용자 결정: 회사마다 자기 키 · 처음 바로 길 안내를 쓸 때 한 번 알림(설정에서 끔) · 분명하면 바로, 애매하면 후보 3개 중 고르기(기억).
-// 지어낸 사람: 정하윤(관리자) · 김서연(「시니어그룹」 방).
+// 지어낸 사람: 정하윤(관리자) · 김서연(「자문단」 방).
 //   F-RT-01 PC 1280 · 관리자: 설정 › 시스템 설정 › 지도 키 — 카카오 REST · 티맵 키 저장 → 「저장됨」만 보이고 값은 다시 보이지 않음(화면 · 응답)
 //   F-RT-02 휴대폰 390 · Android 앱 0.3.2(다리): 「길 안내」 → 「어느 앱으로 열까요?」에 티맵(키가 있는 앱만, 카카오내비는 없음) → 처음 한 번
 //           「바로 길 안내」 알림 → 계속 → 카카오 검색(검색어 하나) · 모델 「1번이 맞다」 → 다리에 티맵 · 곳 이름 · 좌표 · 티맵 키
@@ -97,14 +97,14 @@ test.beforeAll(async ({ browser }) => {
   // 정하윤 is the company's administrator (the map keys)
   await S.q('update users set is_admin = true where id=$1', [HY.id]).catch(() => {})
   for (const p of [HY, SY]) await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
-  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id], title: '시니어그룹' } })).id
+  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id], title: '자문단' } })).id
   const room = async (name, title, location, when, { link = '' } = {}) => {
     const [r] = await S.q(`insert into pro_agenda_items (tenant_id, source_kind, room_id, message_ids, source, title, starts_at, tz, location, link, audience, participants)
                            values ($1,'room',$2,$3,$4,$5,$6,'Asia/Seoul',$7,$8,'room',$9) returning id`,
-    [TENANT, ROOM, [`m-${name}`], { title: '시니어그룹' }, title, at(...when), location, link, [HY.id, SY.id]])
+    [TENANT, ROOM, [`m-${name}`], { title: '자문단' }, title, at(...when), location, link, [HY.id, SY.id]])
     P[name] = r.id
   }
-  await room('meet', '시니어그룹 모임', '강남역 스타벅스', [1, '15:00'])
+  await room('meet', '자문단 모임', '강남역 스타벅스', [1, '15:00'])
   await room('coffee', '커피 미팅', '스타벅스', [2, '10:00'])
   await room('zoom', '주간 회의', 'Zoom', [3, '10:00'], { link: 'https://zoom.example/j/1' })
   const warm = await open(browser, SY, { opts: DESK })

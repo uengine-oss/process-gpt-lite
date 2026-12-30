@@ -55,11 +55,11 @@ after(async () => {
 async function room(people) {
   const rid = id()
   await q(`insert into chat_rooms (id, participants, message, name, tenant_id, context) values ($1,$2,$3,$4,$5,$6)`,
-    [rid, JSON.stringify(people.map((u) => ({ id: u.id, email: u.email, username: u.name, is_agent: false }))), { msg: 'NEW', type: 'text', createdAt: new Date().toISOString() }, '시니어그룹', TENANT, { pgpt: { kind: 'group', assist: true } }])
+    [rid, JSON.stringify(people.map((u) => ({ id: u.id, email: u.email, username: u.name, is_agent: false }))), { msg: 'NEW', type: 'text', createdAt: new Date().toISOString() }, '자문단', TENANT, { pgpt: { kind: 'group', assist: true } }])
   return rid
 }
 // a room's plan for these people (or a mail's for one), in a few days
-async function plan({ people = [HY, SY], title = '시니어그룹 모임', location = '강남역 스타벅스', link = '', mail = false, at = soon() } = {}) {
+async function plan({ people = [HY, SY], title = '자문단 모임', location = '강남역 스타벅스', link = '', mail = false, at = soon() } = {}) {
   const rid = mail ? null : await room(people)
   const [r] = await q(`insert into pro_agenda_items (tenant_id, source_kind, room_id, message_ids, mail_owner, mail_id, title, starts_at, tz, location, link, audience, participants)
                        values ($1,$2,$3,$4,$5,$6,$7,$8,'Asia/Seoul',$9,$10,$11,$12) returning *, to_char(all_day_date, 'YYYY-MM-DD') as all_day`,
@@ -94,7 +94,7 @@ test('PL-NS-01 088 전: 모델을 부르지 않고 경고 한 번 · Home 목록
     assert.equal(P.placeAbsent(), true)
     // Home's list stays (the plans are read with i.*; place_nav is not named), the button asks
     const items = await S.upcoming(HY, { place: { sk, rules: P.PLACE_DEFAULTS } })
-    assert.deepEqual(items.map((x) => [x.title, x.nav]), [['시니어그룹 모임', { state: 'ask', query: '강남역 스타벅스' }]])
+    assert.deepEqual(items.map((x) => [x.title, x.nav]), [['자문단 모임', { state: 'ask', query: '강남역 스타벅스' }]])
     await assert.rejects(P.answerPlace(HY, it.id, { query: '판교 알파돔타워' }), (e) => e.status === 503 && e.code === 'place_off')
     // …and once more as a server that has not met it yet: the write itself says 42703 → 503
     P._forgetPlaceMissing()

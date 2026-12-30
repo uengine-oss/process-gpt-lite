@@ -98,17 +98,17 @@ after(async () => {
 const skip = !up && 'no database with sql/067'
 
 let R1, PLAN // the room and its plan, through 01–05
-const CREATE = { op: 'create', title: '시니어그룹 모임', date: '2026-12-01', start: '15:00', allDay: false, location: '강남역 스타벅스', for: 'all', message: '#1', basis: '다음주 화요일 3시' }
+const CREATE = { op: 'create', title: '자문단 모임', date: '2026-12-01', start: '15:00', allDay: false, location: '강남역 스타벅스', for: 'all', message: '#1', basis: '다음주 화요일 3시' }
 
 test('AG-I-01 대화방의 약속 → 방 사람마다 아침 · 1시간 전 알림, 읽은 자리는 앞으로', { skip }, async () => {
-  R1 = await room([HY, SY], { name: '시니어그룹' })
+  R1 = await room([HY, SY], { name: '자문단' })
   await say(R1, SY, '다음주 화요일 3시에 강남역 스타벅스에서 봐요', 2000)
   await say(R1, HY, '좋아요!', 1000)
   const m = model({ ops: [CREATE] })
   const r = await RM.readRoom(R1, { now: NOW, decide: m.decide, json: m.json })
   assert.equal(r.ops.length, 1, JSON.stringify(r))
   PLAN = r.ops[0].item
-  assert.equal(PLAN.title, '시니어그룹 모임')
+  assert.equal(PLAN.title, '자문단 모임')
   assert.deepEqual([PLAN.date, PLAN.start, PLAN.location, PLAN.audience].join('|'), '2026-12-01|15:00|강남역 스타벅스|room')
   assert.deepEqual(PLAN.participants.sort(), [HY.id, SY.id].sort())
   // the model was shown the room's people by key, the new messages marked, today and the calendar
@@ -126,8 +126,8 @@ test('AG-I-01 대화방의 약속 → 방 사람마다 아침 · 1시간 전 알
   assert.equal(m2.calls.gate.length, 0)
   // what the person sees: 「다가오는 약속」 within 7 days, the source a link to the message
   const [v] = await S.upcoming(HY, { now: NOW })
-  assert.equal(v.title, '시니어그룹 모임')
-  assert.equal(v.source.title, '시니어그룹')
+  assert.equal(v.title, '자문단 모임')
+  assert.equal(v.source.title, '자문단')
   assert.match(v.source.url, new RegExp(`^/pro/team/${R1}/[0-9a-f-]{36}$`))
   assert.deepEqual(await S.upcoming(HY, { now: kst('2026-11-20', '09:00') }), [], '7일보다 먼 약속은 아직 목록에 없다')
 })
@@ -137,9 +137,9 @@ test('AG-I-02 곳이 바뀌면 판이 오르고, 보내지 않은 알림을 다�
   const day = await F.fireDue({ now: kst('2026-12-01', '08:00'), deps: { memberHere: member } })
   assert.deepEqual(day.map((x) => `${x.slot}:${x.outcome}`).sort(), ['day:sent', 'day:sent'])
   const [n] = await notices(HY)
-  assert.equal(n.title, '오늘 오후 3:00 · 시니어그룹 모임')
-  assert.match(n.description, /^오늘 오후 3:00 시니어그룹 모임은 강남역 스타벅스에서 하기로 했어요\./)
-  assert.match(n.description, /「시니어그룹」 대화에서 정했어요/)
+  assert.equal(n.title, '오늘 오후 3:00 · 자문단 모임')
+  assert.match(n.description, /^오늘 오후 3:00 자문단 모임은 강남역 스타벅스에서 하기로 했어요\./)
+  assert.match(n.description, /「자문단」 대화에서 정했어요/)
   assert.match(n.url, new RegExp(`^/pro/team/${R1}/`))
   // 「장소 바뀌었어요 역삼역으로」 at 10:00 on the day
   const msg = await say(R1, SY, '장소 바뀌었어요 역삼역으로')
@@ -160,7 +160,7 @@ test('AG-I-02 곳이 바뀌면 판이 오르고, 보내지 않은 알림을 다�
   const sent = await F.fireDue({ now: kst('2026-12-01', '14:00'), deps: { memberHere: member } })
   assert.deepEqual(sent.map((x) => x.outcome), ['sent', 'sent'])
   const last = (await notices(SY)).at(-1)
-  assert.equal(last.title, '1시간 뒤 · 시니어그룹 모임')
+  assert.equal(last.title, '1시간 뒤 · 자문단 모임')
   assert.match(last.description, /역삼역에서 하기로 했어요/)
   assert.match(last.url, new RegExp(`/pro/team/${R1}/${msg}$`), '알림은 마지막으로 바꾼 메시지를 연다')
 })

@@ -1,5 +1,5 @@
 // 길 안내(2026-12-16 요청: 「모바일앱에서 ㅡ 일단 안드로이드 ㅡ 출장지라던가 미리 예측된 일들이 있다면 알려진 국내 네비 앱으로 바로 연결하는 링크를
-// 만들어준다던가」, change android-context-app-links — 스펙 specs/context-app-links · android-app). 지어낸 사람: 정하윤 · 김서연(「시니어그룹」 방).
+// 만들어준다던가」, change android-context-app-links — 스펙 specs/context-app-links · android-app). 지어낸 사람: 정하윤 · 김서연(「자문단」 방).
 //   F-PL-01 PC 1280: 장소가 분명한 약속은 「지도에서 보기」 → 새 창 카카오 지도 웹 검색, 온라인 약속은 단추 없음, 「본사 7층 대회의실」은 먼저
 //           「어디로 안내할까요?」(장소 글 채움) → 고친 곳으로 열고 나에게만 기억(김서연은 여전히 묻기) — 판단은 Home 을 연 뒤 뒤에서(가짜 모델의 첫 글자 확률)
 //   F-PL-02 휴대폰 390 · Android 앱(다리): 「길 안내」 → 「어느 앱으로 열까요?」(이 휴대폰에 있는 앱 · 없는 앱은 「설치」) → 네이버 지도 + 「다음부터
@@ -67,14 +67,14 @@ test.beforeAll(async ({ browser }) => {
   for (const p of [HY, SY]) await S.join(p)
   await clean()
   for (const p of [HY, SY]) await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
-  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id], title: '시니어그룹' } })).id
+  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id], title: '자문단' } })).id
   const room = async (name, title, location, when, { link = '', msg = `m-${name}` } = {}) => {
     const [r] = await S.q(`insert into pro_agenda_items (tenant_id, source_kind, room_id, message_ids, source, title, starts_at, tz, location, link, audience, participants)
                            values ($1,'room',$2,$3,$4,$5,$6,'Asia/Seoul',$7,$8,'room',$9) returning id`,
-    [TENANT, ROOM, [msg], { title: '시니어그룹' }, title, at(...when), location, link, [HY.id, SY.id]])
+    [TENANT, ROOM, [msg], { title: '자문단' }, title, at(...when), location, link, [HY.id, SY.id]])
     P[name] = r.id
   }
-  await room('meet', '시니어그룹 모임', '강남역 스타벅스', [2, '15:00'], { msg: 'm-meet' })
+  await room('meet', '자문단 모임', '강남역 스타벅스', [2, '15:00'], { msg: 'm-meet' })
   await room('zoom', '주간 회의', 'Zoom', [1, '10:00'], { link: 'https://zoom.example/j/1' })
   await room('hq', '분기 리뷰', '본사 7층 대회의실', [3, '10:00'])
   // two plans agreed in one message: a reminder of it cannot say which
@@ -243,23 +243,23 @@ test('F-PL-03 밤 · 설정에서 카카오맵으로(약속 알림은 그대로)
 test('F-PL-04 알림 카드 · 출장 준비 카드의 「길 안내」 — 약속이 하나로 정해질 때만', async ({ browser }) => {
   const note = (title, url, type = 'agenda') => S.q(`insert into notifications (id, user_id, title, type, description, url, tenant_id) values (gen_random_uuid(),$1,$2,$3,$4,$5,$6)`,
     [HY.id, title, type, `${title} — 시험 알림`, url, TENANT])
-  await note('1시간 뒤 · 시니어그룹 모임', `/pro/team/${ROOM}/m-meet`)
+  await note('1시간 뒤 · 자문단 모임', `/pro/team/${ROOM}/m-meet`)
   await note('오늘 오후 12:00 · 점심', `/pro/team/${ROOM}/m-two`)
   await note('출장 준비 · 리더십 특강', `/pro/agenda/${P.lecture}/trip`, 'agenda_trip')
   const p = await open(browser, HY, { app: ['naver', 'system'] })
   await home(p)
   const card = (t) => p.locator('[data-test="notice-card"]').filter({ hasText: t })
-  await expect(card('1시간 뒤 · 시니어그룹 모임').locator('[data-test="place-go"]')).toHaveText('길 안내', { timeout: 20000 })
+  await expect(card('1시간 뒤 · 자문단 모임').locator('[data-test="place-go"]')).toHaveText('길 안내', { timeout: 20000 })
   await expect(card('오늘 오후 12:00 · 점심')).toBeVisible()
   await expect(card('오늘 오후 12:00 · 점심').locator('[data-test="place"]')).toHaveCount(0)
   await expect(card('출장 준비 · 리더십 특강').locator('[data-test="place-go"]')).toBeVisible()
   // the trip card has it too
   const trip = p.locator('[data-test="trip-card"], section.trip').first()
   await expect(trip.locator('[data-test="place-go"]')).toBeVisible()
-  await card('1시간 뒤 · 시니어그룹 모임').scrollIntoViewIfNeeded()
+  await card('1시간 뒤 · 자문단 모임').scrollIntoViewIfNeeded()
   expect(await noOverflow(p)).toBe(true)
   await shot(p, 'f-pl-04-phone-notices')
-  await card('1시간 뒤 · 시니어그룹 모임').locator('[data-test="place-go"]').click()
+  await card('1시간 뒤 · 자문단 모임').locator('[data-test="place-go"]').click()
   await trip.locator('[data-test="place-go"]').click()
   const asked = await p.evaluate(() => window.__nav.filter((a) => a.app))
   expect(asked.map((a) => a.query)).toEqual(['강남역 스타벅스', '대전 가람연수원 대강당'])

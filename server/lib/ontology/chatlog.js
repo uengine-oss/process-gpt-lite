@@ -4,7 +4,7 @@
 //   2 하루치(길면 rules.chat.windowMessages 개씩)를 프로세스 찾기 스킬의 prompts/read-chat.md 로 한 번씩 읽는다 — 메시지마다
 //     일 · 행위 · 대상(subject) · 받는 사람 · 보낸 사람의 역할 · 정해진 때
 //   3 건: 같은 대상의 메시지 — 그 대상이 rules.chat.caseGapDays 일 넘게 조용하면 다음 건
-//   4 사람: 대화방 이름(「정석진 전무」 · 「박용주이사」)을 메일 보관함의 보낸 사람 이름에 맞춰 회사 주소로 — 메일과 같은 사람이 된다
+//   4 사람: 대화방 이름(「정하윤 전무」 · 「박도윤이사」)을 메일 보관함의 보낸 사람 이름에 맞춰 회사 주소로 — 메일과 같은 사람이 된다
 // 결과는 메일 이력(pro_mail_history)에 attrs.source 'chat' 으로 쌓인다(지도 셈 · 정해진 때 찾기가 그대로 읽는다). 대화 문장은 남기지 않는다.
 import crypto from 'node:crypto'
 import { config } from '../../config.js'
@@ -92,8 +92,8 @@ function kindOf(text) {
 }
 
 // ---------- 4 사람 ----------
-// a chat name's company address: the sender names in the owner's mail archive (「정석진 <…@uengine.org>」), titles and numbers
-// after the name dropped (「정석진 전무」 · 「박용주이사」 · 「장재형2」)
+// a chat name's company address: the sender names in the owner's mail archive (「정하윤 <…@uengine.org>」), titles and numbers
+// after the name dropped (「정하윤 전무」 · 「박도윤이사」 · 「이지후2」)
 const TITLE = /\s*(대표이사|대표|부사장|전무|상무|이사|본부장|실장|부장|차장|과장|대리|주임|사원|팀장|책임|선임|수석|연구원|님|\d+)$/
 export const baseName = (n) => { let s = clean(n); for (let i = 0; i < 3; i++) s = s.replace(TITLE, '').trim(); return s }
 async function addressBook(ownerId) {

@@ -1,6 +1,6 @@
 // 약속 알림(2026-11-26 사용자: 「그 메일이나 그 톡에서 유입된 정보를 기반으로 어떤 일정이나 그런 맥락이 파악이 되면 … 해당 일정 때에 해당
 // 담당자에게 알림을 … 오늘 모임은 어디에서 하기로 했어요 뭐 이런 식으로 노티가 들어온단 말이야 … 없으면 추가해줘.」, 스펙
-// openspec/specs/agenda-reminders). 지어낸 사람: 정하윤 · 김서연 · 이지후(「시니어그룹」 방), 박도윤(방 밖의 팀원).
+// openspec/specs/agenda-reminders). 지어낸 사람: 정하윤 · 김서연 · 이지후(「자문단」 방), 박도윤(방 밖의 팀원).
 //   F-AG-01 방의 대화 「다음주 화요일 3시에 강남역 스타벅스에서 봐요」 → 방 사람의 Home 「다가오는 약속」(390 밝은 · 밤, 1280), 방 밖의 사람은 없음
 //   F-AG-02 시계를 그날 아침 8시로 → 방 사람에게 알림: Home 카드와 휴대폰 푸시의 글에 곳(강남역 스타벅스), 방 밖의 사람은 없음 →
 //           「열기」 → 그 메시지가 열리고, 메시지 아래 약속 표시
@@ -52,8 +52,8 @@ const TRIP_DATE = seoulDate(12)
 const CAMP_DATE = seoulDate(15)
 const LECTURE = { from: '문태오 <taeo.moon@garam-consulting.example>', subject: '12월 리더십 특강 요청',
   text: `정하윤 님 안녕하세요. 가람컨설팅 문태오입니다.\n${md(TRIP_DATE)}(${wd(TRIP_DATE)}) 오전 9시부터 12시까지 대전 가람연수원 대강당에서 리더십 특강을 부탁드립니다.\n강의료는 강의 뒤 지급합니다.\n\n문태오 드림` }
-const MEETUP = { from: '시니어그룹 총무 <secretary@senior-group.example>', subject: '12월 정기 모임 안내',
-  text: `회원 여러분 안녕하세요.\n이번 정기 모임은 ${md(MAIL_DATE)}(${wd(MAIL_DATE)}) 오후 6시 30분, 강남역 11번 출구 앞 한우정 식당에서 열립니다.\n회비 3만 원을 준비해 주세요.\n온라인으로 함께하실 분은 https://meet.senior-group.example/dec 로 들어오세요.\n\n총무 드림` }
+const MEETUP = { from: '자문단 총무 <secretary@advisory-group.example>', subject: '12월 정기 모임 안내',
+  text: `회원 여러분 안녕하세요.\n이번 정기 모임은 ${md(MAIL_DATE)}(${wd(MAIL_DATE)}) 오후 6시 30분, 강남역 11번 출구 앞 한우정 식당에서 열립니다.\n회비 3만 원을 준비해 주세요.\n온라인으로 함께하실 분은 https://meet.advisory-group.example/dec 로 들어오세요.\n\n총무 드림` }
 
 // ---- the fake model ----
 const calls = []
@@ -72,11 +72,11 @@ function readPlans(input) {
   const plan = (pred) => input.plans.find(pred)?.key
   if (input.where === 'mail') {
     if (input.mail.subject.includes('리더십 특강')) return [{ op: 'create', title: '리더십 특강', date: TRIP_DATE, start: '09:00', durationMin: 180, allDay: false, location: '대전 가람연수원', for: 'all', message: '', basis: '오전 9시부터 12시까지' }]
-    return input.mail.subject.includes('정기 모임') ? [{ op: 'create', title: '12월 정기 모임', date: MAIL_DATE, start: '18:30', allDay: false, location: '강남역 11번 출구 앞 한우정', bring: '회비 3만 원', link: 'https://meet.senior-group.example/dec', for: 'all', message: '', basis: '오후 6시 30분' }] : []
+    return input.mail.subject.includes('정기 모임') ? [{ op: 'create', title: '12월 정기 모임', date: MAIL_DATE, start: '18:30', allDay: false, location: '강남역 11번 출구 앞 한우정', bring: '회비 3만 원', link: 'https://meet.advisory-group.example/dec', for: 'all', message: '', basis: '오후 6시 30분' }] : []
   }
   const ops = []
   let m
-  if ((m = said('스타벅스에서 봐요'))) ops.push({ op: 'create', title: '시니어그룹 모임', date: day((s) => s.includes('(화) · 다음 주')), start: '15:00', allDay: false, location: '강남역 스타벅스', for: 'all', message: m.key, basis: m.text })
+  if ((m = said('스타벅스에서 봐요'))) ops.push({ op: 'create', title: '자문단 모임', date: day((s) => s.includes('(화) · 다음 주')), start: '15:00', allDay: false, location: '강남역 스타벅스', for: 'all', message: m.key, basis: m.text })
   if ((m = said('장소 바뀌었어요'))) ops.push({ op: 'update', plan: plan((p) => p.location.includes('스타벅스')), location: '역삼역', message: m.key, basis: m.text })
   if ((m = said('리뷰해요'))) ops.push({ op: 'create', title: '견적 리뷰', date: day((s) => s.includes('· 모레')), start: '10:00', allDay: false, location: '회의실 A', for: 'all', message: m.key, basis: m.text })
   if ((m = said('취소됐어요'))) ops.push({ op: 'cancel', plan: plan((p) => p.title.includes('리뷰')), message: m.key, basis: m.text })
@@ -227,17 +227,17 @@ const notices = (who) => S.q(`select title, description, url from notifications 
 const pushed = (who, pick, ms = 20000) => waitFor(async () => (await P.payloads(who, 1, 200)).find(pick), ms, 'a push')
 
 test('F-AG-01 방의 대화에서 정한 약속이 방 사람의 「다가오는 약속」에 — 방 밖의 사람에게는 없음', async ({ browser }) => {
-  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id, JH.id], title: '시니어그룹' } })).id
+  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id, JH.id], title: '자문단' } })).id
   FIRST = (await say(SY, '다음주 화요일 3시에 강남역 스타벅스에서 봐요')).id
   await say(HY, '좋아요!')
-  const item = await waitFor(async () => (await agendaOf(HY)).items.find((x) => x.title === '시니어그룹 모임'), 30000, 'the plan')
+  const item = await waitFor(async () => (await agendaOf(HY)).items.find((x) => x.title === '자문단 모임'), 30000, 'the plan')
   expect(item.date).toBe(NEXT_TUE)
   expect(item.start).toBe('15:00')
   expect(item.location).toBe('강남역 스타벅스')
-  expect(item.source).toMatchObject({ kind: 'room', title: '시니어그룹', roomId: ROOM, messageId: FIRST, label: '「시니어그룹」 대화' })
+  expect(item.source).toMatchObject({ kind: 'room', title: '자문단', roomId: ROOM, messageId: FIRST, label: '「자문단」 대화' })
   // one gate and one reading for the burst of two messages
   expect(calls.filter((c) => c.kind === 'read').length).toBe(1)
-  for (const who of [SY, JH]) expect((await agendaOf(who)).items.map((x) => x.title)).toContain('시니어그룹 모임')
+  for (const who of [SY, JH]) expect((await agendaOf(who)).items.map((x) => x.title)).toContain('자문단 모임')
   expect((await agendaOf(DY)).items).toEqual([])
   const [rem] = await S.q(`select count(*)::int n from pro_agenda_reminders r join pro_agenda_items i on i.id=r.item_id where i.tenant_id=$1`, [TENANT])
   expect(rem.n).toBe(6) // three people × (the morning · an hour before)
@@ -248,11 +248,11 @@ test('F-AG-01 방의 대화에서 정한 약속이 방 사람의 「다가오는
     const card = p.locator('[data-test="agenda-card"]')
     await expect(card).toContainText('다가오는 약속')
     const it = card.locator('[data-test="agenda-item"]').first()
-    await expect(it.locator('[data-test="agenda-title"]')).toHaveText('시니어그룹 모임')
+    await expect(it.locator('[data-test="agenda-title"]')).toHaveText('자문단 모임')
     await expect(it.locator('.day small')).toHaveText('화')
     await expect(it.locator('[data-test="agenda-when"]')).toContainText('강남역 스타벅스')
     await expect(it.locator('[data-test="agenda-when"]')).toContainText('오후 3:00')
-    await expect(it.locator('[data-test="agenda-source"]')).toContainText('「시니어그룹」 대화')
+    await expect(it.locator('[data-test="agenda-source"]')).toContainText('「자문단」 대화')
     await expect(it.locator('[data-test="agenda-dismiss"]')).toHaveText('이건 아니에요')
     // no mailbox, no Google: no 「캘린더에 추가」
     await expect(it.locator('[data-test="agenda-calendar"]')).toHaveCount(0)
@@ -263,7 +263,7 @@ test('F-AG-01 방의 대화에서 정한 약속이 방 사람의 「다가오는
   }
   const d = await open(browser, HY, { opts: DESK })
   await home(d, { phone: false })
-  await expect(d.locator('[data-test="agenda-card"]')).toContainText('시니어그룹 모임')
+  await expect(d.locator('[data-test="agenda-card"]')).toContainText('자문단 모임')
   await shot(d, 'f-ag-01-home-1280')
   await d.context().close()
   const out = await open(browser, DY)
@@ -280,12 +280,12 @@ test('F-AG-02 그날 아침 8시: Home 카드와 푸시의 글에 곳, 「열기
   const sent = await tick(kst(NEXT_TUE, '08:00'))
   expect(sent.map((x) => x.outcome)).toEqual(['sent', 'sent', 'sent'])
   const [n] = await notices(HY)
-  expect(n.title).toBe('오늘 오후 3:00 · 시니어그룹 모임')
-  expect(n.description).toContain('오늘 오후 3:00 시니어그룹 모임은 강남역 스타벅스에서 하기로 했어요.')
-  expect(n.description).toContain('「시니어그룹」 대화에서 정했어요.')
+  expect(n.title).toBe('오늘 오후 3:00 · 자문단 모임')
+  expect(n.description).toContain('오늘 오후 3:00 자문단 모임은 강남역 스타벅스에서 하기로 했어요.')
+  expect(n.description).toContain('「자문단」 대화에서 정했어요.')
   expect(n.url).toBe(`/pro/team/${ROOM}/${FIRST}`)
   const push = await pushed('hy', (x) => x.type === 'agenda')
-  expect(push.title).toBe('오늘 오후 3:00 · 시니어그룹 모임')
+  expect(push.title).toBe('오늘 오후 3:00 · 자문단 모임')
   expect(push.body).toContain('강남역 스타벅스에서 하기로 했어요')
   expect(push.url).toBe(`/pro/team/${ROOM}/${FIRST}`)
   expect(await notices(DY)).toEqual([])
@@ -293,7 +293,7 @@ test('F-AG-02 그날 아침 8시: Home 카드와 푸시의 글에 곳, 「열기
 
   const p = await open(browser, HY)
   await home(p)
-  const card = p.locator('[data-test="notice-card"]').filter({ hasText: '시니어그룹 모임' })
+  const card = p.locator('[data-test="notice-card"]').filter({ hasText: '자문단 모임' })
   await expect(card).toContainText('약속')
   await expect(card).toContainText('강남역 스타벅스에서 하기로 했어요')
   await expect(card).toContainText('약속 알림')
@@ -303,7 +303,7 @@ test('F-AG-02 그날 아침 8시: Home 카드와 푸시의 글에 곳, 「열기
   await expect(msgr).toBeVisible()
   const bubble = msgr.locator(`.msg[data-id="${FIRST}"]`)
   await expect(bubble).toContainText('강남역 스타벅스에서 봐요')
-  await expect(msgr.locator('[data-test="agenda-mark"]').first()).toContainText('시니어그룹 모임')
+  await expect(msgr.locator('[data-test="agenda-mark"]').first()).toContainText('자문단 모임')
   await shot(p, 'f-ag-02-opened-message')
   expect(p.errors).toEqual([])
   await p.context().close()
@@ -314,10 +314,10 @@ test('F-AG-03 「장소 바뀌었어요 역삼역으로」 → 약속이 바뀌�
   // 11-27, found recording the feature video: the page did not listen for it, so a new · changed plan showed only after a reload)
   const p = await open(browser, HY)
   await home(p)
-  const it = p.locator('[data-test="agenda-item"]').filter({ hasText: '시니어그룹 모임' })
+  const it = p.locator('[data-test="agenda-item"]').filter({ hasText: '자문단 모임' })
   await expect(it).toContainText('강남역 스타벅스')
   const changed = (await say(SY, '장소 바뀌었어요 역삼역으로')).id
-  const item = await waitFor(async () => (await agendaOf(HY)).items.find((x) => x.title === '시니어그룹 모임' && x.location === '역삼역'), 30000, 'the change')
+  const item = await waitFor(async () => (await agendaOf(HY)).items.find((x) => x.title === '자문단 모임' && x.location === '역삼역'), 30000, 'the change')
   expect(item.changed).toBe(true)
   expect(item.start).toBe('15:00')
   expect(item.source.messageId).toBe(changed)
@@ -328,7 +328,7 @@ test('F-AG-03 「장소 바뀌었어요 역삼역으로」 → 약속이 바뀌�
   const sent = await tick(kst(NEXT_TUE, '14:00'))
   expect(sent.map((x) => `${x.slot}:${x.outcome}`)).toEqual(['before:sent', 'before:sent', 'before:sent'])
   const last = (await notices(SY)).at(-1)
-  expect(last.title).toBe('1시간 뒤 · 시니어그룹 모임')
+  expect(last.title).toBe('1시간 뒤 · 자문단 모임')
   expect(last.description).toContain('역삼역에서 하기로 했어요')
   expect(last.description).not.toContain('스타벅스')
   const push = await pushed('hy', (x) => x.type === 'agenda' && x.title.startsWith('1시간 뒤'))
@@ -368,7 +368,7 @@ test('F-AG-05 메일의 모임 안내 → 메일함 주인만의 약속 · 알�
   expect(n.description).toContain('메일 「12월 정기 모임 안내」에서 읽었어요.')
   expect(n.url).toMatch(/^\/pro\/mail\//)
   // the mail's link is the sender's word: not in the notice (Home · push) — review #1
-  expect(n.description).not.toContain('meet.senior-group.example')
+  expect(n.description).not.toContain('meet.advisory-group.example')
   for (const who of [SY, JH, DY]) expect((await notices(who)).some((x) => x.title.includes('정기 모임'))).toBe(false)
 
   const p = await open(browser, HY)
@@ -377,8 +377,8 @@ test('F-AG-05 메일의 모임 안내 → 메일함 주인만의 약속 · 알�
   await expect(it).toContainText('챙길 것')
   await expect(it.locator('[data-test="agenda-source"]')).toContainText('메일 · 12월 정기 모임 안내')
   // …but on the card, by its domain and with who sent it
-  await expect(it.locator('[data-test="agenda-link"]')).toContainText('링크 · meet.senior-group.example')
-  await expect(it.locator('[data-test="agenda-link-from"]')).toHaveText('secretary@senior-group.example')
+  await expect(it.locator('[data-test="agenda-link"]')).toContainText('링크 · meet.advisory-group.example')
+  await expect(it.locator('[data-test="agenda-link-from"]')).toHaveText('secretary@advisory-group.example')
   // a demo mailbox: 「캘린더에 추가」 records it
   await it.locator('[data-test="agenda-calendar"]').click()
   await expect(it.locator('[data-test="agenda-in-calendar"]')).toHaveText('캘린더에 기록했어요')
@@ -397,7 +397,7 @@ test('F-AG-06 「이건 아니에요」 → 내 목록과 알림에서만 빠지
   await home(p)
   const mine = (await agendaOf(HY)).items
   const mail = mine.find((x) => x.title === '12월 정기 모임')
-  const room = mine.find((x) => x.title === '시니어그룹 모임')
+  const room = mine.find((x) => x.title === '자문단 모임')
   // the mail's plan (mine alone): off my list, its reminders taken back, the reading recorded as wrong
   await p.locator(`[data-test="agenda-item"][data-id="${mail.id}"] [data-test="agenda-dismiss"]`).click()
   await expect(p.locator(`[data-test="agenda-item"][data-id="${mail.id}"]`)).toHaveCount(0)
@@ -433,7 +433,7 @@ test('F-AG-07 영어 화면 · 영어 알림', async ({ browser }) => {
   await expect(it.locator('[data-test="agenda-dismiss"]')).toHaveText('Not a plan')
   await expect(it.locator('.day small')).toHaveText(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${MORE}T00:00:00Z`).getUTCDay()])
   await expect(it.locator('[data-test="agenda-when"]')).toContainText('10:00 AM')
-  await expect(it.locator('[data-test="agenda-source"]')).toContainText('“시니어그룹” conversation')
+  await expect(it.locator('[data-test="agenda-source"]')).toContainText('“자문단” conversation')
   expect(await noOverflow(p)).toBe(true)
   await shot(p, 'f-ag-07-home-en-dark')
   const morning = await tick(kst(MORE, '08:00'))
@@ -445,7 +445,7 @@ test('F-AG-07 영어 화면 · 영어 알림', async ({ browser }) => {
   const n = (await notices(SY)).at(-1)
   expect(n.title).toBe('in 1 hr · 견적 리뷰')
   expect(n.description).toContain('견적 리뷰 is at 회의실 A, as agreed.')
-  expect(n.description).toContain('Agreed in the “시니어그룹” conversation.')
+  expect(n.description).toContain('Agreed in the “자문단” conversation.')
   await p.reload()
   await home(p)
   const notice = p.locator('[data-test="notice-card"].agenda').filter({ hasText: 'in 1 hr · 견적 리뷰' })
@@ -579,7 +579,7 @@ test('F-AG-09 출장 준비: 다른 도시 특강 메일 → 「출장 준비」
 test('F-AG-10 출장 준비의 답: 방의 1박 2일 워크숍은 사람마다 — 「필요 없어요」 · 「숙소 알아봐 줘」 · 「이미 했어요」', async ({ browser }) => {
   // where 김서연 and 이지후 usually are is not known (opening the app stored the browser's rough place — MainView — so it is taken away here)
   await S.q('update pro_profile set place=null, lat=null, lon=null where user_id = any($1::uuid[])', [[SY.id, JH.id]])
-  // (a room of its own: 「시니어그룹」 has had its six readings this hour — the cap, review #9)
+  // (a room of its own: 「자문단」 has had its six readings this hour — the cap, review #9)
   const camp0 = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id, JH.id], title: '가람 워크숍' } })).id
   await S.api(SY.token, `/team/threads/${camp0}/messages`, { method: 'POST', body: { text: `${md(CAMP_DATE)} 오전 10시부터 제주 가람리조트에서 1박 2일 워크숍 해요, 다들 가람리조트에서 1박 2일 함께해요` } })
   const camp = await waitFor(async () => (await agendaOf(SY)).trips?.find((x) => x.title === '1박 2일 워크숍'), 30000, 'the camp cards')

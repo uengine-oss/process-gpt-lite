@@ -62,10 +62,10 @@ after(async () => {
   await pool.end().catch(() => {})
 })
 
-async function plan({ people = [HY, SY], title = '시니어그룹 모임', location = '강남역 스타벅스' } = {}) {
+async function plan({ people = [HY, SY], title = '자문단 모임', location = '강남역 스타벅스' } = {}) {
   const rid = id()
   await q('insert into chat_rooms (id, participants, message, name, tenant_id, context) values ($1,$2,$3,$4,$5,$6)',
-    [rid, JSON.stringify(people.map((u) => ({ id: u.id, email: u.email, username: u.name, is_agent: false }))), { msg: 'NEW', type: 'text', createdAt: new Date().toISOString() }, '시니어그룹', TENANT, {}])
+    [rid, JSON.stringify(people.map((u) => ({ id: u.id, email: u.email, username: u.name, is_agent: false }))), { msg: 'NEW', type: 'text', createdAt: new Date().toISOString() }, '자문단', TENANT, {}])
   const [r] = await q(`insert into pro_agenda_items (tenant_id, source_kind, room_id, message_ids, title, starts_at, tz, location, audience, participants)
                        values ($1,'room',$2,$3,$4,$5,'Asia/Seoul',$6,'room',$7) returning *, to_char(all_day_date, 'YYYY-MM-DD') as all_day`,
   [TENANT, rid, [`m-${id()}`], title, soon(), location, people.map((u) => u.id)])

@@ -48,7 +48,7 @@
   "where": "room",
   "plans": [
    {
-    "title": "시니어그룹 모임",
+    "title": "자문단 모임",
     "date": "2026-12-01",
     "start": "15:00",
     "location": "강남역 스타벅스"
@@ -102,7 +102,7 @@
   "where": "room",
   "plans": [
    {
-    "title": "시니어그룹 모임",
+    "title": "자문단 모임",
     "date": "2026-12-01",
     "start": "15:00",
     "location": "강남역 스타벅스"
@@ -150,7 +150,7 @@
   "where": "room",
   "plans": [
    {
-    "title": "시니어그룹 모임",
+    "title": "자문단 모임",
     "date": "2026-12-01",
     "start": "15:00",
     "location": "강남역 스타벅스"
@@ -598,7 +598,7 @@
   "name": "메일: 정기 모임 안내",
   "where": "mail",
   "mail": {
-   "from": "시니어그룹 총무 <secretary@senior-group.example>",
+   "from": "자문단 총무 <secretary@advisory-group.example>",
    "subject": "12월 정기 모임 안내",
    "date": "2026-11-26T09:10:00+09:00",
    "text": "회원 여러분 안녕하세요.\n12월 정기 모임은 12월 3일(목) 오후 6시 30분, 강남역 11번 출구 앞 한우정 식당에서 열립니다.\n회비 3만 원을 준비해 주세요.\n\n총무 드림"
@@ -772,7 +772,7 @@
   "where": "room",
   "plans": [
    {
-    "title": "시니어그룹 모임",
+    "title": "자문단 모임",
     "date": "2026-12-01",
     "start": "15:00",
     "location": "강남역 스타벅스"
@@ -797,7 +797,7 @@
    "ops": [
     {
      "op": "create",
-     "title": "시니어그룹 모임",
+     "title": "자문단 모임",
      "date": "2026-12-01",
      "start": "15:00",
      "location": "강남역 스타벅스",

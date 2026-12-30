@@ -133,8 +133,8 @@ function lcs(a, b) {
   for (let i = 0, j = 0; i < m && j < n;) { if (a[i] === b[j]) { out.push(a[i]); i++; j++ } else if (d[i + 1][j] >= d[i][j + 1]) i++; else j++ }
   return out
 }
-// the part several texts share, in order: 「경남대학교 피지컬 AI PBL | 고모텍 과제 정의서」 · 「… | 디케이 과제 정의서」 →
-// {pattern: '경남대학교 피지컬 AI PBL | … 과제 정의서', fixed: ['경남대학교 피지컬 AI PBL |', '과제 정의서']}
+// the part several texts share, in order: 「가람대학교 피지컬 AI PBL | 가온텍 과제 정의서」 · 「… | 나루테크 과제 정의서」 →
+// {pattern: '가람대학교 피지컬 AI PBL | … 과제 정의서', fixed: ['가람대학교 피지컬 AI PBL |', '과제 정의서']}
 export function commonPattern(texts, sep = ' ') {
   const ts = texts.map((t) => tokens(t, sep).slice(0, 80)).filter((t) => t.length)
   if (!ts.length) return { pattern: '', fixed: [] }
@@ -424,7 +424,7 @@ export async function companyForms(exceptTask = '') {
   for (const t of tasks) for (const f of await templatesOf(t, { model: false })) if (f.file) out.push({ task: t, name: f.name, type: f.type, seen: f.seen, keys: f.keys, ...(f.unnamed ? { unnamed: true } : {}), lastAt: [...f.sources].sort((a, b) => new Date(b.at) - new Date(a.at))[0]?.at || null })
   return out
 }
-// our own company in the forms' file names (「유엔진_바이켐_견적서」 — the sender, not the customer): the tenant's own company name when
+// our own company in the forms' file names (「유엔진_다온켐_견적서」 — the sender, not the customer): the tenant's own company name when
 // one is kept (company: the billing subscription's · the org chart's top), else a name the file names of forms of two or more
 // different works share (byTask: [{task, forms: [{name, fileNames}]}])
 export function ownNamesOf(byTask = [], company = []) {

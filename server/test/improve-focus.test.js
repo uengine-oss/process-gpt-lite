@@ -5,10 +5,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { constraintStep, ropeText, predraftCapacity } from '../lib/improve/focus.js'
 
-const run = (activityId, wait, who = '오순영') => ({ activityId, wait, human: true, whoName: who })
+const run = (activityId, wait, who = '김서연') => ({ activityId, wait, human: true, whoName: who })
 
 test('같은 사람이 같은 횟수로 맡은 단계 중 기다림이 긴 단계를 제약으로 고른다', () => {
-  const c = { key: 'person:오순영', stepIds: ['task1', 'task4'] }
+  const c = { key: 'person:김서연', stepIds: ['task1', 'task4'] }
   const executions = [
     ...Array.from({ length: 10 }, () => run('task1', 600)),
     ...Array.from({ length: 10 }, () => run('task4', 40 * 86400)),
@@ -18,7 +18,7 @@ test('같은 사람이 같은 횟수로 맡은 단계 중 기다림이 긴 단�
 })
 
 test('기다림이 같으면 더 자주 맡은 단계를 고른다', () => {
-  const c = { key: 'person:오순영', stepIds: ['a', 'b'] }
+  const c = { key: 'person:김서연', stepIds: ['a', 'b'] }
   assert.equal(constraintStep({ executions: [run('a', 0), run('b', 0), run('b', 0)] }, c), 'b')
 })
 

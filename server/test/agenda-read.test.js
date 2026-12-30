@@ -121,7 +121,7 @@ if (!EVAL) {
   }
   test('판정이 보는 것: 정해 둔 약속과 새 메시지(새 표시) — 메일은 보낸 사람 · 제목 · 본문 앞부분', () => {
     const g = calls.find((x) => x.case === CASES[2].name && x.kind === 'gate').prompt
-    assert.match(g, /- P1 시니어그룹 모임 · 2026-12-01 \(화\) 15:00 · 강남역 스타벅스/)
+    assert.match(g, /- P1 자문단 모임 · 2026-12-01 \(화\) 15:00 · 강남역 스타벅스/)
     assert.match(g, /#2 \[새\] 김서연 \(2026-11-26 \(목\) 13:58\): 장소 바뀌었어요 역삼역으로/)
     assert.match(g, /^#1 김서연/m, '앞의 맥락은 새 표시 없이')
     assert.match(g, /A\) 있다/)
