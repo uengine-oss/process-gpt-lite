@@ -6076,6 +6076,7 @@ cd e2e && ~/.claude/tools/lite/reclock.sh run goals-regress -- env RT_WORKERS=1 
 | 대화만 쌓인 프로젝트를 열어도 모델 0번 · 저장 0건 · 「찾고 있어요」 없음, 누르면 빈 보드(PC · 휴대폰 · 펼친 휴대폰, 밝은 · 어두운, 영문) | 변경 goals-show-stored | F-PGO-26 · PG-I-05 | feature · 통합 | ✅ |
 | 빈 보드에 손으로 적어 처음 정하기(모델 0번), 창을 닫아도 적던 것이 남음 | 변경 goals-show-stored | F-PGO-27 | feature | ✅ |
 | 초안 만들기는 보드에서 골라야 시작하고, 적어 둔 것이 함께 감 | 변경 goals-show-stored | F-PGO-28 | feature | ✅ |
+| 함께하는 사람에게는 정한 목표가 없다는 말만, 찾아 둔 초안은 알리지 않음 | 변경 goals-show-stored | F-PGO-29 | feature | ✅ |
 | 영문판: 화면 글자 · 줄과 단계 이름이 영어, 줄 이름이 낱말 가운데서 잘리지 않음 | 규칙 | F-PGO-11 | feature | ✅ |
 | 오른쪽 목록의 원칙과 마일스톤 사이 · 접으면 한 줄 요약 · 산출물은 1440×800 에서도 6줄 | 스펙 `chat-artifacts` | F-PGO-12 · F-PPF-01 · PPF-U-08 · 09 | feature · 단위 | ✅ |
 | 줄을 쓰는 부름마다 다가오는 마일스톤 · 단계마다 이를 날짜 · 목표의 마일스톤이 같게 가고, 그 단계의 것이 아닌 마일스톤을 단 확인할 것은 빠짐(정리 · 나눠 다시 · 다시 만들기 · 대화에서 찾은 초안) | 변경 goals-draft-milestones-agree | F-PGO-22 · PG-P-10 · PG-S-05 | feature · DB · 단위 | ✅(모델은 대역, 실제 모델은 change 의 record.md 「측정」) |

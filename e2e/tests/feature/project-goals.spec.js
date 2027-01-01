@@ -22,6 +22,7 @@
 //            (PC 밝은 · 어두운 · 휴대폰 390 · 펼친 휴대폰 밝은 · 어두운 · 영문)   (change goals-show-stored)
 //   F-PGO-27 빈 보드에서 손으로 처음 정하기: 창을 닫아도 적던 것이 남고, 모델 없이 저장됨
 //   F-PGO-28 「대화와 문서로 초안 만들기」는 보드에서 골라야 시작 · 적어 둔 목표와 확인할 것이 함께 감 · 보드로 돌아와도 적던 것이 남음
+//   F-PGO-29 함께하는 사람: 정한 목표가 없다는 말만, 찾아 둔 초안은 알리지 않음
 // 자기 스택(lib/localStack.js: 회사 project-goals-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다.
 // 대역(진짜가 아닌 것): 모델(질문 · 초안 · 제안 · 순위의 답을 이 파일이 정함) · 판정 서버 · deepagents · 바깥 스킬 목록과 SKILL.md(lib/goalsOutside.mjs) ·
 // GitHub(server/test/fixtures/fakeGithub.mjs). 진짜: BFF · DB · Vite · 화면 · 폴더 가져오기(git). 사람 · 회사는 지어낸 이름이다.
@@ -1109,5 +1110,19 @@ test('F-PGO-28 초안 만들기는 보드에서 골라야 시작하고, 적어 �
   await expect(chk(p, '필요한 역할을 적었어요')).toHaveCount(1)
   await shot(p, 'f-pgo-28-draft')
   expect((await stored(id)).goals).toEqual([])
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-29 함께하는 사람에게는 정한 목표가 없다는 말만 보이고, 찾아 둔 초안은 알리지 않는다', async ({ browser }) => {
+  fillFinds.add('함께 보는 시범')
+  const id = await project('함께 보는 시범', Object.values(SAID)), o = await open(browser, HY, DESK)
+  await S.q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [id, HR.id, HY.id, TENANT])
+  await turn(o, id, '오늘 회의에서 나온 이야기를 정리해 줘')
+  await expect.poll(async () => (await stored(id)).draft?.goals.length || 0, { timeout: 60_000 }).toBe(2)
+  const p = await open(browser, HR, DESK), before = calls.all, g = await panel(p, id)
+  await expect(g.locator('[data-test="goals-empty"]')).toHaveText('아직 정한 목표가 없어요. 주인이 정하면 여기에 보여요.')
+  for (const x of ['goals-draft', 'goals-start']) await expect(g.locator(`[data-test="${x}"]`)).toHaveCount(0)
+  expect((await S.api(HR.token, `/threads/${id}/goals`)).draft).toBeUndefined()
+  expect(calls.all).toBe(before)
   expect(p.errors).toEqual([])
 })

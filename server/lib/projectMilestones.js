@@ -503,7 +503,7 @@ export async function fill({ user, threadId, start = null, call, deps } = {}) {
   await tell(user.id, threadId, saved)
   return saved
 }
-// the fill once at a time per room (a page opened twice, a turn and an open together): the one under way
+// the fill once at a time per room (two turns ending together, someone adding the first one meanwhile): the one under way
 export function fillOnce(args) {
   const id = args.threadId
   if (filling.has(id)) return filling.get(id)
