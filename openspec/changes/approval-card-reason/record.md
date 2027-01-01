@@ -78,4 +78,4 @@
 - 데모: https://drive.google.com/file/d/1V-jKv2wbu6vLehvCbhmgAQeaWJhba5o_/view (1분 47초 · PC · 휴대폰 · 실제 앱 화면, 판정 AI와 에이전트는 시험용 대역 — 나레이션 첫 절에 밝힘)
 - 구현 설명: https://drive.google.com/file/d/1lBSWZND0TgvKF88gLa3HQM2CKiSFHQRc/view (1분 37초)
 - 드라이브 폴더: https://drive.google.com/drive/folders/1t9HCXWYCCptA3LkeM-sXfuVKofk7oGD4 (유튜브에는 올리지 않음)
-
+- 제작 파일 삭제 · 2027-01-02 02:55 · 4곳 폴더와 설명 영상 파일 · 117MB
