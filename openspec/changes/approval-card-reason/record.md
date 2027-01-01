@@ -73,3 +73,9 @@
 - 기존 `browser-intent.spec.js` F-AB-14(작업 기록의 새 문구): 2/2 통과. 이 맥의 로컬 DB에는 `pro_projects` 테이블이 없어(SQL 096 미적용) 프로젝트 행을 넣는 준비 한 줄만 잠시 빼고 돌렸고, 파일은 되돌림. 같은 이유로 그 파일의 나머지 시험은 여기서 돌리지 못함
 - spec-check 통과(2027-01-02)
 
+## 영상
+
+- 데모: https://drive.google.com/file/d/1V-jKv2wbu6vLehvCbhmgAQeaWJhba5o_/view (1분 47초 · PC · 휴대폰 · 실제 앱 화면, 판정 AI와 에이전트는 시험용 대역 — 나레이션 첫 절에 밝힘)
+- 구현 설명: https://drive.google.com/file/d/1lBSWZND0TgvKF88gLa3HQM2CKiSFHQRc/view (1분 37초)
+- 드라이브 폴더: https://drive.google.com/drive/folders/1t9HCXWYCCptA3LkeM-sXfuVKofk7oGD4 (유튜브에는 올리지 않음)
+
