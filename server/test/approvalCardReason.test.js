@@ -58,6 +58,15 @@ test('AC-U-02 실패가 여럿이면 마지막 시도의 이유', async () => {
 })
 
 const SEND = '에이전트가 시작한 작업이라, 다른 사람에게 보내거나 공유하는 동작은 승인한 뒤에만 해요.'
+test('AC-U-01 영어 화면에는 같은 뜻의 영어 문장을 적는다', async () => {
+  const { withLang } = await import('../lib/lang.js')
+  withLang('en', () => {
+    assert.equal(BR.askTail('unread', { first: 'timeout' }), ' The AI that checks this action did not answer in time, so it waits for your approval.')
+    assert.equal(BR.askTail('unread', { first: 'not JSON' }), " The answer of the AI that checked this action couldn't be read, so it waits for your approval.")
+    assert.match(BR.askTail('send', { asked: 'timeout' }), / The AI that checks whether you asked for it did not answer in time\.$/)
+  })
+})
+
 test('AC-U-03 요청한 일인지 확인만 답하지 않으면 한 문장을 덧붙인다', async () => {
   for (const [fail, note] of [[LATE, ' 요청하신 일인지 확인하는 AI의 답은 시간 안에 받지 못했어요.'], [NOT_JSON, ' 요청하신 일인지 확인한 AI의 답은 읽지 못했어요.'], [DOWN, ' 요청하신 일인지 확인하는 AI에는 오류가 났어요.']]) {
     assert.equal((await run({ first: { send: 0.9 }, intent: fail })).card, SEND + note)
@@ -71,6 +80,8 @@ test('AC-U-03 요청한 일인지 확인만 답하지 않으면 한 문장을 �
   // the narrower question (the same question of the person's words) did not come, and nothing else of theirs was asked
   const NEAR = { look: 0.45, own: 0.2, send: 0.1 }
   assert.equal((await run({ first: NEAR, intent: LATE, second: LATE })).card, SEND + ' 요청하신 일인지 확인하는 AI의 답은 시간 안에 받지 못했어요.')
+  // …it did not come but the wider one did: the person's words were read, nothing to add
+  assert.equal((await run({ first: NEAR, second: LATE, intent: { by_words: 0.5 } })).card, SEND)
   // …it said no, then the wider one did not come: its answer stands
   assert.equal((await run({ first: NEAR, second: { beyond: 0.9 }, intent: LATE })).card, '에이전트가 시작한 작업인데 요청하신 말에 이 동작은 들어 있지 않아, 승인한 뒤에만 해요.')
   // what they declined asks for that, whatever did not come
@@ -89,6 +100,23 @@ test('AC-U-05 승인한 동작의 습관 판정에는 덧붙인 문장이 가지
   assert.match(cards[0], /요청하신 일인지 확인하는 AI의 답은/)
   assert.equal(t.approvedActs.length, 1)
   assert.doesNotMatch(t.approvedActs[0].card, /요청하신 일인지/)
+})
+
+test('AC-U-05 채팅에 쓴 말을 읽는 판정도 덧붙인 문장 없는 카드 글을 본다', async () => {
+  const { waitState, tasksState } = await import('../lib/browserQueue.js')
+  const policy = Object.defineProperty({ irreversible: 'auto' }, 'explicit', { value: new Set() })
+  const seen = []
+  await BR.effectGate(null, task(), { kind: 'press', control: '공유', host: 'drive.sample.example', url: 'https://drive.sample.example/x' },
+    { ask: async (x) => { if (x.question === BR.INTENT_QUESTION) throw LATE; return { probabilities: { send: 0.9 }, via: 'test' } }, approve: async (s, o) => { seen.push([s, o]); return 'the user declined: do not do it' }, policy, front: 'front-test', gate: '', allowsOf: async () => [] })
+  const [[card, opts]] = seen
+  assert.match(card, /요청하신 일인지 확인하는 AI의 답은/)
+  assert.equal(opts.judged + ' 요청하신 일인지 확인하는 AI의 답은 시간 안에 받지 못했어요.', card)
+  // (as a task under way reads for the judge — one task, or several side by side)
+  const w = BR.activeOf({ id: 't1', title: '작업', waiting: true, asking: { seq: 1, question: card, judged: opts.judged, approval: true, typable: true } })
+  for (const state of [waitState(w, '그래'), tasksState([w, { ...w, taskId: 't2' }], '그래')]) {
+    assert.ok(state.includes(opts.judged))
+    assert.doesNotMatch(state, /요청하신 일인지/)
+  }
 })
 
 test('AC-U-06 카드와 작업 기록이 실패 이름을 같은 이유로 묶는다', async () => {

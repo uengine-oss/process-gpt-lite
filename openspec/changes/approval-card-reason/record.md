@@ -62,7 +62,7 @@
 
 ## 시험
 
-- `cd server && node --test test/approvalCardReason.test.js` — 6/6 통과(AC-U-01~06)
+- `cd server && node --test test/approvalCardReason.test.js` — 8/8 통과(AC-U-01~06 · 영어 문장 · 채팅 말 판정의 입력)
 - `browserIntent.test.js` 45/45 · `browserSelfCheck` 17/17 · `browserKeepsGoal` 10/10 · `browserUploadBatch` 13/13 · `browserHabits` 12/12 · `browserHabitsOwn` 5/5 · `browserWalls` 12/12
 - 고치기 전(origin/main)과 후의 판정 비교: 같은 입력 23,156가지에서 진행 · 카드 · 판정 호출이 모두 같음
 - `openspec validate approval-card-reason --strict` 통과
@@ -72,6 +72,13 @@
 - `e2e/tests/feature/approval-card-reason.spec.js` 13/13 통과(F-AR-01 · 02, PC 1280 · 휴대폰 390 · 밤) — 사진 `openspec/specs/agent-browser/e2e/results/ar-*.png`
 - 기존 `browser-intent.spec.js` F-AB-14(작업 기록의 새 문구): 2/2 통과. 이 맥의 로컬 DB에는 `pro_projects` 테이블이 없어(SQL 096 미적용) 프로젝트 행을 넣는 준비 한 줄만 잠시 빼고 돌렸고, 파일은 되돌림. 같은 이유로 그 파일의 나머지 시험은 여기서 돌리지 못함
 - spec-check 통과(2027-01-02)
+- 고친 코드를 쓰는 서버 시험 73개 파일을 파일마다 따로 돌려 origin/main 과 견줌 · 가지에서만 실패한 것은 `agentBrowser-room-rule.test.js` 2건. 요청 확인 판정이 오류인 대역이라 카드에 「요청하신 일인지 확인하는 AI에는 오류가 났어요.」가 더해진 것(가정 A1 그대로)이고, 기대 문장을 맞춘 뒤 21/21 통과
+- 검증이 짚은 것을 고침 · 채팅 말로 승인할 수 있는 지우기 카드에서, 덧붙인 「요청하신 일인지 확인…」 문장이 「동의하는 말인가」 판정의 입력에 들어가던 것을 뺌(그 판정에는 카드의 갈래 문장까지만 줌). 작업이 하나일 때와 둘 이상일 때 모두 확인하고, 고친 뒤 `approval-card-reason.spec.js` 13/13 다시 통과
+- 남겨 둔 주의(verify.md) · 작업 기록의 괄호에 요청 확인의 실패도 함께 보이는 것(고치기 전부터의 표시) · Home 「승인이 필요해요」 카드는 세 줄에서 끊겨 덧붙인 문장이 잘림(작업 카드는 온전함) · 예약 실행 카드 전용 시험 없음
+- 나머지 실패와 멈춤은 origin/main 에서도 파일마다 같은 수로 남. 실패를 열어 본 파일들(`chat-approval-memory` · `planSites` · `personWays` · `browser-queue-answers`)에는 이 맥의 로컬 DB에 `pro_projects` 테이블이 없다는 오류가 찍힘(모든 실패를 하나씩 확인한 것은 아님)
+- `data-turns.integration`(10 통과 · 1 실패, `pro_sor_as_number` 함수 없음) · `weekdayFromDate.integration`(1 통과 · 2 실패, `pro_projects` 없음) · `raise.integration` 20/20 · `turnStop.integration` 3/3 — origin/main 과 같음
+- 서버 DB 시험 묶음 전체와 `node:desktop` 묶음은 위 이유로 통과 결과를 얻지 못함
+- 카드 · 작업 기록 문장을 보는 다른 화면 시험: `run-journal.spec.js` F-RJ-01~07 통과. 공용 개발 서버가 필요한 시험(19건)은 서버를 건드리지 않아 돌리지 못했고, 그 밖에 `js-yaml` 없음 1건, `pro_projects` 없음으로 실패한 시험이 있음
 
 ## 영상
 
@@ -79,3 +86,14 @@
 - 구현 설명: https://drive.google.com/file/d/1lBSWZND0TgvKF88gLa3HQM2CKiSFHQRc/view (1분 37초)
 - 드라이브 폴더: https://drive.google.com/drive/folders/1t9HCXWYCCptA3LkeM-sXfuVKofk7oGD4 (유튜브에는 올리지 않음)
 - 제작 파일 삭제 · 2027-01-02 02:55 · 4곳 폴더와 설명 영상 파일 · 117MB
+
+## 승인 요청
+
+- 2027-01-02T03:32:15+09:00 · A-0102-06 · 고름 · 자동 · 추천안 · 화면 시안: 승인 카드와 작업 기록의 이유 문장이 맞는지 봐 주세요(시간 초과 읽지 못함 오류 적지 않음 확인만 실패). 구현은 이어서 합니다
+  - 화면 시안: 승인 카드와 작업 기록의 이유 문장이 맞는지 봐 주세요(시간 초과 · 읽지 못함 · 오류 · 적지 않음 · 확인만 실패). 구현은 이어서 합니다 → 이대로 이어 간다(추천)
+- 검증 · 2027-01-02 03:33 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
+- 검증 · 2027-01-02 03:38 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
+- 검증 · 2027-01-02 03:40 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
+- 검증 · 2027-01-02 03:42 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
+- 검증 · 2027-01-02 03:46 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 (verify.md)
+- 검증 · 2027-01-02 03:49 · 단계 A+B · 통과 · 원칙 11개 (verify.md)

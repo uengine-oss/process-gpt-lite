@@ -4782,6 +4782,10 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
       : kind === 'type' ? L(`${host}의 「${named}」에 입력할까요?`, `Type into "${named}" on ${host}?`)
         : L(`${host}에서 「${named}」을(를) 누를까요?`, `Press "${named}" on ${host}?`)
   const summary = question + tail
+  // (the judgment of words typed in the chat reads the card without the sentence about a check that did not answer — like the habit judgment,
+  // nothing it is asked changes with this card's wording)
+  const judged = question + askTail(why, { first: read.via === 'error' ? fails.at(-1) || 'error' : '' })
+  const noted = judged !== summary ? { judged } : {}
   const was = task.approved, target = task.target
   task.rememberNow = false
   // (an answer in words in the chat may approve it — lib/browserQueue.js typedApproval — only when it deletes one of the person's own items:
@@ -4789,7 +4793,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (only a card that deletes one of the person's own items — the one the server offers 「다음부터 묻지 않기」 on: remember, by the same reading)
   const typable = !!remember && !paid && read.via !== 'error' && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
     && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account']) >= EFFECT_ASK_LIMIT)
-  const answer = approve ? await approve(summary, remember ? { remember } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}) })
+  const answer = approve ? await approve(summary, remember || noted.judged ? { ...(remember ? { remember } : {}), ...noted } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}), ...(noted.judged ? { [JUDGED]: noted.judged } : {}) })
   task.target = target
   // (this approval is for this action only — never a purchase approval)
   task.approved = was
@@ -4822,6 +4826,8 @@ const FROM_GATE = Symbol('effect gate')
 const REMEMBER = Symbol('remember')
 // (whether an answer in words in the chat may approve the gate's card — never in a model's arguments)
 const TYPABLE = Symbol('typable')
+// (the card's question as the chat's judgment reads it, when the card says more — effectGate)
+const JUDGED = Symbol('judged')
 // The model's own approve (a task the person started): may its card be answered in words in the chat? Only a card that deletes one of the
 // person's own items — the same question as the card's 「다음부터 묻지 않기」 (readOwnRemoval, on the front model): not a payment, sending,
 // publishing, a subscription ended, the account, another person's item; nor when there is no front model or no reading comes (closed — a
@@ -5298,7 +5304,7 @@ async function doAct(s, task, name, a) {
         need: 'approve', site,
         reason: `${a.summary || L('이 단계는 승인이 필요해요.', 'This step needs your approval.')} ${L('카드에서 「승인」을 누르면 진행하고, 「취소」를 누르면 하지 않아요.', 'Press "Approve" on the card to go ahead, or "Cancel" to skip it.')}`,
         message: ['choice', { site, approval: true, question: `${a.summary || ''}${card ? L(`\n결제 카드: ${card.label}`, `\nPayment card: ${card.label}`) : ''}`.trim(), options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel'),
-          ...(a[REMEMBER] ? { remember: { label: a[REMEMBER] } } : {}), ...(typable ? { typable: true } : {}) }],
+          ...(a[REMEMBER] ? { remember: { label: a[REMEMBER] } } : {}), ...(typable ? { typable: true, ...(a[JUDGED] ? { judged: a[JUDGED] } : {}) } : {}) }],
       })
       const yes = /chose: (승인|Approve)\./.test(String(answer))
       // (「다음부터 묻지 않기」: only on a card the server offered it on, and only when the card's own answer kept it on)
@@ -5898,7 +5904,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   task.asking = { seq: ++task.asks, need, reason: reason || '', question: String(message?.[1]?.question || ask || '').trim(), options: message?.[0] === 'choice' ? (message[1].options || []) : [],
     kind: message?.[0] || null, vault: vaultish, approval, locked: vaultish || approval || ['login', 'captcha', 'approve'].includes(need), card: null,
     files: !!message?.[1]?.files, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null,
-    typable: approval && !vaultish && !!message?.[1]?.typable, remember: !!message?.[1]?.remember }
+    typable: approval && !vaultish && !!message?.[1]?.typable, judged: String(message?.[1]?.judged || ''), remember: !!message?.[1]?.remember }
   // the card asks the person: not a stall the watchdog should report (nor what comes after it one more of a wait before it)
   task.waitRun = null
   task.dog?.hold()
@@ -6185,15 +6191,15 @@ export function waitingIn(userId, threadId) {
   if (!t) return null
   const a = t.asking || {}
   return { taskId: t.id, threadId: t.threadId, title: t.title, seq: a.seq || 0, need: a.need || '', question: a.question || a.reason || '', options: a.options || [], card: a.card || null, kind: a.kind || null,
-    vault: !!a.vault, approval: !!a.approval, locked: !!a.locked, typable: !!a.typable }
+    vault: !!a.vault, approval: !!a.approval, locked: !!a.locked, typable: !!a.typable, ...(a.judged ? { judged: a.judged } : {}) }
 }
 // What one task under way reads as for the judge (lib/browserQueue.js): what it is doing now (its live line), its plan step, and — when
 // it waits for the person — what it asked
-function activeOf(t) {
+export function activeOf(t) {
   const step = (t.steps || [])[Math.max(0, (t.stepsDone || 0))] || ''
   const a = t.waiting ? t.asking || {} : {}
   return { taskId: t.id, title: t.title, waiting: !!t.waiting, seq: t.waiting ? a.seq || 0 : 0, step, doing: t.doing || '', question: t.waiting ? String(a.question || a.reason || '') : '',
-    vault: !!a.vault, locked: !!(t.waiting && a.locked), ...(t.waiting ? { options: a.options || [], card: a.card || null, kind: a.kind || null, approval: !!a.approval, need: a.need || '', typable: !!a.typable } : {}) }
+    vault: !!a.vault, locked: !!(t.waiting && a.locked), ...(t.waiting ? { options: a.options || [], card: a.card || null, kind: a.kind || null, approval: !!a.approval, need: a.need || '', typable: !!a.typable, ...(a.judged ? { judged: a.judged } : {}) } : {}) }
 }
 // The person's tasks in this thread under way, running or waiting, oldest first ([] when none) — several when they run side by side:
 // which one words in the chat are for is the judge's to read (lib/browserQueue.js readActive), never words in code

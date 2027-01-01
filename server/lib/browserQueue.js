@@ -62,7 +62,7 @@ export function waitState(w, text, { files = 0 } = {}) {
   return [
     L(`지금 하고 있는 브라우저 작업: 「${cap(w.title, 120)}」${w.step ? ` · 하는 단계: ${cap(w.step, 120)}` : ''}${w.doing ? ` · 지금: ${cap(w.doing, 120)}` : ''}`,
       `Browser task under way: "${cap(w.title, 120)}"${w.step ? ` · step: ${cap(w.step, 120)}` : ''}${w.doing ? ` · now: ${cap(w.doing, 120)}` : ''}`),
-    w.waiting ? L(`작업이 사람에게 물은 것${w.approval ? '(승인 카드)' : ''}: ${cap(w.question, 500) || '(직접 확인을 기다림)'}`, `What the task asked the person${w.approval ? ' (an approval card)' : ''}: ${cap(w.question, 500) || '(waiting for them to look at the page)'}`)
+    w.waiting ? L(`작업이 사람에게 물은 것${w.approval ? '(승인 카드)' : ''}: ${cap(w.judged || w.question, 500) || '(직접 확인을 기다림)'}`, `What the task asked the person${w.approval ? ' (an approval card)' : ''}: ${cap(w.judged || w.question, 500) || '(waiting for them to look at the page)'}`)
       : L('작업은 사람을 기다리지 않고 진행 중이다.', 'The task is going on; it is not waiting for the person.'),
     ...(w.waiting && w.options?.length ? [L(`카드의 보기: ${w.options.map((o, i) => `${i + 1}) ${cap(o, 80)}`).join(' ')}`, `Options on the card: ${w.options.map((o, i) => `${i + 1}) ${cap(o, 80)}`).join(' ')}`)] : []),
     L(`사용자가 입력창에 쓴 말: ${cap(text, 600)}`, `What the person typed: ${cap(text, 600)}`),
@@ -129,7 +129,7 @@ export function tasksState(list, text, { files = 0 } = {}) {
       const n = i + 1
       const head = L(`${n}. 「${cap(w.title, 120)}」${w.step ? ` · 하는 단계: ${cap(w.step, 120)}` : ''}${w.doing ? ` · 지금: ${cap(w.doing, 120)}` : ''}`,
         `${n}. "${cap(w.title, 120)}"${w.step ? ` · step: ${cap(w.step, 120)}` : ''}${w.doing ? ` · now: ${cap(w.doing, 120)}` : ''}`)
-      const asked = w.waiting ? L(` · 사람에게 물은 것${w.approval ? '(승인 카드)' : ''}: ${cap(w.question, 300) || '(직접 확인을 기다림)'}`, ` · asked the person${w.approval ? ' (an approval card)' : ''}: ${cap(w.question, 300) || '(waiting for them to look at the page)'}`)
+      const asked = w.waiting ? L(` · 사람에게 물은 것${w.approval ? '(승인 카드)' : ''}: ${cap(w.judged || w.question, 300) || '(직접 확인을 기다림)'}`, ` · asked the person${w.approval ? ' (an approval card)' : ''}: ${cap(w.judged || w.question, 300) || '(waiting for them to look at the page)'}`)
         : L(' · 사람을 기다리지 않고 진행 중', ' · going on, not waiting for the person')
       const opts = w.waiting && w.options?.length ? L(` · 카드의 보기: ${w.options.map((o, j) => `${j + 1}) ${cap(o, 60)}`).join(' ')}`, ` · options on its card: ${w.options.map((o, j) => `${j + 1}) ${cap(o, 60)}`).join(' ')}`) : ''
       return `${head}${asked}${opts}`
