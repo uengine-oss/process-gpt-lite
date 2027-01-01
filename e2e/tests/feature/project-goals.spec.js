@@ -1078,8 +1078,6 @@ for (const [name, view] of [['pc', DESK], ['phone', PHONE]]) test(`F-PGO-27 빈 
 test('F-PGO-28 초안 만들기는 보드에서 골라야 시작하고, 적어 둔 것이 함께 간다', async ({ browser }) => {
   await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT])
   const id = await project('초안을 부탁하는 시범', Object.values(SAID)), p = await open(browser, HY, DESK)
-  // (with principles: its first screen is filled from what is read)
-  await S.q('update pro_projects set purpose=$2 where id=$1', [id, '견적 회신을 하루 안에 끝낸다']).catch(() => {})
   await (await panel(p, id)).locator('[data-test="goals-start"]').click()
   await expect(T(p, 'project-board')).toBeVisible()
   await T(p, 'recap-goal-add').click()
@@ -1091,11 +1089,10 @@ test('F-PGO-28 초안 만들기는 보드에서 골라야 시작하고, 적어 �
   await T(p, 'board-check-form').locator('button[type="submit"]').click()
   const before = calls.all
   await T(p, 'goals-make-draft').click()
-  // what they wrote goes along, whichever way it begins
-  await expect(T(p, 'goals-first').or(T(p, 'goals-question'))).toBeVisible()
+  // (three messages and nothing else: it begins with the questions, and the goal they wrote answers the one about the goals)
+  await expect(T(p, 'goals-question')).toBeVisible()
   expect(calls.all).toBeGreaterThan(before)
-  if (await T(p, 'goals-question').count()) await expect(T(p, 'goals-answer')).toHaveValue('새 견적 방식을 두 팀에 알린다')
-  else await expect(T(p, 'first-goal').last()).toContainText('새 견적 방식을 두 팀에 알린다')
+  await expect(T(p, 'goals-answer')).toHaveValue('새 견적 방식을 두 팀에 알린다')
   await shot(p, 'f-pgo-28-carried')
   // back on the board: as it was left
   await T(p, 'goals-to-board').click()
@@ -1103,8 +1100,9 @@ test('F-PGO-28 초안 만들기는 보드에서 골라야 시작하고, 적어 �
   await card(p, '팀', 1)
   await expect(chk(p, '두 팀의 담당을')).toHaveCount(1)
   await T(p, 'goals-make-draft').click()
-  await expect(T(p, 'goals-first').or(T(p, 'goals-question'))).toBeVisible()
-  if (await T(p, 'goals-question').count()) { for (let i = 0; i < 3; i++) await T(p, 'goals-next-q').click(); await T(p, 'goals-skip').click() } else await T(p, 'goals-make').click()
+  await expect(T(p, 'goals-question')).toBeVisible()
+  for (let i = 0; i < 3; i++) await T(p, 'goals-next-q').click()
+  await T(p, 'goals-skip').click()
   await expect(T(p, 'project-board')).toBeVisible()
   await card(p, '팀', 1)
   await expect(chk(p, '두 팀의 담당을')).toHaveCount(1)
