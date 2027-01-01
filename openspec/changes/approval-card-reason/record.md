@@ -53,3 +53,23 @@
 
 - 실제 · 2027-01-02 02:10 · 더하기 · 승인 카드와 작업 기록의 글이 바뀌고 기록 행에 실패 이유 항목 둘이 더해집니다. 묻는 기준과 판정 호출은 그대로이며, 저장된 자료는 옮길 것이 없습니다.
 - 검증 · 2027-01-02 02:17 · 단계 A+B · 고칠 것 4 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P7(초안), P10(초안) (verify.md)
+
+## 화면 문장
+
+- astra 로 21개 초안을 다듬음(1차 19개, 2차 9개, 3차 1개 바뀜) · 2027-01-02
+- 예: 「판단이 이번에 답하지 않아」 → 「이 동작을 확인하는 AI의 답을 시간 안에 받지 못해」 / 「답의 꼴이 달라」 → 「이 동작을 확인한 AI의 답을 읽지 못해」
+- 사용자가 정한 말: 「까닭」은 쓰지 않고 「이유」
+
+## 시험
+
+- `cd server && node --test test/approvalCardReason.test.js` — 6/6 통과(AC-U-01~06)
+- `browserIntent.test.js` 45/45 · `browserSelfCheck` 17/17 · `browserKeepsGoal` 10/10 · `browserUploadBatch` 13/13 · `browserHabits` 12/12 · `browserHabitsOwn` 5/5 · `browserWalls` 12/12
+- 고치기 전(origin/main)과 후의 판정 비교: 같은 입력 23,156가지에서 진행 · 카드 · 판정 호출이 모두 같음
+- `openspec validate approval-card-reason --strict` 통과
+- 검증 · 2027-01-02 02:24 · 단계 A+B · 고칠 것 3 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 (verify.md)
+- 검증 · 2027-01-02 02:27 · 단계 A+B · 고칠 것 1 · 물을 것 0 → 곧바로 구현하는 change — 계획 검토 없이: 고칠 것은 구현자가 고치고, 물을 것은 오케스트레이터가 사용자에게 · 원칙 11개 · 어긋남 P10(초안) (verify.md)
+- 검증 · 2027-01-02 02:29 · 단계 A+B · 통과 · 원칙 11개 (verify.md)
+- `e2e/tests/feature/approval-card-reason.spec.js` 13/13 통과(F-AR-01 · 02, PC 1280 · 휴대폰 390 · 밤) — 사진 `openspec/specs/agent-browser/e2e/results/ar-*.png`
+- 기존 `browser-intent.spec.js` F-AB-14(작업 기록의 새 문구): 2/2 통과. 이 맥의 로컬 DB에는 `pro_projects` 테이블이 없어(SQL 096 미적용) 프로젝트 행을 넣는 준비 한 줄만 잠시 빼고 돌렸고, 파일은 되돌림. 같은 이유로 그 파일의 나머지 시험은 여기서 돌리지 못함
+- spec-check 통과(2027-01-02)
+
