@@ -4,7 +4,8 @@
 // the goals with their numbers, who has to be satisfied, and skills for a row that is short of its next milestone (WireSkills). The board asks no
 // server: what it wants done comes here and goes through the store. Mounted in App.vue (app.goalsOpen {threadId, view, wire, ops — changes to look at}): the panel's group, the
 // pile's box and a chip in the room open the same one. The owner changes things, a person given the plan changes the plan; everyone of the project reads.
-// view 'interview' · 'draft': the questions, or a first set to look over (goals/GoalsInterview.vue) — then this sheet's place is the panel's.
+// Nothing set yet: its owner gets the board all the same, to write the first goals on — empty, or with the draft the AI found before (view 'first':
+// goals/GoalsInterview.vue). view 'interview': the work that makes a draft, as it stands (the panel's 「준비하고 있어요」).
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import SheetShell from './goals/SheetShell.vue'
@@ -36,8 +37,9 @@ const shut = () => { if (leaving.value) leaving.value = null; else leave(close) 
 
 const { s, rows, canEdit, busy, err, said, run, canGo, go, en } = provideGoals(threadId, { close, leave })
 const view = computed(() => app.goalsOpen?.view || 'sheet')
-const draft = computed(() => (view.value === 'draft' && s.value?.draft && typeof s.value.draft === 'object' ? s.value.draft : null))
-const asking = computed(() => ['interview', 'draft'].includes(view.value))
+const asking = computed(() => ['interview', 'first'].includes(view.value))
+// (kept as the view: the goals being set from elsewhere meanwhile does not take the board from under the person's hands — the screen there says so)
+watch(s, (x) => { if (x?.canEdit && isEmpty(x) && view.value === 'sheet') app.goalsOpen = { ...app.goalsOpen, view: 'first' } }, { immediate: true })
 
 // ---- the board ----
 const board = computed(() => app.boards[threadId])
@@ -106,7 +108,7 @@ const used = computed(() => rows.value.filter((r) => r.wire.practices?.length))
 </script>
 
 <template>
-  <GoalsInterview v-if="asking && s" :draft="draft" @done="app.goalsOpen = { threadId, view: 'sheet', wire: null }" @close="close" />
+  <GoalsInterview v-if="asking && s" :board="view === 'first'" @done="app.goalsOpen = { threadId, view: 'sheet', wire: null }" @close="close" />
   <SheetShell v-else title="목표" lead="퍼센트가 아니라, 무엇까지 갖췄는지로 봐요" :w="1320" tall :locked="working" @close="shut">
     <p v-if="lost" class="note"><span class="bad" role="alert" data-test="goals-board-lost">{{ lost }}</span> <button type="button" class="ln" @click="read">다시 하기</button></p>
     <p v-else-if="!s || board === undefined" class="note" role="status"><span class="spin" />불러오고 있어요…</p>

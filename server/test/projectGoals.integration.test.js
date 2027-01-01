@@ -279,19 +279,37 @@ test('PG-I-04 두 서버 · 동시에 · 옛 baseId', { skip }, async () => {
   assert.equal(same.body.id, ok.body.id, '바뀐 것이 없으면 새 기록을 남기지 않는다')
 })
 
-test('PG-I-05 채우기: 초안만', { skip }, async () => {
+// (2027-01-01 change goals-show-stored: 여는 것은 더는 채우기를 시작하지 않는다 — 전에는 두 사람이 열면 모델을 한 번 불렀다. 초안은 턴 뒤에 찾는다)
+test('PG-I-05 여는 것만으로는 모델을 부르지 않는다 · 채우기: 초안만', { skip }, async () => {
   const { me } = await setup()
   const tid = await room(me, '채우기')
   assert.deepEqual([(await call(me, 'GET', `${tid}/goals`)).body.filling, read.fill.length], [undefined, 0], '아무 말도 없으면 모델을 부르지 않는다')
   await said(tid, 'user', '지금은 견적에 10일이 걸려요. 끝나면 3일 안에 나와야 해요.')
+  const asked0 = JSON.stringify(Object.values(read).map((x) => x.length))
+  for (let i = 0; i < 2; i++) {
+    const both = await Promise.all([call(me, 'GET', `${tid}/goals`), call(me, 'GET', `${tid}/goals`)])
+    assert.ok(both.every((x) => x.status === 200 && x.body.filling === undefined && x.body.empty === true && x.body.draft === undefined))
+  }
+  assert.deepEqual([PG._test.filling.size, await PG.rowOf(me.id, tid), JSON.stringify(Object.values(read).map((x) => x.length))], [0, null, asked0], '몇 번을 열어도 아무 모델도 부르지 않고 아무것도 쓰지 않는다')
   script.fill.push({ found: true, ...drafted() })
   const n0 = read.fill.length
-  const both = await Promise.all([call(me, 'GET', `${tid}/goals`), call(me, 'GET', `${tid}/goals`)])
-  assert.ok(both.some((x) => x.body.filling === true) && both.every((x) => x.body.empty === true))
-  const row = await until(() => PG.rowOf(me.id, tid))
+  await Promise.all([PG.afterTurn({ user: me, threadId: tid }), PG.afterTurn({ user: me, threadId: tid })])
+  const row = await PG.rowOf(me.id, tid)
   assert.deepEqual([row.doc.goals.length, row.doc.draft.goals.length, read.fill.length - n0], [0, 1, 1])
   const g = await call(me, 'GET', `${tid}/goals`)
   assert.deepEqual([g.body.empty, g.body.goals, g.body.draft.wires.length, g.body.id], [true, undefined, 7, row.id])
+  // the board the page opens with that draft (src/goals.js draftOps) is the one the server lays
+  const { draftDoc, draftOps } = await import('../../src/goals.js')
+  const t5 = await room(me, '초안을 보드로')
+  await said(t5, 'user', '지금은 견적에 10일이 걸려요. 끝나면 3일 안에 나와야 해요.')
+  script.fill.push({ found: true, ...drafted() })
+  await PG.afterTurn({ user: me, threadId: t5 })
+  const found = (await call(me, 'GET', `${t5}/goals`)).body.draft, ops = draftOps(found)
+  const laid = await call(me, 'PUT', `${t5}/goals`, { doc: draftDoc(found), baseId: null, board: { ops } })
+  assert.equal(laid.status, 200, laid.text)
+  const texts = (x) => x.wires.flatMap((w) => w.levels.flatMap((l) => l.checks.map((c) => `${w.title}/${l.name}/${c.text}`))).sort()
+  const kept = texts(laid.body)
+  assert.ok(texts(found).length > 0 && texts(found).every((x) => kept.includes(x)), '찾아 둔 확인할 것이 그 자리에 놓인다')
   // the interview finished meanwhile is not refused because a draft was found
   assert.equal((await call(me, 'PUT', `${tid}/goals`, { doc: g.body.draft, baseId: null })).body.draft, undefined)
   // put away: not made again

@@ -758,7 +758,7 @@ export const useApp = defineStore('app', {
     async loadProjects() { this.projects = await api('/threads?kind=project') },
     // a project's people (owner first, then the members — accepted and invited) and whether this person owns it or is a member
     projectMembers(threadId) { return api(`/threads/${threadId}/members`) },
-    // 프로젝트 마일스톤(server lib/projectMilestones.js): read (its owner's first open fills them — filling), one added or taken out on the
+    // 프로젝트 마일스톤(server lib/projectMilestones.js): read (what is kept — opening starts nothing), one added or taken out on the
     // panel, a change taken back ({rowId} — the panel's, {chipId} — a chip's)
     projectMilestones(threadId) { return api(`/threads/${threadId}/milestones`) },
     addMilestone(threadId, body) { return api(`/threads/${threadId}/milestones`, { method: 'POST', body }) },

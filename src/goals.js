@@ -141,6 +141,16 @@ export function draftDoc(d) {
   const key = (id) => { const w = list(d?.wires).find((x) => x.id === id || x.key === id); return !w ? null : w.key === 'custom' ? `new:${w.id}` : w.key }
   return { goals: list(d?.goals).map((g) => ({ ...g, wire: key(g.wire) })), stakeholders: list(d?.stakeholders).map((h) => ({ ...h, wire: key(h.wire) })) }
 }
+// a draft the AI found by itself (GET …/goals draft: rows with their levels — server lib/projectGoals.js fill) as the board's changes, as the ones a reading
+// brings are: what has evidence is found, so it waits for the owner's word once the goals are set
+export function draftOps(d) {
+  const wires = list(d?.wires), ref = (w) => (w.key === 'custom' ? `new:${w.id}` : w.key), by = 'assistant'
+  return [
+    ...wires.filter((w) => w.key === 'custom').map((w) => ({ op: 'add_wire', id: ref(w), title: w.title, view: w.view, ...(w.about ? { about: w.about } : {}), levels: w.levels.map((l) => l.name), by })),
+    ...wires.flatMap((w) => w.levels.flatMap((l, i) => l.checks.map((c) => ({ op: 'add_check', id: `new:${c.id}`, wire: ref(w), level: i + 1, text: c.text, ...(c.state === 'proposed' && c.evidence ? { found: c.evidence } : {}), by })))),
+    ...Object.entries(isObj(d?.targets) ? d.targets : {}).flatMap(([milestone, t]) => Object.entries(t).flatMap(([id, level]) => { const w = wires.find((x) => x.id === id); return w ? [{ op: 'set_target', milestone, wire: ref(w), level }] : [] })),
+  ]
+}
 export const START_OPS = LIMITS.startOps
 const WHY = { limit: ['너무 길거나 많아서 다 읽지 못했어요', 'too long to read all of it'], open: ['열지 못했어요', "couldn't be opened"], kind: ['읽을 수 없는 형식이에요', "a format that can't be read"], picture: ['그림 속 글을 읽지 못했어요', "the words in its pictures couldn't be read"], time: ['시간 안에 읽지 못했어요', 'there was no time to read it'], skip: ['목표와 관련이 없어 보여 건너뛰었어요', 'passed over: it looked unrelated to the goals'] }
 // a document that was not read, or not all of it: { name, why, place? } → its name and place, and why

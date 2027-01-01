@@ -217,14 +217,15 @@ test('PGS-I-04 두 서버: 채우기는 하나, 상한은 함께', { skip }, asy
   const asked = await Promise.all([other(fill), other(fill), other(fill)])
   assert.deepEqual([asked.reduce((a, b) => a + b), await count('pro_project_goals where project_id=$1', [tid]), await count('pro_project_changes where project_id=$1', [tid])], [1, 1, 1], '모델은 한 번만')
   assert.equal((await q('select goals_fill_until from pro_projects where id=$1', [tid]))[0].goals_fill_until, null, '끝나면 풀린다')
-  // a server that is at it elsewhere is said to the page; one that died gives way by the clock
+  // while a server is at it elsewhere, no other asks; one that died gives way by the clock. (2027-01-01 change goals-show-stored: the page is no longer told,
+  // and opening it starts nothing)
   const t2 = await project(u)
   await said(t2, '견적에 10일이 걸려요')
   const mark = (span) => q(`update pro_projects set goals_fill_until = now() + $2::interval where id=$1`, [t2, span])
   await mark('5 minutes')
   const none = model({ found: false })
-  assert.equal((await PG.readFor(u.id, t2, { call: none })).filling, true)
-  await Promise.allSettled([...PG._test.filling.values()])
+  assert.deepEqual([(await PG.readFor(u.id, t2)).filling, PG._test.filling.size], [undefined, 0])
+  await PG.fill({ user: u, threadId: t2, call: none })
   assert.equal(none.calls.length, 0)
   await mark('-1 second')
   await PG.fill({ user: u, threadId: t2, call: none })

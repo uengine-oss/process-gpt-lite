@@ -186,3 +186,19 @@ test('GBS-V-01 다시 읽어 찾은 것: 보드에 이미 있는 것은 빼고, 
   assert.deepEqual([G.sinceText({ seconds: 59 }), G.sinceText({ seconds: 185 })], ['', '시작한 지 3분 됐어요'])
   assert.deepEqual([G.placeText({ name: 'a.docx', place: '표 2' }), G.placeText({ messageId: 'm' }), G.placeText({ mail: 'm' }), G.placeText(null)], ['a.docx · 표 2', '대화에서', '받은 메일에서', ''])
 })
+test('GOU-U-13 찾아 둔 초안을 보드의 변경으로: 더한 줄 · 근거가 있는 것만 찾음 · 단계 목표 (goals-show-stored)', () => {
+  const lv = (name, checks = []) => ({ name, checks })
+  const d = { wires: [
+    { id: 'w1', key: 'work', title: '업무', levels: [lv('찾음', [{ id: 'c1', text: '흐름을 그렸다', state: 'proposed', evidence: { messageId: 'm1' } }, { id: 'c2', text: '담당을 정했다', state: 'open' }]), lv('맞춤')] },
+    { id: 'w2', key: 'custom', title: '안전', view: 'result', about: '현장', levels: [lv('시작', [{ id: 'c3', text: '점검표', state: 'proposed' }])] },
+  ], targets: { ms1: { w1: 2, gone: 1 } } }
+  const by = 'assistant'
+  assert.deepEqual(G.draftOps(d), [
+    { op: 'add_wire', id: 'new:w2', title: '안전', view: 'result', about: '현장', levels: ['시작'], by },
+    { op: 'add_check', id: 'new:c1', wire: 'work', level: 1, text: '흐름을 그렸다', found: { messageId: 'm1' }, by },
+    { op: 'add_check', id: 'new:c2', wire: 'work', level: 1, text: '담당을 정했다', by },
+    { op: 'add_check', id: 'new:c3', wire: 'new:w2', level: 1, text: '점검표', by },
+    { op: 'set_target', milestone: 'ms1', wire: 'work', level: 2 },
+  ])
+  assert.deepEqual([G.draftOps(null), G.draftOps({})], [[], []])
+})
