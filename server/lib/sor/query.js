@@ -151,7 +151,8 @@ export function narrow(conn, p, sees) {
 // ---------- SQL ----------
 // sees: Map(table id → access.over()). Every table on the way must be open to the person; of one they see only their own cases in, only those rows count
 // src: where the rows come from when it isn't the tables as they are (coverage.js · origin.js)
-//   {rel(table, alias, {params, sees}) → SQL | null, col(part) → SQL | null, st(part, alias) → SQL of how that cell stands | null, ghost: has it _ghost · _name · _inst · _mine, hand: _hand, cases: one case may be several rows, virtual}
+//   {rel(table, alias, {params, sees}) → SQL | null, col(part) → SQL | null, st(part, alias) → SQL of how that cell stands | null, ghost: has it _ghost · _name · _inst · _mine, hand: _hand, cases: one case may be several rows, virtual,
+//    within(alias, add) → SQL of the rows asked about (a project's or one case's) · page: {offset, size, search, drop}: the rows of a list as a screen turns them over}
 // One row comes back: {rows: the groups (or the list), total: {n, cases, old, hand, n<i>, before, bad, out, uncounted}, outs: some that a person took out}
 export function compile(conn, cat, p, w, given, src = null) {
   const sees = narrow(conn, p, given), params = [], joins = [], aliases = new Map([['', 's']]), conds = []
@@ -162,6 +163,7 @@ export function compile(conn, cat, p, w, given, src = null) {
   if (!base) { const first = limitTo(p.table, 's'); if (first) conds.push({ sql: first }) }
   // (of the cases themselves: a hidden column of the company's tables narrows them to the ones this person is in)
   if (src?.virtual && narrowed) conds.push({ sql: `s.id = any(${d(w.cases)}::text[])` })
+  if (src?.within) conds.push({ sql: src.within('s', d) })
   const alias = (x) => {
     if (src?.virtual) return 's'
     let key = '', a = 's'
@@ -215,6 +217,13 @@ export function compile(conn, cat, p, w, given, src = null) {
   if (src?.virtual) cols.push('s.id as id_', 's.inst as inst_', 's._name as name_', 's.old as old_')
   else cols.push(`${conn?.kind === 'outside' ? 'null::text' : 's.id::text'} as id_`, `${src?.ghost ? 's._name' : 'null::text'} as name_`, `${src?.ghost ? 's._inst' : 'null::text'} as inst_`, 'false as old_')
   cols.push(`${src?.hand ? 's._hand' : 'false'} as hand_`)
+  // (turned over on a screen — gather.js: also the rows with a cell that can't be read or was taken out, each cell saying how it stands; found by what a person reads in them)
+  const page = src?.page || null
+  if (page) {
+    cols.push(`s._moved as moved_`, `(${[...strict, page.drop?.length ? `not (s.id = any(${d(page.drop)}::text[]))` : 'true'].join(' and ')}) as page_`)
+    p.list.forEach((x, i) => { const y = !x.calc && st(x); cols.push(`${y || `'ok'`} as s${i}`) })
+  }
+  const found = page?.search ? `(${p.list.map((x, i) => (x.column.choices?.length && !x.column.many ? `coalesce(${d(JSON.stringify(Object.fromEntries(x.column.choices.map((c) => [c.value, c.label]))))}::jsonb->>c${i}, c${i})` : `c${i}`)).concat('name_').map((x) => `${x} ilike ${d(`%${String(page.search).replace(/[\\%_]/g, '\\$&')}%`)}`).join(' or ')})` : 'true'
   const theirs = (m, i) => (secret.has(m) ? `, 'o${i}', count(*) filter (where m${i} is not null and not mine_)` : '')
   const measure = (m, i) => {
     if (m.op === 'count') return `'v${i}', count(*)::text, 'n${i}', count(*)`
@@ -222,11 +231,12 @@ export function compile(conn, cat, p, w, given, src = null) {
     return `'v${i}', ${v}, 'n${i}', count(m${i})${theirs(m, i)}`
   }
   const obj = (xs) => `jsonb_build_object(${xs.join(', ')})`, ks = groups.map((_, i) => `k${i}`)
-  const rows = p.list ? `select ${obj([`'id', id_`, `'inst', inst_`, ...p.list.flatMap((x, i) => [`'c${i}', c${i}`, ...(x.cur ? [`'u${i}', u${i}`] : [])])])} as x from z where ok_ order by ${p.order.by !== null ? `o_ ${p.order.dir} nulls last, ` : ''}id_ limit ${p.limit}`
+  const rows = page ? `select ${obj([`'id', id_`, `'inst', inst_`, `'name', name_`, ...p.list.flatMap((x, i) => [`'c${i}', c${i}`, `'s${i}', s${i}`])])} as x from z where page_ and ${found} order by ${p.order.by !== null ? `o_ ${p.order.dir} nulls last, ` : ''}moved_ desc nulls last, id_ limit ${page.size} offset ${Math.max(0, Math.floor(page.offset || 0))}`
+    : p.list ? `select ${obj([`'id', id_`, `'inst', inst_`, ...p.list.flatMap((x, i) => [`'c${i}', c${i}`, ...(x.cur ? [`'u${i}', u${i}`] : [])])])} as x from z where ok_ order by ${p.order.by !== null ? `o_ ${p.order.dir} nulls last, ` : ''}id_ limit ${p.limit}`
     : `select ${obj([...ks.map((k) => `'${k}', ${k}`), ...p.measures.map(measure), `'n', count(*)`])} as x from z where ok_${groups.some((g) => g.calc) ? ` and ${groups.map((g, i) => (g.calc ? `k${i} is not null` : null)).filter(Boolean).join(' and ')}` : ''}${ks.length ? ` group by ${ks.join(', ')}` : ''} limit ${LIMITS.rows + 1}`
   const sql = `with z as materialized (select ${cols.join(', ')} from ${base || `${at(cat, p.table)}`} s ${joins.join(' ')}${loose.length ? ` where ${loose.join(' and ')}` : ''})
     select (select coalesce(jsonb_agg(x), '[]'::jsonb) from (${rows}) r) as rows,
-      (select ${obj([`'n', count(*) filter (where ok_)`, `'cases', ${src?.cases ? 'count(distinct id_) filter (where ok_)' : 'null'}`, `'old', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where ok_ and old_)`, `'hand', count(*) filter (where ok_ and hand_)`, `'before', count(*) filter (where ok_ and before_)`, `'bad', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where bad_)`, `'out', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where out_)`, `'nocalc', count(*) filter (where ok_ and nocalc_ and not before_)`])} from z) as total,
+      (select ${obj([...(page ? [`'page', count(*) filter (where page_ and ${found})`] : []), `'n', count(*) filter (where ok_)`, `'cases', ${src?.cases ? 'count(distinct id_) filter (where ok_)' : 'null'}`, `'old', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where ok_ and old_)`, `'hand', count(*) filter (where ok_ and hand_)`, `'before', count(*) filter (where ok_ and before_)`, `'bad', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where bad_)`, `'out', ${src?.cases ? 'count(distinct id_)' : 'count(*)'} filter (where out_)`, `'nocalc', count(*) filter (where ok_ and nocalc_ and not before_)`])} from z) as total,
       (select coalesce(jsonb_agg(${obj([`'id', id_`, `'inst', inst_`, `'name', name_`])}), '[]'::jsonb) from (select distinct id_, inst_, name_ from z where out_ and inst_ is not null order by 1 limit ${LIMITS.outs}) o) as outs`
   return { sql, params, sees, secret: p.measures.map((m, i) => (secret.has(m) ? i : -1)).filter((i) => i >= 0) }
 }

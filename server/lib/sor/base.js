@@ -11,7 +11,7 @@ import * as PS from '../privateStore.js'
 import { sealFor, openFor } from '../vault.js'
 import * as DB from './db.js'
 import * as PA from './past.js'
-import { kept } from './kept.js'
+import { kept, placeOf } from './kept.js'
 import { quoted } from './types.js'
 
 const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip)
@@ -64,7 +64,7 @@ export async function take(conn, { ms = KEEP.ms, max = KEEP.bytes() } = {}) {
           if (files) { sent.push(name); await PS.put(name, lock(name, key, zip)) } else blobs.push([name, zip])
           p.keys.push(name)
         }
-        await c.query(`declare part no scroll cursor for select to_jsonb(a.*)::text as j from ${quoted(conn.schema_name)}.${quoted(t.name)} a where ${kept(t).where || 'true'}`)
+        await c.query(`declare part no scroll cursor for select to_jsonb(a.*)::text as j from ${quoted(placeOf(conn, t))}.${quoted(t.name)} a where ${kept(t).where || 'true'}`)
         for (;;) {
           if (Date.now() > until) late('time')
           const got = (await c.query(`fetch ${KEEP.rows} from part`)).rows

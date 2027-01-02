@@ -244,6 +244,9 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     // (under the lock of this process: of two who confirm at once, only the first makes its tables)
     if (p.ops.length) { const { recordChange } = await import('./index.js'); await recordChange(user, conn, p.ops, { said: proc.binding_version ? L(`「${name}」의 단계에 맞춰 열을 더함`, `Added columns for the steps of "${name}"`) : L(`「${name}」의 자료를 쌓기 시작함`, `Started keeping the data of "${name}"`) }) }
     const v = proc.binding_version + 1
+    // (a column whose source a person set: it goes on being told by the links there are now — source.js)
+    const { rows: [last] } = v > 1 ? await c.query('select tables from pro_sor_bindings where process_id=$1 and version=$2', [proc.id, v - 1]) : { rows: [] }
+    for (const [t, x] of Object.entries(p.tables)) { const m = Object.keys(last?.tables?.[t]?.moved || {}).map((k) => [k, p.links.filter((l) => l.table === t && l.column === k).map((l) => ({ step: l.step, source: l.source }))]).filter(([, l]) => l.length); if (m.length) x.moved = Object.fromEntries(m) }
     await c.query('insert into pro_sor_bindings (process_id, version, links, tables, ignored, steps, confirmed_by) values ($1,$2,$3,$4,$5,$6,$7)', [proc.id, v, JSON.stringify(p.links), JSON.stringify(p.tables), JSON.stringify(p.ignored), JSON.stringify(snapshot(steps)), user.id])
     for (const t of p.owns) {
       const { rows } = await c.query(`insert into pro_sor_owners (connection_id, table_id, tenant_id, proc_kind, proc_key, set_by) values ($1,$2,$3,$4,$5,$6) on conflict (connection_id, table_id) do update set set_by=pro_sor_owners.set_by returning proc_kind as kind, proc_key as key`, [conn.id, t, T(), kind, key, user.id])
@@ -251,8 +254,6 @@ export async function confirm(user, { kind, key, ops, links, tables, owns, ignor
     }
     await c.query(`update pro_sor_processes set binding_version=$2, state='on', def_change=null, def_checked_at=now(), next_run_at=now() where id=$1`, [proc.id, v])
     if (!proc.binding_version) for (const x of p.queries.slice(0, 10)) { let plan; try { const k = Q.check(p.after, x.plan); plan = Q.keep(k); if (SV.plain(k) && !packs.has(JSON.stringify(plan))) continue } catch { continue } await c.query('insert into pro_sor_queries (tenant_id, connection_id, name, plan, proc_kind, proc_key, created_by, put_away_by, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp())', [T(), conn.id, line(x.name, 60) || L('통계', 'Statistic'), JSON.stringify(plan), kind, key, user.id, SV.KEPT]) }
-    // what was asked about a field that now has a place, or was put aside, is answered
-    await c.query(`update pro_sor_issues set state='done', answered_at=now(), answered_by=$3 where process_id=$1 and kind='loose' and state='open' and (detail->>'step') || ' ' || (detail->>'source') = any($2)`, [proc.id, [...p.links, ...p.ignored].map((l) => `${l.step} ${l.source}`), user.id])
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
   await nudge(proc.id)
@@ -272,10 +273,11 @@ export async function checkDefinition(p) {
   let change = null
   if (SRC.isSnapshot(p.proc_kind, p.proc_key)) change = { missing: true } // (nobody knows whose definition it was: a person links the process again)
   else try { change = changeOf(b?.steps, snapshot((await SRC.stepsOf(p.proc_kind, p.proc_key)).steps), b?.links) } catch (e) { change = e.status === 404 ? { missing: true } : p.def_change }
+  // (when it was first seen, and where the fields that are gone went — source.js — stay with it while it is the same change)
+  if (change && change !== p.def_change) { const was = p.def_change, which = (d) => (d.gone || []).map((g) => `${g.step} ${g.key}`).sort().join('\n'), alike = was && which(was) === which(change) && !was.missing === !change.missing; change = { ...change, at: (alike && was.at) || new Date().toISOString(), ...(alike && was.moved ? { moved: was.moved } : {}) } }
   await q('update pro_sor_processes set def_change=$2, def_checked_at=now() where id=$1', [p.id, change ? JSON.stringify(change) : null])
-  // (asked before of a word the engine writes beside a step's items: there is no column to choose for it, so nobody is asked any more)
-  const named = (b?.steps || []).flatMap((s) => s.fields.map((f) => `${s.id} ${f.key}`))
-  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open' and detail->>'source' = any($2) and not ((detail->>'step') || ' ' || (detail->>'source') = any($3))`, [p.id, SRC.ENGINE_WORDS, named])
+  // (nobody is asked any more where a field goes: what no column holds is answered from the steps themselves. A server of the version before may still have asked)
+  await q(`update pro_sor_issues set state='done', answered_at=now(), answer='{"take":"none"}' where process_id=$1 and kind='loose' and state='open'`, [p.id])
   return change
 }
 

@@ -181,7 +181,7 @@ t('모델은 정의만 보고 짧은 이름으로 답한다. 맞지 않으면 �
   assert.ok(seen[1].what_was_wrong); const p = seen[0].processes.find((x) => x.name.startsWith('영업')), amount = p.steps[1].fields.find((x) => x.name === '예상 금액'); assert.ok(amount); assert.ok(!/1,200,000|가나정밀|증설/.test(JSON.stringify(seen))); assert.equal(a.kind, 'say')
   a = await at('영업 기회의 견적 금액 합', { plan: { table: 'cases', measures: [{ op: 'sum', column: amount.id }], where: [{ column: 'process', op: 'is', value: p.id }] } }); assert.equal(a.kind, 'answer'); assert.equal(total(a.result), 1815000); assert.equal(a.plan.table, '@cases'); assert.ok(JSON.stringify(a.plan).includes(f('quote', 'amount')))
   // 읽어야 하는 것 · 읽을 것이 없는 것 · 없는 셈 · 자료 밖의 일
-  a = await at('급하다고 적은 건이 몇 건이야', { read: [p.steps[0].fields.find((x) => x.kind === 'text').id] }); assert.equal(a.kind, 'say'); assert.ok(!/\d/.test(a.say)); assert.equal(seen.length, 1)
+  a = await at('급하다고 적은 건이 몇 건이야', { read: [p.steps[0].fields.find((x) => x.kind === 'text').id] }); assert.equal(a.kind, 'say'); assert.ok(!/\d/.test(a.say)); assert.ok(seen[1].what_was_wrong, '무엇을 읽어 어떻게 셀지 없이는 읽지 않고 다시 묻는다(읽는 길은 data-reading 시험이 본다)')
   a = await at('금액의 중앙값', { read: [amount.id] }, { missing: 'median' }); assert.equal(seen.length, 2); assert.equal(a.kind, 'say'); assert.equal((await q('select missing_op from pro_sor_questions where id=$1', [a.id]))[0].missing_op, 'median')
   a = await at('금액의 중앙값', { read: [amount.id] }, { read: [amount.id] }); assert.equal((await q('select missing_op from pro_sor_questions where id=$1', [a.id]))[0].missing_op, 'other')
   a = await at('경쟁사 매출은?', { none: true }); assert.equal(a.kind, 'say'); assert.ok(!a.result)
@@ -201,7 +201,7 @@ t('모델은 정의만 보고 짧은 이름으로 답한다. 맞지 않으면 �
   const span = { op: 'duration', column: 'started_at', to: 'moved_at' }; a = await at('며칠 걸렸어', { plan: { table: 'cases', measures: [span], where: only } }, { plan: { table: 'cases', measures: [{ ...span, unit: 'day' }], where: only } }); assert.match(seen[1].what_was_wrong, /단위/)
   const hour = await one({ measures: [{ ...span, unit: 'hour' }] }), m = (r) => r.result.measures[0], v = (r) => Number(r.result.rows[0].values[0]); assert.deepEqual([m(a).unit, m(hour).unit], ['일', '시간']); assert.ok(v(hour) > 1); assert.ok(Math.abs(v(a) * 24 - v(hour)) < 0.2)
   assert.equal((await run(P.boss, { table: 'cases', measures: [span], where: [of()] })).measures[0].unit, '시간', '단위가 없던 때에 저장한 통계')
-  await assert.rejects(S.ask(P.boss, { text: '몇 건이야', scope: { kind: 'case', case: cases.a } }, { chatFn: say() }), (e) => e.code === 'scope')
+  await assert.rejects(S.ask(P.boss, { text: '몇 건이야', scope: { kind: 'case', case: cases.a } }, { chatFn: say() }), (e) => e.status === 404, '모르는 곳을 회사 전체로 세지 않는다')
   // 물은 말은 물은 사람에게만
   assert.ok((await S.questions.mine(P.boss)).some((x) => x.said === '경쟁사 매출은?')); assert.equal((await S.questions.mine(P.sales)).length, 0)
 })

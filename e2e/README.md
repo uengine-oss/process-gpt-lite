@@ -6464,3 +6464,44 @@ cd e2e && RECLOCK_LOCK=screen ~/.claude/tools/lite/reclock.sh run approval-card-
 | 카드(서버)와 작업 기록(화면)이 실패 이름을 같은 이유로 묶고, 기록에는 영어 이름 대신 사람 말, 같은 이유는 한 번 적고 횟수 | 설계 | AC-U-06 · F-AR-01 · 02 | 단위 · feature | ✅ |
 | 묻고 묻지 않는 결과는 고치기 전과 같음(표) | 요청 | AC-U-04 | 단위 | ✅ |
 | 실제 모델 · 운영에서 이유별 카드가 뜨는지 | — | — | — | ✗(배포 뒤 작업 기록) |
+
+### 229. 회사 자료를 어디서나 묻고 말로 바로잡기 — 글까지 읽어 답하고, 값을 베끼지 않는 테이블 (변경 `openspec/changes/data-ask-anywhere` 묶음 2(ADR `design.md`, 운영 SQL 108 · `deploy.json`), 스펙 `company-data` · `process-board` · `turn-plan`)
+
+자기 스택(회사 `sor-test-daa`), 모델은 대역(`e2e/lib/dataAnywhereWorld.js` 의 계획 · 판정). DB 와 Supabase 의 값은 214절처럼 셸 환경 변수로 넘긴다. 회사 · 사람 · 건 · 글은 모두 지어낸 것. 화면 시험은 224절처럼 파일 하나씩 돌린다.
+
+```bash
+cd server && node --test --test-concurrency=1 --experimental-test-module-mocks test/data-reading.integration.test.js test/data-gather.integration.test.js test/data-source.integration.test.js test/data-anywhere.integration.test.js
+cd e2e && DAA_SHOTS=<사진 폴더> ~/.claude/tools/lite/reclock.sh run daa -- npx playwright test --project=feature tests/feature/data-anywhere.spec.js --workers=1   # F-DAA-01~07
+cd server && node eval/dataQuestions/measure.mjs --after --dry --runs 1 --bundle 2   # 글을 읽는 물음까지(대본 모델). 실제 모델은 --env · --max-usd
+```
+
+| 기능 요건 | 근거 | 시험 | 단계 | |
+|---|---|---|---|---|
+| 글의 뜻을 묻으면 볼 수 있는 건만 읽고, 건마다 정한 값을 서버가 셈 · 근거의 자리 | DG-04 | `data-reading` 1 · F-DAA-01 | DB · feature | ✅(모델은 대역) |
+| 관리하는 사람이 지운 값은 모델에게 주지 않음 · 그 뒤에 낸 값은 읽음 | DG-11 | `data-reading` 2 | DB | ✅ |
+| 읽지 못한 건은 몇 건인지 먼저 말하고 까닭을 보임 · 짐작하지 않음 | DG-08 | `data-reading` 4 · 8 · F-DAA-01 | DB · feature | ✅ |
+| 멈추기 · 다시 찾기 · 물음을 지우면 읽기도 끝남 · 서버가 죽음 | DG-07 · 18 | `data-reading` 5 · 6 | DB | ✅ |
+| 한 사람 하나 · 앞에 몇이 있는지 · 서버 둘이 한 일을 둘이 읽지 않음 | DG-07 | `data-reading` 7 | DB(두 서버) | ✅ |
+| 프로세스 · 건의 범위 · 볼 수 없는 건은 없는 것과 같음 | DG-05 | `data-reading` 9 · F-DAA-02 | DB · feature | ✅ |
+| 여럿이 보는 방은 모두가 볼 수 있는 것만 · 더 볼 수 있는 것은 물은 사람의 채팅에만 · 민감한 열 | DG-06 | `data-reading` 10 · `data-anywhere` 2 · 3 · F-DAA-06 | DB · feature | ✅ |
+| 채팅에서 바로 답함 · 답할 수 없으면 까닭을 달아 에이전트로 | DG-05 | `data-anywhere` 1 · F-DAA-06 | DB · feature | ✅ |
+| 채팅에서 읽는 도중에 멈추면 「멈췄어요」와 「다시 찾기」만 남음(못 했다는 말이 따라오지 않음) | DG-07 | `data-anywhere` 7 · F-DAA-06 | DB · feature | ✅ |
+| 방에서 「다시 찾기」는 지금 방의 사람으로 읽음 · 나간 사람은 거절 · 넓혀 찾아도 방의 규칙 그대로 | DG-05 · 06 | `data-anywhere` 8 | DB | ✅ |
+| 건의 화면: 읽은 건 수와 「멈추기」, 떠나면 멈춤, 넓혀 찾기 | DG-05 · 07 | `data-anywhere` 9 · F-DAA-06 | DB · feature | ✅ |
+| 「더 볼 수 있음」은 서버가 물은 사람에게만 줌(목록 · 실시간) | DG-06 | `data-anywhere` 2 | DB | ✅ |
+| 건의 까닭 답은 그 건에 이어진 회사 테이블의 행도 읽음 · 그 사람이 볼 수 있는 것만 | DG-05 | `data-anywhere` 4 | DB | ✅ |
+| 읽는 도중에 지운 값은 잠시 둔 답에 남지 않음 | DG-11 | `data-reading` 3 | DB | ✅ |
+| 다른 회사의 사람은 모아 보는 테이블 · 출처 · 읽은 물음에 닿지 못함 | DG-06 | `data-gather` | DB | ✅ |
+| 건의 화면의 「질문하기」 · 내 차례의 대화창은 물으면 출력을 두고 답함 | DG-05 · F-WI-02 | `data-anywhere` 4 · 5 | DB | ✅ |
+| 에이전트의 도구: 사람은 대화의 신원, 방은 지금 턴. 모르면 숫자를 주지 않음 | DG-06 | `data-anywhere` 6 | DB | ✅ |
+| 모아 보는 테이블: 값을 베끼지 않음 · 볼 수 있는 건만 · 고친 값만 저장 · 나란히 고칠 때 · 단계가 다른 값을 낼 때 | DG-20 | `data-gather` 1~4 · F-DAA-03 | DB · feature | ✅ |
+| 지운 값은 기록과 사본에서도 빔 · 버린 건 · 영영 지운 건 · 집 옮기기 · 자료 계정의 권한 | DG-20 | `data-gather` 5 · 10 · 11 | DB | ✅ |
+| 회사 테이블로 만들고 되돌리기: 앞뒤의 값과 합이 같음 · 뺀 행이 돌아오지 않음 · 다시 넣으면 고친 값까지 | DG-20 | `data-gather` 6~9 · F-DAA-04 | DB · feature | ✅ |
+| 회사 테이블에서 지운 행을 같은 번호로 다시 넣기 · 지운 값은 그대로 빔 | DG-08 | `data-source` 12 · 13 | DB | ✅ |
+| 자료가 온 곳 · 말로 출처 바꾸기 · 미리 보기 · 제안 · 두 사람 · 되돌리기 · 꼭 채우지 않기 · 건 이름 | DG-14 | `data-source` 1~8 · F-DAA-05 | DB · feature | ✅ |
+| 정의에서 옮겨 간 것을 한 번 눌러 잇기 | DG-15 | `data-source` 9 · F-SOR-11 | DB · feature | ✅ |
+| 말로 회사 테이블 청하기 · 있는 테이블 먼저 · 멈추고 다시 시작 · 모델이 못 하면 만들지 않음 | DG-16 | `data-source` 10 · 11 · F-DAA-05 | DB · feature | ✅ |
+| 짝짓는 화면과 「갈 곳을 묻는 일」이 없음. 있던 이음 · 행은 그대로 | DG-17 | `company-data` · F-SOR-01~11 · F-KTD | DB · feature | ✅ |
+| 390 · 어둡게 · 영어 | — | F-DAA-07 | feature | ✅ |
+| 그림 · 스캔한 파일의 내용 | A6 | — | — | 읽지 않는다. 읽지 못한 건으로 센다 |
+| 실제 모델의 정답률 · 토큰 | D13 | `measure.mjs --after` | 재기 | ⬜ 회사 모델로 아직 재지 않음(명령은 record.md) |

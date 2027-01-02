@@ -99,8 +99,8 @@ test('SF-D-03 이미 만든 이음이 저절로 옮겨지고 지난 건이 한 �
   // (no statistic of it yet: whoever keeps the process still has the link, nobody else does — DG-01)
   assert.equal((await S.linkFor('p:sf-c', { kind: 'map', user: me })).url, `/data?tab=stats&process=${p.id}`); assert.equal(await S.linkFor('p:sf-c', { kind: 'map', user: hayun }), null)
   assert.equal((await S.model(me)).processes.find((x) => x.id === p.id).idle, false)
-  // the text of the step that was never linked is asked about, not dropped
-  assert.deepEqual((await S.issues.list(me, { process: p.id })).map((x) => [x.kind, x.step]), [['loose', B]])
+  // the text of the step that was never linked stays in the step, and nobody is asked about it (data-ask-anywhere)
+  assert.deepEqual(await S.issues.list(me, { process: p.id }), [])
 })
 test('SF-D-04 이미 들어간 행이 있는 건은 행이 하나로 남고 요청 내용이 덮이지 않는다', async () => {
   const d = await snapshotDef('onto_sfe000000001'), { p, t } = await oldLink(d, '장비 접수')

@@ -105,10 +105,11 @@ const NOT_ITEMS = `array['extra','a2ui','checkpointsChecked','${CANCEL_MARK}']`
 
 // the cases of some processes, as rows of a CTE. all: also the ones thrown away and the ones this person can't see, told apart (gone · mine)
 // old: the board doesn't show it — finished more than 30 days ago, or past the 500 that moved last (boards/service.js · mapBoard.js)
-export function basesSql(s, procs, { all = false } = {}) {
+// gone: also the one thrown away, for whoever may see it (asked on its own screen)
+export function basesSql(s, procs, { all = false, gone: thrown = false } = {}) {
   const old = (gone, moved) => (all ? gone : `(${gone}) or row_number() over (partition by d.id, (${gone}) order by ${moved} desc nulls last) > ${BOARD_MAX}`)
   const of = (kind) => { const l = procs.filter((p) => p.kind === kind); return l.length ? `unnest(${s.add(l.map((p) => (kind === 'def' ? p.key.toLowerCase() : p.key)))}::text[], ${s.add(l.map((p) => p.id))}::text[]) d(k, id)` : null }
-  const def = of('def'), map = of('map'), kst = `(now() at time zone '${ENGINE_TZ}')`, may = all ? 'true' : `not coalesce(i.is_deleted,false) and ${INVOLVED}`, told = all ? `, coalesce(i.is_deleted,false) as gone, ${INVOLVED} as mine` : ''
+  const def = of('def'), map = of('map'), kst = `(now() at time zone '${ENGINE_TZ}')`, may = all ? 'true' : thrown ? INVOLVED : `not coalesce(i.is_deleted,false) and ${INVOLVED}`, told = all ? `, coalesce(i.is_deleted,false) as gone, ${INVOLVED} as mine` : ''
   const parts = [
     def && `select i.proc_inst_id as id, d.id as process, i.proc_inst_name as name, array[i.proc_inst_id] as insts, i.proc_inst_id as inst, i.status::text = 'COMPLETED' as done, ${tz('i.start_date')} as started_at,
         case when i.status::text = 'COMPLETED' then coalesce(${tz('i.end_date')}, i.updated_at) end as ended_at, coalesce(i.updated_at, ${tz('i.start_date')}) as moved_at, i.current_activity_ids::text[] as acts,
@@ -177,9 +178,10 @@ export function valueSql(s, c, v) {
 //   ok · blank(the step left it empty) · before(the step isn't finished) · bad(it can't be read) · out(a person took it out) · na(of another process)
 // uses: [{key, column, over}] — over: {ids, states, values} what the company's tables say of the cases that have it there (coverage.js)
 // steps: null | 'now' | 'done' | 'both' (the rows of @steps) · cuts: how far back a process is counted, when it has more cases than are looked at at once
-export function relation(s, { procs, uses, rows = null, only = null, cuts = [] }) {
-  const has = (id) => uses.some((u) => u.column.id === id), fields = uses.filter((u) => u.column.field), far = uses.filter((u) => u.far), base = basesSql(s, procs)
-  const ctes = [only ? `base as materialized (select * from (${base}) b where b.id = any(${s.add(only)}::text[]))` : cuts.length ? `base as materialized (select * from (${base}) b where ${sinceSql(s, cuts)})` : `base as (${base})`, INSTS]
+// only: the ids of the cases it is narrowed to (a project, one case, what everybody in a room may see)
+export function relation(s, { procs, uses, rows = null, only = null, cuts = [], gone = false }) {
+  const has = (id) => uses.some((u) => u.column.id === id), fields = uses.filter((u) => u.column.field), far = uses.filter((u) => u.far), base = basesSql(s, procs, { gone })
+  const cut = [only && `b.id = any(${s.add(only)}::text[])`, cuts.length && sinceSql(s, cuts)].filter(Boolean), ctes = [cut.length ? `base as materialized (select * from (${base}) b where ${cut.join(' and ')})` : `base as (${base})`, INSTS]
   const needNow = rows ? rows !== 'done' : ['step', 'entered_at', 'stayed_days'].some(has)
   if (needNow || rows) ctes.push(...nowSql(s, procs))
   const by = new Map() // (process, step) → its CTE
@@ -194,7 +196,7 @@ export function relation(s, { procs, uses, rows = null, only = null, cuts = [] }
     const now = `select id, step, 'now' as state, entered_at, null::timestamptz as ended_at, person from now_`
     ctes.push(`rows_(id, step, state, entered_at, ended_at, person) as (${[rows !== 'done' && now, rows !== 'now' && done].filter(Boolean).join(' union all ')})`)
   } else if (needNow) ctes.push(`g as (select id, array_agg(step order by o nulls last, step) as steps, min(entered_at) as entered_at from now_ group by id)`)
-  const joins = [], cols = ['b.id', 'b.inst', 'b.old', 'b.name as "_name"']
+  const joins = [], cols = ['b.id', 'b.inst', 'b.old', 'b.name as "_name"', 'b.moved_at as "_moved"']
   if (rows) joins.push('join rows_ r on r.id = b.id'); else if (needNow) joins.push('left join g on g.id = b.id')
   for (const n of by.values()) joins.push(`left join ${n} on ${n}.id = b.id`)
   uses.forEach((u, i) => {
@@ -205,6 +207,7 @@ export function relation(s, { procs, uses, rows = null, only = null, cuts = [] }
     } else if (c.field) {
       const h = by.get(stepId(c.field.proc, c.field.step)), x = valueSql(s, c, `${h}.v`), p = s.add(c.field.proc)
       joins.push(`cross join lateral (select ${x.raw} as r) r${i}`, `cross join lateral (select ${x.value.replace(/\br\.r\b/g, `r${i}.r`)} as v, ${x.blank.replace(/\br\.r\b/g, `r${i}.r`)} as e) v${i}`)
+      if (u.when) cols.push(`${h}.ended_at as ${quoted(`${u.key}_at`)}`)
       const own = `case when ${h}.id is null then 'before' when v${i}.e then 'blank' when v${i}.v is null then 'bad' else 'ok' end`
       if (u.over?.ids.length) {
         joins.push(`left join unnest(${s.add(u.over.ids)}::text[], ${s.add(u.over.states)}::text[], ${s.add(u.over.values)}::text[]) o${i}(id, s, v) on o${i}.id = b.id`)
@@ -233,9 +236,15 @@ export async function counted(c, user, procs, cuts) {
   return (await c.query(`select count(*)::int as of, count(*) filter (where ${sinceSql(s, cuts)})::int as n from (${basesSql(s, procs)}) b`, s.params)).rows[0]
 }
 // what the steps of some cases say, by the same reading → Map(case → {<column id>: {st, v}})
-export async function values(c, user, procs, columns, ids) {
-  const s = start(user), uses = columns.map((column, i) => ({ key: `f${i}`, column })), rel = relation(s, { procs, uses, only: ids })
-  const { rows } = await c.query(`select s.id${uses.map((u) => `, s.${u.key}::text as ${u.key}, s.${u.key}_st as ${u.key}_st`).join('')} from ${rel} s`, s.params)
-  return new Map(rows.map((r) => [r.id, Object.fromEntries(uses.map((u) => [u.column.id, { st: r[`${u.key}_st`], v: r[u.key] }]))]))
+// (at: when the step it is written in last ended)
+export async function values(c, user, procs, columns, ids, { gone = false } = {}) {
+  const s = start(user), uses = columns.map((column, i) => ({ key: `f${i}`, column, when: true })), rel = relation(s, { procs, uses, only: ids, gone })
+  const { rows } = await c.query(`select s.id${uses.map((u) => `, s.${u.key}::text as ${u.key}, s.${u.key}_st as ${u.key}_st, s.${u.key}_at as ${u.key}_at`).join('')} from ${rel} s`, s.params)
+  return new Map(rows.map((r) => [r.id, Object.fromEntries(uses.map((u) => [u.column.id, { st: r[`${u.key}_st`], v: r[u.key], at: r[`${u.key}_at`] }]))]))
+}
+// the cases one person may see, of some processes → [{id, process, inst, name, moved, done}], the one that moved last first
+export async function casesOf(c, user, procs, { gone = false, only = null, limit = 100_000 } = {}) {
+  const s = start(user), base = basesSql(s, procs, { gone })
+  return (await c.query(`select b.id, b.process, b.inst, b.name, b.done, b.moved_at as moved, count(*) over()::int as total from (${base}) b ${only ? `where b.id = any(${s.add(only)}::text[])` : ''} order by b.moved_at desc nulls last, b.id limit ${Number(limit)}`, s.params)).rows
 }
 export const caseUrl = (inst) => `/routines/${encodeURIComponent(inst)}/work`

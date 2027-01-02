@@ -17,9 +17,6 @@ const err = (status, message, code) => Object.assign(new Error(message), { statu
 const sha1 = (s) => crypto.createHash('sha1').update(String(s)).digest('hex')
 
 // what a step writes beside its items (the composed text, an agent's title and summary, checks, the way chosen at a fork — ontology/decision.js): an item only when the definition names it
-// (the words of the engine itself, and of a step it skipped — ontology/steprule.js: no field of the step, so there is no place to ask for)
-export const SKIPPED = new Set(['skipped', 'reason', 'by', 'at']), ENGINE_WORDS = ['decision', 'decision_reason', ...SKIPPED]
-export const PLAIN_WORDS = new Set(['result', 'summary', 'title', 'checkpoints', 'mail', 'assumptions', 'checkpointCheck', 'doneCheck', 'doneChecked', 'decision', 'decision_reason'])
 // the pressed button, the model's own fields, the ticks: never items
 const NOT_ITEMS = new Set(['extra', 'a2ui', 'checkpointsChecked', 'lite_cancelled'])
 // the words a screen may not bind

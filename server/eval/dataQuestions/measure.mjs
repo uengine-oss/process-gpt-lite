@@ -20,7 +20,7 @@ const HELP = `질문 28개를 묻고 정답 · 덜 센 수 · 볼 수 없는 건
   --runs 3          질문마다 묻는 횟수
   --max-usd 3  --max-calls 2000  --max-min 90     닿으면 멈춥니다      --price 모델=입력,출력  달러/100만 토큰(여러 번. 없으면 5,25 로 넉넉히)
   --out <파일.json> 답과 시간을 모두 적습니다
-  --dry             키 없이 대본 모델로 끝까지 돕니다. 비용 0. --after 는 정답이 되는 계획을 내고(글을 읽어야 하는 질문은 뺍니다),
+  --dry             키 없이 대본 모델로 끝까지 돕니다. 비용 0. --after 는 정답이 되는 계획을 내고 글은 사실에서 찾아 답합니다,
                     --before 는 채팅의 길이 도는지만 봅니다
   --as-is           같은 물음을 그대로 다시 보냅니다. 없으면 부를 때마다 다른 줄을 붙여, 상류가 앞의 답을 다시 주지 못하게 합니다
   --verbose         제품 코드가 적는 줄도 보입니다
@@ -88,13 +88,14 @@ pg.Client.prototype.query = function (...a) {
 const busy = (rows, from, to) => { let sum = 0, last = from; for (const r of rows.filter((x) => (x.end ?? to) > from && x.at < to).sort((a, b) => a.at - b.at)) { const s = Math.max(r.at, last), e = Math.min(r.end ?? to, to); if (e > s) { sum += e - s; last = e } } return sum }
 
 const chosen = (x) => (!arg('kinds') || list(arg('kinds')).includes(x.kind)) && (!arg('ids') || list(arg('ids')).includes(x.id)) && x.bundle <= count('bundle', 3)
-let C = null, server = null, code = 1
+let C = null, server = null, code = 1, reads = null
 const accounts = []
 const results = { at: new Date().toISOString(), way: BEFORE ? 'before' : 'after', dry: DRY, model, fast, agent: agentUrl ? arg('agent-model') : null, runs: RUNS, rows: [] }
 try {
   C = await build(); plans = (await import('./dry.mjs')).plansOf(C.defs)
-  answers.fn = (await import('./dry.mjs')).script({ asking: () => asking, plans, before: BEFORE })
-  // (대본에는 글을 읽어야 하는 질문의 계획이 없다)
+  answers.fn = (await import('./dry.mjs')).script({ asking: () => asking, plans, facts: C.facts, before: BEFORE })
+  // (글을 읽어야 하는 물음은 줄에 서고, 읽는 일은 이 프로세스가 맡는다 — 서버에서는 index.js 나 workers/dataReads.js)
+  if (!BEFORE) (reads = await import('../../lib/sor/reading.js')).startReadWorker({ keepAlive: true })
   const set = questions(C).filter((x) => chosen(x) && (!DRY || BEFORE || plans[x.id] || x.expect.type === 'none')), names = C.facts.map((c) => c.name), sessions = {}
   if (!set.length) throw new Error('고른 질문이 없습니다')
   if (agentUrl) {
@@ -111,7 +112,7 @@ try {
   const { asUser } = await import('../../lib/lang.js').then((m) => ({ asUser: m.asUser || ((_, fn) => fn()) }))
   // 묻는 길 둘 → {answer} 또는 {text, handed}
   const SOR = BEFORE ? null : await import(askFile.href)
-  const scopeOf = (s) => (s.kind === 'process' ? { kind: 'process', process: s.process } : s.kind === 'case' ? { kind: 'case', case: s.case } : { kind: 'all' })
+  const scopeOf = (s) => (s.kind === 'process' ? { kind: 'process', id: s.process } : s.kind === 'case' ? { kind: 'case', id: String(s.case) } : { kind: 'all' })
   const after = async (x, user) => ({ answer: await SOR.ask(user, { text: x.text, scope: scopeOf(x.scope) }, {}) })
   // 회사 테이블의 행은 건의 이름을 적지 않는다: 줄의 링크에 있는 행 번호로 어느 건의 행인지 찾는다
   const caseNames = async (a) => {
@@ -142,13 +143,14 @@ try {
     if (proxy.stopped() && (error || !DRY)) break outer // (상한에 걸려 끊긴 회차는 세지 않는다)
     const toStand = !!got.handed && !agentUrl
     const v = error ? { verdict: 'wrong', why: `오류: ${error}`, under: false, leak: false, made: false } : toStand ? { verdict: 'agent', why: '에이전트에게 넘어감', under: false, leak: false, made: false } : BEFORE ? judgeText(x, got.text, { hidden, names }) : judge(x, a, { hidden, nameOf: await caseNames(a) })
-    const row = { id: x.id, kind: x.kind, bundle: x.bundle, who: x.who, run, text: x.text, ...v, total_ms: to - from, model_ms: busy(calls, from, to), model_calls: calls.length, tokens: calls.reduce((s, c) => s + c.in + c.out, 0), store_ms: a?.result?.store_ms ?? busy(store, from, to), wait_ms: a?.result?.waited_ms ?? null, source: a?.result?.source ?? null, first: a?.result?.first ?? null, said: a ? a.say || a.result : got.text ?? null,
+    const row = { id: x.id, kind: x.kind, bundle: x.bundle, who: x.who, run, text: x.text, ...v, total_ms: to - from, model_ms: busy(calls, from, to), model_calls: calls.length, tokens: calls.reduce((s, c) => s + c.in + c.out, 0), store_ms: a?.result?.store_ms ?? busy(store, from, to), wait_ms: a?.result?.waited_ms ?? null, source: a?.result?.source ?? null, read: a?.result?.read ? { n: a.result.read.n, total: a.result.read.total } : null, first: a?.result?.first ?? null, said: a ? a.say || a.result : got.text ?? null,
       calls: calls.map((c) => ({ ms: (c.end ?? to) - c.at, in: c.in, out: c.out, thought: c.thought, cached: c.cached, cache: c.cache, asked: c.asked, finish: c.finish, status: c.status, error: c.error, id: c.answer_id, answer: c.answer })) }
     results.rows.push(row)
     say(`${{ right: '✔', wrong: '✘', person: '?', busy: '…', agent: '→' }[row.verdict]} ${x.id} ${run}회 ${(row.total_ms / 1000).toFixed(1)}초(모델 ${(row.model_ms / 1000).toFixed(1)} · ${row.model_calls}번, 저장소 ${(row.store_ms / 1000).toFixed(2)}${row.wait_ms ? `, 기다림 ${(row.wait_ms / 1000).toFixed(1)}` : ''}) ${row.verdict === 'right' ? '' : `— ${row.why}`}`)
   }
   code = report(set)
 } catch (e) { say(proxy.clean(e.stack || e)) } finally {
+  await reads?.stopReadWorker({ graceMs: 5000 }).catch(() => {})
   if (C) {
     // (채팅이 뒤에서 남긴 것까지: 이 회사의 사람 셋의 방과 기록)
     await new Promise((r) => setTimeout(r, BEFORE ? 1500 : 0))
@@ -173,6 +175,9 @@ function report(set) {
   const ids = R.flatMap((r) => (r.calls || []).map((c) => c.id)).filter(Boolean), again = ids.length - new Set(ids).size
   if (again) say(`\n상류가 앞의 답을 다시 준 호출 ${again}번 — 회차마다 새로 잰 것이 아닙니다`)
   results.summary = { replayed: ids.length ? again : null, ...t, p50_ms: at(quick, 0.5), p95_ms: at(quick, 0.95), shaky, cost_usd: DRY ? 0 : Number(proxy.usd().toFixed(3)), model_calls: proxy.calls.length, stopped: stop || null }
+  // 글을 읽은 물음은 건마다 토큰이 얼마나 드나, 같은 물음을 계산으로 풀 때와 얼마나 다른가(design D13)
+  const read = R.filter((r) => r.read?.n), counted = R.filter((r) => r.source && !r.read), mean = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null)
+  if (read.length) { const each = mean(read.map((r) => Math.max(0, r.tokens - (mean(counted.map((x) => x.tokens)) || 0)) / r.read.n)); results.summary.read = { each, whole: mean(read.map((r) => r.tokens)), counted: mean(counted.map((r) => r.tokens)) }; say(`\n글을 읽은 물음: 한 번에 토큰 ${results.summary.read.whole}(건마다 ${each}) · 계산으로 푼 물음: 한 번에 ${results.summary.read.counted ?? '재지 않음'}`) }
   if (shaky.length) say(`\n회차마다 달랐던 물음: ${shaky.join(' · ')}`)
   say(`\n쓴 비용 어림 $${results.summary.cost_usd} · 모델 ${proxy.calls.length}번${stop ? ` · ${stop}에 닿아 멈춤` : ''}`)
   const done = R.length === set.length * RUNS && !stop, ok = t.rate !== null && t.low >= 0.9 && !t.under && !t.leak && (at(quick, 0.5) ?? 0) <= 5000 && (at(quick, 0.95) ?? 0) <= 10_000

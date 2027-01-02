@@ -2,7 +2,7 @@
 // 프로세스의 자료를 켠다 → 보드의 「＋ 신규」에 적는다 → 시작 → 다음 단계가 열려 있다 → 「데이터」의 테이블에 한 줄.
 //   F-SFF-01 (PC) 회사 지도의 프로세스        F-SFF-02 (PC) 패키지로 설치한 프로세스        F-SFF-03 (PC) 등록된 정의(양식 있음)
 //   F-SFF-04 (PC) 완료 기준: 모자란 까닭 → 고쳐서 시작 → 업무 화면에서 그대로 내기 · AI 가 답하지 못하면 직접 체크
-//   F-SFF-05 (PC) 자료를 켤 때: 제안을 기다리는 동안 · 기본 설계인 까닭과 다시 제안받기 · 이미 쌓는 프로세스는 따로, 고르면 이음을 연다
+//   F-SFF-05 (PC) 자료를 켤 때: 말로 하고 제안을 기다리는 동안 · 만들지 못한 까닭과 다시 하기 · 이미 쌓는 프로세스는 자료가 온 곳을 연다
 //   F-SFF-07 (PC) 채팅의 프로세스 카드: 시작 단추는 하나, 적은 것이 첫 단계의 결과
 //   F-SFF-06 (접이식 720 · 휴대폰 390 · 어둡게 · 영어) 같은 길, 가로로 넘치지 않고 영어에 한국어 글이 남지 않음
 // 서버 규칙은 server/test/start-first-step.integration.test.js(SF-S) · start-fills-data.integration.test.js(SF-D)가 본다.
@@ -14,6 +14,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { startStack, REPO } from '../../lib/localStack.js'
+import { keepData } from '../../lib/companyTables.js'
 import { startFakeCompletion } from '../../lib/fakeCompletion.js'
 
 const TENANT = 'sor-test-sff'
@@ -33,15 +34,18 @@ const START = ['어떤 품목인지 알 수 있다', '원하는 납기가 있다
 const boardOf = (key) => `/boards/map/${encodeURIComponent(key)}`
 
 let S, W, FC, GH, SK, LLM, SEO, GARAM, DEF
-// the model's stand-in: what it says of the criteria is each test's to set (null: no answer); a table proposal is never answered, after `slow` ms
-let judge = null, slow = 0
+// the model's stand-in: what it says of the criteria is each test's to set (null: no answer); a table proposal comes after `slow` ms, only while `offer`
+let judge = null, slow = 0, offer = false
+// what it says in the talk box, and the table it proposes: one column a field
+const talks = (a) => (a.tables && a.processes && a.text?.includes('회사 테이블로 관리해 줘') ? { kind: 'table', process: a.processes.find((p) => a.text.startsWith(p.name))?.id, why: '들어온 품목을 여러 일에서 함께 봐요.', say: '테이블을 만들게요.' }
+  : a.process && a.steps && offer ? (() => { const f = a.steps.flatMap((s) => s.fields.map((x) => ({ ...x, step: s.step }))).filter((x) => x.source !== '$case'); return { tables: [{ key: 't', name: 'items', label: '품목 접수', see: 'team', rows: 'case', title: 'c0', columns: f.map((x, i) => ({ key: `c${i}`, label: x.name, kind: 'text', sensitive: false })) }], links: f.map((x, i) => ({ step: x.step, source: x.source, table: 't', column: `c${i}` })) } })() : null)
 const says = (unmet = {}) => (a) => ({ results: a.checkpoints.map((x) => ({ i: x.i, ok: !unmet[x.c], note: unmet[x.c] || '적혀 있어요' })) })
 const startLlm = () => new Promise((ok) => {
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
     let a = {}; try { a = JSON.parse(JSON.parse(b).messages.at(-1).content) } catch { /* not a question of ours */ }
-    const out = a.checkpoints ? judge?.(a) : null
+    const out = a.checkpoints ? judge?.(a) : talks(a)
     setTimeout(() => { if (!out) { res.writeHead(400); return res.end('{}') }
-      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }] })) }, a.checkpoints ? 1500 : slow) }) })
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) }, finish_reason: 'stop' }] })) }, a.checkpoints ? 1500 : a.text ? 0 : slow) }) })
   srv.listen(0, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${srv.address().port}/v1`, close: () => new Promise((d) => { srv.closeAllConnections?.(); srv.close(d) }) }))
 })
 test.beforeAll(async () => {
@@ -93,13 +97,7 @@ const field = (box, name) => box.locator('.f, .field, label').filter({ hasText: 
 const instOf = (p) => decodeURIComponent(new URL(p.url()).pathname.split('/')[2])
 const steps = async (inst) => (await S.q('select activity_name as n, status::text as s from todolist where proc_inst_id=$1 order by start_date, status', [inst])).map((x) => `${x.n} ${x.s}`).sort()
 // an administrator turns the process's data on
-async function keep(p, name) {
-  await p.goto('/data')
-  await p.locator('[data-testid="data-first"], [data-testid="data-add"]').first().click()
-  if (await p.getByTestId('data-add-process').isVisible().catch(() => false)) await p.getByTestId('data-add-process').click()
-  await p.getByTestId('data-candidate').filter({ hasText: name }).click()
-  await expect(p.getByTestId('data-setup-go')).toBeEnabled(); await p.getByTestId('data-setup-go').click(); await expect(p.getByTestId('data-setup')).toHaveCount(0)
-}
+async function keep(p, name) { await keepData(S, SEO.token, name); await p.goto('/data') }
 const newCase = async (p, url) => { await p.goto(url); await p.getByTestId('board-request-open').click(); await expect(p.getByTestId('board-request')).toBeVisible(); return p.getByTestId('board-request') }
 const go = (sheet, name = '시작하기') => sheet.getByRole('button', { name, exact: true }).click()
 // the case it opened: the step after the first, hers to do
@@ -186,19 +184,18 @@ test('F-SFF-04 완료 기준 — 모자란 까닭을 보고 고치거나 그대�
   await go(sheet); await opened(p, '납기 검토'); await done(p)
 })
 
-test('F-SFF-05 자료 켜기 — 제안을 기다리는 동안 · 기본 설계인 까닭 · 이미 쌓는 프로세스', async ({ browser }) => {
-  const a = await open(browser, SEO, WIDE, '/data')
-  await a.getByTestId('data-add').click(); await a.getByTestId('data-add-process').click()
-  await expect(a.getByTestId('data-candidate-on').filter({ hasText: ASKED })).toHaveCount(1); await expect(a.getByTestId('data-candidate').filter({ hasText: ASKED })).toHaveCount(0); await shot(a, 'e1-pick-1280')
-  slow = 2500; await a.getByTestId('data-candidate').filter({ hasText: ITEMS }).click()
-  await expect(a.getByTestId('data-setup-wait')).toContainText('초 지났어요'); await a.waitForTimeout(1200); await shot(a, 'e2-wait-1280')
-  await expect(a.getByTestId('data-setup-short')).toBeVisible(); await shot(a, 'e3-plain-why-1280')
-  await a.getByTestId('data-setup-again').click(); await expect(a.getByTestId('data-setup-wait')).toBeVisible(); await expect(a.getByTestId('data-setup-short')).toBeVisible(); slow = 0
+test('F-SFF-05 자료 켜기 — 제안을 기다리는 동안 · 만들지 못한 까닭과 다시 하기 · 이미 쌓는 프로세스', async ({ browser }) => {
+  const a = await open(browser, SEO, WIDE, '/data'), say = async (t) => { await a.getByTestId('data-talk-input').fill(t); await a.getByTestId('data-talk-send').click() }, tables = async () => (await S.q("select count(*)::int as n from pro_sor_processes where tenant_id=$1 and binding_version > 0", [TENANT]))[0].n, was = await tables()
+  // no usable proposal: said why, nothing is made, and it can be asked again
+  slow = 3500; offer = false; await say(`${ITEMS}를 회사 테이블로 관리해 줘`)
+  await expect(a.getByTestId('data-talk-wait')).toContainText('초'); await shot(a, 'e2-wait-1280')
+  await expect(a.getByTestId('data-talk')).toContainText('아무것도 만들지 않았어요'); expect(await tables()).toBe(was); await shot(a, 'e3-no-proposal-1280')
+  slow = 0; offer = true; await a.getByTestId('data-talk-retry').click(); await expect(a.getByTestId('data-bind')).toBeVisible(); expect(await tables()).toBe(was)
   // the cases of the test before are brought in too
-  await a.getByTestId('data-setup-go').click(); await expect(a.getByTestId('data-setup')).toHaveCount(0)
+  await a.getByTestId('data-bind-go').click(); await expect(a.getByTestId('data-talk-over')).toContainText('만들었어요')
   const rows = await table(a, '품목 접수'); await expect(async () => { await a.reload(); await expect(a.getByTestId('data-row')).toHaveCount(2, { timeout: 3000 }) }).toPass({ timeout: 30_000 }); await expect(rows.filter({ hasText: '알루미늄 브래킷' })).toHaveCount(1); await shot(a, 'e4-brought-in-1280')
-  await a.goto('/data'); await a.getByTestId('data-add').click(); await a.getByTestId('data-add-process').click(); await a.getByTestId('data-candidate-on').filter({ hasText: ITEMS }).click()
-  await expect(a.getByTestId('data-setup')).toContainText('지금까지 단계'); await expect(a.getByTestId('data-setup-short')).toHaveCount(0); await shot(a, 'e5-kept-1280'); await done(a)
+  // kept already: where its columns come from, not a second proposal
+  await a.goto('/data'); await say(`${ITEMS}를 회사 테이블로 관리해 줘`); await expect(a.getByTestId('data-source')).toBeVisible(); await expect(a.getByTestId('data-source-column').first()).toContainText('단계의'); await expect(a.getByTestId('data-bind')).toHaveCount(0); await shot(a, 'e5-kept-1280'); await done(a)
 })
 
 test('F-SFF-07 채팅의 프로세스 카드 — 시작 단추는 하나, 적은 것으로 첫 단계를 끝낸다', async ({ browser }) => {

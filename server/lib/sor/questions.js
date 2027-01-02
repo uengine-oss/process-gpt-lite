@@ -14,7 +14,7 @@ export async function note(user, { said, scope = { kind: 'all' }, connection_id 
   return r.id
 }
 const MINE = 'tenant_id=$1 and user_id::text=$2', FRESH = `created_at >= now() - interval '${DAYS.questions} days'`
-const READ = `select id, said, scope, created_at as at, plan, connection_id as connection, source, whole from pro_sor_questions where ${MINE} and ${FRESH}`
+const READ = `select id, said, scope, created_at as at, plan, connection_id as connection, source, whole, read_state as reading from pro_sor_questions where ${MINE} and ${FRESH}`
 export const mine = (user) => q(`${READ} order by created_at desc, id limit 50`, [T(), String(user.id)])
 export async function one(user, id) {
   const [r] = UUID.test(String(id)) ? await q(`${READ} and id=$3`, [T(), String(user.id), id]) : []
@@ -28,6 +28,8 @@ export async function again(user, id, { source, whole, store_ms, waited_ms }) {
 export async function forget(user, id) {
   const r = UUID.test(String(id)) ? await q(`delete from pro_sor_questions where ${MINE} and id=$3 returning id`, [T(), String(user.id), id]) : []
   if (!r.length) throw AC.denied()
+  await stopReading(r)
   return { ok: true }
 }
-export async function forgetAll(user) { await q(`delete from pro_sor_questions where ${MINE}`, [T(), String(user.id)]); return { ok: true } }
+export async function forgetAll(user) { await stopReading(await q(`delete from pro_sor_questions where ${MINE} returning id`, [T(), String(user.id)])); return { ok: true } }
+const stopReading = async (rows) => (await import('./reading.js')).dropped(rows.map((r) => r.id))

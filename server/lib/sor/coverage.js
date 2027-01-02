@@ -8,19 +8,20 @@ import * as DB from './db.js'
 import * as AC from './access.js'
 import * as O from './origin.js'
 import * as SRC from './sources.js'
+import * as G from './grown.js'
 import { names } from './was.js'
 import { tableOf, columnOf, at } from './catalog.js'
-import { UUID, quoted } from './types.js'
+import { HAND, UUID, quoted } from './types.js'
 
 export const LIMITS = { cases: 100_000 }
-const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 const time = (d) => (d ? new Date(d).getTime() : 0)
 const textSql = (c, a) => (c.kind === 'file' ? `coalesce(${a}.${quoted(c.name)}->>'name', ${a}.${quoted(c.name)}->>'url')` : `${a}.${quoted(c.name)}::text`)
 // how this person may see a table: every row, the rows of their own cases, none
 const seesOf = (x, t) => AC.over(x.w, t, x.home.owns.get(t.id))
 const app = (x, fn) => DB.tx(x.home.conn, { readOnly: true }, fn)
 
-// x: {user, w, home, procs, fields, turn} — one question's own. One table beside the cases of the process that fills it
+// x: {user, w, home, procs, fields, turn, only, room, gone} — one question's own (only: the cases it is about · room: the cases everybody in the room may see · gone: a case
+// thrown away is asked about on its own screen). One table beside the cases of the process that fills it
 async function open(x, t) {
   x.opened ||= new Map()
   if (!x.opened.has(t.id)) x.opened.set(t.id, look(x, t))
@@ -33,13 +34,18 @@ async function look(x, t) {
   const steps = [...new Set(links.filter((l) => !l.source.startsWith('$row:')).map((l) => l.step))].filter((s) => proc.steps.some((y) => y.id === s))
   if (!steps.length) return null
   const { rows: units, total, last } = await x.turn((c) => O.units(c, x.user, [proc], steps, { all: true, limit: LIMITS.cases }))
+  if (x.only) units.splice(0, units.length, ...units.filter((u) => x.only.has(u.id)))
+  if (x.room) for (const u of units) if (!x.room.has(u.id)) u.mine = false
+  if (x.gone) for (const u of units) u.gone = false
   const issues = await q(`select kind, state, answer->>'take' as take, key, case_id, row_id::text as row_id, detail->>'column' as col, coalesce(detail->>'at', answered_at::text, created_at::text) as at from pro_sor_issues where process_id=$1 and table_id=$2 and kind in ('need','bad','no_row','two') and (state='open' or answer->>'take'='keep')`, [b.id, t.id])
   // (a table with a row for each time a step was done: what was closed is that one hand-in, named in the issue's key — outbox.js)
   const each = b.tables?.[t.id]?.rows === 'step', none = new Set(issues.filter((i) => i.kind === 'need' && i.take === 'keep').map((i) => (each ? String(i.key).split(':')[1] : i.case_id))), left = new Map(), two = new Set(), waits = new Map(), held = new Map() // (waits: the hand-ins of a case whose row waits for a cell that must be filled. held: a value of one hand-in that couldn't be put in → still open, or closed)
   for (const i of issues) if (['bad', 'no_row'].includes(i.kind)) held.set(`${String(i.key).split(':')[1]} ${i.col}`, i.state === 'open' ? 'bad' : 'out')
   if (each) for (const i of issues) if (i.kind === 'need' && i.state === 'open') { if (!waits.has(i.case_id)) waits.set(i.case_id, new Set()); waits.get(i.case_id).add(String(i.key).split(':')[1]) }
   for (const i of issues) if (['bad', 'no_row'].includes(i.kind) && i.take === 'keep') { const k = `${i.case_id} ${i.col}`; if (!(left.get(k) > time(i.at))) left.set(k, time(i.at)) } else if (i.kind === 'two' && i.state === 'open') two.add(`${i.case_id} ${i.col}`)
-  return { t, b, proc, links, steps, units, total, last, by: new Map(units.map((u) => [u.id, u])), none, left, two, held, waits, each, cells: new Map(), pairs: null }
+  // (a row of the gathered table this one was raised from that a person had taken out — gather.js)
+  if (!each) for (const r of await q('select id::text as id from pro_sor_queries where tenant_id = $1 and raised_to = $2', [x.home.conn.tenant_id, t.id])) for (const l of await G.rowsOut(x.home.conn, r.id)) none.add(l.case_id)
+  return { t, b, proc, links, steps, units, total: x.only ? units.length : total, last, by: new Map(units.map((u) => [u.id, u])), none, left, two, held, waits, each, cells: new Map(), pairs: null }
 }
 // the rows of the cases, with some columns as text; of the ones with an empty cell, what a person erased or emptied
 async function rowsOf(x, o, cols, hands = []) {
@@ -77,8 +83,22 @@ const inCase = (x, u) => x.mine ||= new Set(x.w.cases) // (kept once for a quest
 // ---------- a step's fields and the columns reached from a case → what query.js takes in the place of what the step says ----------
 // uses: [{key, column(field), …}] · far: [{key, path: [table, ref column, …], column}] → each with over; {two, table: is any of it from a table, cuts, all}
 // (more cases than are looked at at once: only as far back as they were looked at is counted, and that is said — an older one would be told by its step alone)
+// what people said over what the steps say (grown.js), of some fields → Map(field id → Map(case → {st, v, …})). say: Map(case → {field id: {st, v, at}}) when it was read already
+export async function corrected(x, columns, say = null) {
+  const out = new Map(columns.map((c) => [c.id, new Map()])), fields = columns.filter((c) => c.field)
+  if (!x.home.conn || x.home.down || !fields.length) return out
+  const said = await G.said(x.home.conn, fields.map((c) => c.field), say ? [...say.keys()] : null), ids = [...new Set([...said.values()].flatMap((m) => [...m.keys()]))].filter((id) => (!x.only || x.only.has(id)) && (!x.room || x.room.has(id)))
+  if (!ids.length) return out
+  const now = say || await x.turn((c) => O.values(c, x.user, x.procs.filter((p) => fields.some((f) => f.field.proc === p.id)), fields, ids, { gone: x.gone }))
+  for (const c of fields) for (const [id, mine] of said.get(G.keyOf(c.field))) {
+    // (goes to a table or a column this person may not see: that somebody put it right there isn't told, only what the step says)
+    const at = now.get(id)?.[c.id], got = at && G.over(at, mine, { open: !c.link?.c || c.seen })
+    if (got) out.get(c.id).set(id, got)
+  }
+  return out
+}
 export async function ofCases(x, uses, procs = x.procs) {
-  let two = 0, table = false
+  let two = 0, table = false, fixed = false
   const cuts = new Map(), looked = (o) => { if (o && o.total > o.units.length) cuts.set(o.t.id, { process: o.proc.id, ...o.last }) }
   for (const u of uses.filter((y) => y.column.field && y.column.link?.t && y.column.link.c)) {
     const { t, c } = u.column.link, o = await open(x, t)
@@ -98,15 +118,30 @@ export async function ofCases(x, uses, procs = x.procs) {
     }
     u.over = over
   }
+  const mine = uses.filter((y) => y.column.field && !y.far), said = await corrected(x, mine.map((u) => u.column))
+  x.said = said
+  for (const u of mine) {
+    const list = said.get(u.column.id)
+    if (!list?.size) continue
+    const over = u.over ||= { ids: [], states: [], values: [] }, had = new Map(over.ids.map((id, i) => [id, i]))
+    for (const [id, got] of list) {
+      const i = had.get(id)
+      // (the company's table has it, or it was taken out there: that is later than what was said before the table was made)
+      if (i !== undefined && (over.states[i] !== 'ok' || over.values[i] !== null)) continue
+      if (i === undefined) { over.ids.push(id); over.states.push(got.st); over.values.push(got.v) } else { over.states[i] = got.st; over.values[i] = got.v }
+      if (got.fixed) fixed = true
+      if (got.two) two++
+    }
+  }
   for (const u of uses.filter((y) => y.far)) {
     const got = await reach(x, u.path, u.column)
     looked(await open(x, tableOf(x.home.cat, u.path[0])))
     u.over = { ids: [...got.keys()], states: [...got.values()].map((v) => v.st), values: [...got.values()].map((v) => v.v ?? null) }
     table = true
   }
-  if (!cuts.size) return { two, table }
+  if (!cuts.size) return { two, table, fixed }
   const list = [...cuts.values()], all = await x.turn((c) => O.counted(c, x.user, procs, list))
-  return { two, table, cuts: list, ...(all.n < all.of ? { all } : {}) }
+  return { two, table, fixed, cuts: list, ...(all.n < all.of ? { all } : {}) }
 }
 // every column of a table for each case, the empty ones filled from the steps → Map(case → {st, v})
 async function filled(x, o, cols) {
@@ -125,10 +160,11 @@ async function filled(x, o, cols) {
     }
   }
   if (ask.size) {
-    const ids = [...new Set([...ask.values()].flatMap((s) => [...s]))], said = await x.turn((c) => O.values(c, x.user, [o.proc], [...ask.keys()], ids))
+    const ids = [...new Set([...ask.values()].flatMap((s) => [...s]))], said = await x.turn((c) => O.values(c, x.user, [o.proc], [...ask.keys()], ids, { gone: x.gone })), over = await corrected(x, [...ask.keys()], said)
+    for (const [id, m] of over) for (const [k, v] of m) said.get(k)[id] = { ...said.get(k)[id], ...v }
     for (const c of cols) for (const u of wants.get(c.id) || []) {
       const all = from.get(c.id).map((l) => ({ at: time(u.done[l.step]?.at), ...said.get(u.id)?.[O.fieldId(o.proc.id, l.step, l.source)] })).filter((y) => y.at && y.st).sort((a, b) => b.at - a.at)
-      out.get(c.id).set(u.id, all.find((y) => y.st === 'ok') || all.find((y) => y.st === 'bad') || { st: 'blank', v: null })
+      out.get(c.id).set(u.id, all.find((y) => y.st === 'ok') || all.find((y) => y.st === 'bad') || all.find((y) => y.st === 'out') || { st: 'blank', v: null })
     }
     // (a row that was picked and is not there: what was sent can't be used)
     for (const c of cols.filter((y) => y.ref)) {

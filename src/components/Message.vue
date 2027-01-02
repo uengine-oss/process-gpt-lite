@@ -65,6 +65,8 @@ import OntoTimerAskCard from './ontology/OntoTimerAskCard.vue'
 import OntoEditCard from './ontology/OntoEditCard.vue'
 import MailChips from './MailChips.vue'
 import LinkPreviews from './LinkPreviews.vue'
+// 회사 자료의 답: 건으로 가는 길과 이어서 할 것(change data-ask-anywhere)
+import DataChatAnswer from './data/DataChatAnswer.vue'
 // the evidence under an answer a browser task researched — cards and references (server lib/webEvidence.js, change web-answer-evidence)
 import EvidenceCards from './EvidenceCards.vue'
 import LocalRunCard from './LocalRunCard.vue'
@@ -509,6 +511,7 @@ onMounted(async () => {
       <!-- the words above are the summary; what the browser kept for them, as cards with their sources, under it -->
       <EvidenceCards v-if="c.evidence?.items?.length" :evidence="c.evidence" />
       <LinkPreviews v-else :text="replies ? replies.body : c.text" />
+      <DataChatAnswer v-if="c.data?.kind" :data="c.data" :me="String(meId || '')" :message="String(msg.id)" askable @again="app.send($event, msg.thread_id)" />
       <MailChips v-if="mailRefs.length" :refs="mailRefs" :event="c.mailEvent || ''" />
       <!-- 회사 프로세스 지도의 업무 에이전트: 일 정의의 점검 항목마다 지켰는지(근거는 마우스를 올리면) -->
       <ul v-if="c.checks?.length" class="checks" data-testid="onto-checks">

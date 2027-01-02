@@ -9,6 +9,7 @@ import * as DB from './db.js'
 import * as AC from './access.js'
 import * as Q from './query.js'
 import * as S from './stats.js'
+import { usesRead } from './originals.js'
 import { read, tableOf, titleOf } from './catalog.js'
 import { err } from './types.js'
 
@@ -57,7 +58,7 @@ const words = (x) => !!x && typeof x === 'object' && (typeof x.value === 'string
 const typed = (p, plan, closed = CLOSED) => p.where.some((x) => x.value !== undefined && !closed.includes(x.column?.kind)) || ['measures', 'group', 'where', 'list'].some((k) => (plan[k] || []).some((x) => words(x.calc)))
 const virtual = (id) => String(id).startsWith('@')
 
-async function open(user) {
+export async function open(user) {
   const w = await AC.who(user), cats = new Map()
   const catOf = async (id) => {
     if (!cats.has(id)) cats.set(id, id ? await (async () => { const conn = await DB.connection(id); return { conn, cat: await read(conn).catch(() => null), owns: await AC.owners(conn) } })()
@@ -86,9 +87,10 @@ async function open(user) {
   return { w, catOf, look }
 }
 const READ = `select s.* from pro_sor_queries s left join pro_sor_connections c on c.id = s.connection_id
-  where s.tenant_id=$1 and (s.connection_id is null or c.state='on') and (s.put_away_at is null or s.put_away_at > now() - make_interval(days => $2)) order by s.created_at`
-async function all(o) {
-  const get = () => q(READ, [T(), DAYS.away]), rows = await get()
+  where s.tenant_id=$1 and s.gathered = $3 and (s.connection_id is null or c.state='on') and (s.put_away_at is null or s.put_away_at > now() - make_interval(days => $2)) order by s.created_at`
+export async function all(o, { gathered = false } = {}) {
+  const get = () => q(READ, [T(), DAYS.away, gathered]), rows = await get()
+  if (gathered) return rows
   return await tidy(rows, o.catOf) ? get() : rows
 }
 // the processes that keep data, each with the tables it keeps or fills: [{id, kind, key, tables}]
@@ -127,6 +129,8 @@ export async function usedBy(user, { kind, key }) {
 export async function save(user, { name, plan, connection = null }) {
   const label = String(name || '').trim().slice(0, 60)
   if (!label) throw err(422, L('통계의 이름을 적어 주세요.', 'Give the statistic a name.'), 'name')
+  // (what was read and judged is not kept as a statistic: it would be read again at every look)
+  if (usesRead(plan)) throw err(422, L('글을 읽고 정한 답은 통계에 저장할 수 없어요. 물을 때마다 다시 읽어요.', "An answer made by reading can't be saved as a statistic. It is read again each time it is asked."), 'read')
   const got = await S.run(user, connection, plan) // (only what this person may see is kept)
   const [r] = await q('insert into pro_sor_queries (tenant_id, connection_id, name, plan, created_by) values ($1,$2,$3,$4,$5) returning id', [T(), got.connection || null, label, JSON.stringify(got.plan), user.id])
   return { id: r.id }
@@ -147,6 +151,7 @@ export async function bring(user, id) {
 export async function sweep() {
   await q('delete from pro_sor_queries where put_away_at < now() - make_interval(days => $1)', [DAYS.away])
   await q('delete from pro_sor_questions where created_at < now() - make_interval(days => $1)', [DAYS.questions])
+  await (await import('./reading.js')).clear()
 }
 // a saved one took longer than 2.5 seconds in the store: the last ten times (design D5)
 export async function slowOnce(id, plan, ms) {

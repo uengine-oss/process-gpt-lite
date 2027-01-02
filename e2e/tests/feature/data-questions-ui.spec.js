@@ -176,8 +176,8 @@ test('F-DGU-04 저장한 통계', async ({ browser }) => {
   for (const u of [`/data?tab=stats&process=${PROCS[1].id}`, `/data?process=${PROCS[1].id}`]) { await p.goto(u); await expect(p.getByTestId('data-saved')).toHaveCount(3); await expect(p.getByTestId('data-stats-only')).toContainText(PROCS[1].name); await expect(p.getByTestId('data-tab-stats')).toHaveAttribute('aria-selected', 'true'); await expect(p.getByTestId('data-hint')).toHaveCount(2); await expect(p.getByTestId('data-setup')).toHaveCount(0) }
   expect(asked('hints').at(-1).q).toBe(`?process=${PROCS[1].id}`); await shot(p, '11-process-1280')
   await p.getByTestId('data-stats-all').click(); await expect(p.getByTestId('data-saved')).toHaveCount(6); await expect(p.getByTestId('data-stats-only')).toHaveCount(0); await expect(p.getByTestId('data-hint')).toHaveCount(4)
-  // (the sheet itself is still there for whoever presses it)
-  await p.getByTestId('data-tab-map').click(); await p.getByTestId('data-process').first().click(); await expect(p.getByTestId('data-setup')).toBeVisible()
+  // (the way to where its values come from is still there; no sheet to pair fields with columns)
+  await p.getByTestId('data-tab-map').click(); await expect(p.getByTestId('data-process').first()).toBeVisible(); await expect(p.getByTestId('data-setup')).toHaveCount(0)
   await done(p)
 })
 test('F-DGU-05 말로 하기의 수도 같은 답 카드', async ({ browser }) => {

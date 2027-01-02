@@ -281,14 +281,18 @@ const REDRAFT_SYSTEM = () => L(
 - values 에는 양식의 칸 key 만 넣습니다. 고르기 칸은 보기 가운데 하나만, 숫자 칸은 숫자만.
 - 사람이 쓴 값은 고치라고 하지 않으면 그대로 둡니다.
 - 사람이 묻기만 하면 values 는 지금 값 그대로 두고 note 에 답합니다. 누가 무엇을 할 수 있는지 물으면 입력의 who_can 만 보고 답합니다.
-- 앞 단계 산출물에 없는 사실을 지어내지 않습니다. 모르면 note 에 무엇이 필요한지 말합니다.`,
+- 앞 단계 산출물에 없는 사실을 지어내지 않습니다. 모르면 note 에 무엇이 필요한지 말합니다.
+- 고쳐 달라는 말이 아니라 이 건에 적힌 값이나 몇인지를 묻는 말이면 다른 것은 적지 말고 {"question": true} 로만 답합니다. 고쳐 달라는 말과 함께 물으면 고치고 note 에 답합니다.
+- erased 에 이름이 있는 값은 관리하는 사람이 지운 것입니다. 그 값을 채워 달라거나 물으면 지워진 값이라고 note 에 말하고 채우지 않습니다. earlier_unread 가 true 이면 앞 단계 산출물을 읽지 못했다고 note 에 말합니다.`,
   `You are an agent helping a person finish one step of a business process. What the person hands in is the step's form.
 Input: the step (name, instruction, checkpoints), the form's fields (key, name, type, options), the values on screen now, the earlier steps' outputs, and what the person said.
 Change the form's values as the person says and answer only with JSON: {"values": {<field key>: value}, "note": "<one or two sentences to the person — what you changed, or the answer to their question>", "met": [<the checkpoints the values now meet, word for word>]}.
 - values holds only the form's field keys. A choice field takes one of its options only, a number field a number only.
 - Keep what the person wrote unless they ask to change it.
 - If the person only asks something, keep values as they are and answer in note. If they ask who may do what, answer from who_can in the input only.
-- Do not make up facts the earlier outputs do not have. If something is missing, say in note what is needed.`)
+- Do not make up facts the earlier outputs do not have. If something is missing, say in note what is needed.
+- If the person asks for a value written in this case, or how many, and asks for no change, answer only {"question": true}. If they ask along with a change, make the change and answer in note.
+- The values named in erased were removed by the people who manage the data. If asked for one, say in note that it was removed and do not fill it in. If earlier_unread is true, say in note that the earlier steps' outputs could not be read.`)
 
 // the earlier steps' outputs as the model reads them (the tabs' text — files by name)
 const earlierText = (history = [], max = 7000) => history.map((h) => `[${h.name}]\n${h.fields.map((f) => `${f.label}: ${f.kind === 'file' ? f.file.name : f.text.slice(0, 2500)}`).join('\n')}`).join('\n\n').slice(0, max)
@@ -328,12 +332,13 @@ export async function redraft(user, todoId, { ask = '', values = {}, surface = '
   await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: words })
   const { fields, clean } = await fieldsOf(work, surface)
   const before = { ...work.values, ...(values && typeof values === 'object' ? values : {}) }
-  const inputs = earlierText(work.history)
+  // (what the people who manage the data had taken away is not in it; not known now — the company's database can't be reached — none of it is)
+  const was = await outputsOf(user, instance, work.history, deps), inputs = earlierText(was.history)
   const payload = {
     step: { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints },
     fields: fields.map((f) => ({ key: f.key, name: f.text || f.key, type: String(f.type || 'text').replace(/-field$/, ''), ...(f.items ? { options: f.items } : {}) })),
     values: Object.fromEntries(fields.map((f) => [f.key, before[f.key] ?? ''])),
-    earlier: inputs, who_can: whoText(work), said: words,
+    earlier: inputs, ...(was.erased.length ? { erased: was.erased } : {}), ...(was.down ? { earlier_unread: true } : {}), who_can: whoText(work), said: words,
   }
   const LLM = await mod(deps, 'llm', '../llm.js')
   let out
@@ -345,12 +350,15 @@ export async function redraft(user, todoId, { ask = '', values = {}, surface = '
     await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: msg }).catch(() => {})
     throw fail(502, msg, 'model')
   }
+  // (a value asked, not a change: answered as 「질문하기」 answers it — nothing on the screen changes)
+  if (out?.question === true) { const a = await answered(user, instance, work, words, deps); return { values: before, changed: [], met: [], note: a.answer, ...(a.data ? { data: a.data } : {}) } }
   const { values: next, changed } = clean(out?.values || {}, before)
   const met = (Array.isArray(out?.met) ? out.met : []).map(String).filter((x) => work.checkpoints.includes(x))
   const label = (k) => fields.find((f) => f.key === k)?.text || k
   const note = String(out?.note || '').trim().slice(0, 1200)
   const tail = changed.length ? L(`\n\n고친 칸: ${changed.map(label).join(' · ')} — 화면의 출력에 채웠어요. 확인하고 결정해 주세요.`, `\n\nChanged: ${changed.map(label).join(' · ')} — filled into the output on screen. Check it and decide.`) : ''
-  await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: (note || L('그대로 두었어요.', 'I left it as it was.')) + tail })
+  const unread = was.down ? L('\n\n앞 단계 산출물은 지금 읽지 못해 보지 않고 고쳤어요.', "\n\nThe earlier steps' outputs couldn't be read just now, so this was changed without them.") : ''
+  await S.addMessage(user.id, instance.threadId, 'agent', 'text', { text: (note || L('그대로 두었어요.', 'I left it as it was.')) + tail + unread })
   return { values: next, changed, met, note }
 }
 
@@ -510,15 +518,19 @@ export async function feedback(user, todoId, { text = '', values = {}, surface =
 // sentences. Both lines go in the case's conversation; the answer shows where it was asked. Nothing is handed in, no draft changes.
 const ASK_SYSTEM = () => L(
   `당신은 업무 프로세스의 한 건을 함께 보는 에이전트입니다. 사람이 이 건의 지금 단계에 대해 묻습니다.
-입력: 건과 프로세스 이름, 지금 단계(이름 · 지시 · 체크포인트 · 지금 상태와 까닭 · 담당), 이 단계의 출력(초안이나 낸 값), 앞 단계들의 산출물, 그리고 물음.
+입력: 건과 프로세스 이름, 지금 단계(이름 · 지시 · 체크포인트 · 지금 상태와 까닭 · 담당), 이 단계의 출력(초안이나 낸 값), 앞 단계들의 산출물, 이 건에 이어진 회사 테이블의 행(company_rows, 이 사람이 볼 수 있는 것만), 그리고 물음.
 JSON 으로만 답하세요: {"answer": "<물음의 답 — 세 문장 안팎, 입력에 있는 사실만>"}.
 - 입력에 없는 사실을 지어내지 않습니다. 모르면 무엇을 보면 알 수 있는지 말합니다.
+- 건 수나 금액은 입력의 글에 적힌 것만 말하고 회사 전체의 수를 짐작하지 않습니다.
+- erased 에 이름이 있는 값은 관리하는 사람이 지운 것입니다. 물으면 지워진 값이라고 말합니다. earlier_unread 가 true 이면 앞 단계 산출물을 읽지 못했다고 말합니다.
 - 누가 무엇을 할 수 있는지 물으면 입력의 who_can 만 보고 답합니다.
 - 값을 고치거나 단계를 내지 않습니다. 고치게 하려면 「피드백 보내기」를 쓰라고 알려 줍니다.`,
   `You are an agent looking at one case of a business process with a person, who asks about the case's step now.
-Input: the case and process names, the step now (name, instruction, checkpoints, its state and why, who holds it), the step's output (the draft or what was handed in), the earlier steps' outputs, and the question.
+Input: the case and process names, the step now (name, instruction, checkpoints, its state and why, who holds it), the step's output (the draft or what was handed in), the earlier steps' outputs, the rows of the company's tables linked to this case (company_rows, only what this person may see), and the question.
 Answer only with JSON: {"answer": "<the answer — about three sentences, only facts the input has>"}.
 - Do not make up facts the input does not have. If you do not know, say what would tell.
+- State only counts and amounts written in the input's text; never guess one for the company.
+- The values named in erased were removed by the people who manage the data: say so if asked. If earlier_unread is true, say the earlier steps' outputs could not be read.
 - If they ask who may do what, answer from who_can in the input only.
 - You change no value and hand nothing in. To have it changed, tell them to use "Send feedback".`)
 
@@ -528,11 +540,27 @@ export async function ask(user, instId, { text = '', step = '' } = {}, deps = {}
   const { instance, work } = await workOf(user, instId, { asked: step }, deps)
   const S = await mod(deps, 'store', '../store.js')
   await S.addMessage(user.id, instance.threadId, 'user', 'text', { text: L(`질문 · ${words}`, `Question · ${words}`) })
+  return answered(user, instance, work, words, deps)
+}
+// (the company's data and a case's earlier outputs as they may be told: tests give their own — deps.sor)
+const outputsOf = async (user, instance, history, deps) => (deps.sor === null ? { history: history || [], erased: [], down: false } : (await mod(deps, 'originals', '../sor/originals.js')).outputs(user, instance.inst.proc_inst_id, history || []))
+// A question about the case: a value or a count is answered from the company's data within this case (lib/sor/ask.js — change data-ask-anywhere); anything
+// else — why it is here, what the analysis says — by the model that reads the step and the earlier outputs
+async function answered(user, instance, work, words, deps) {
+  const S = await mod(deps, 'store', '../store.js')
+  const told = deps.sor === null ? null : await (await mod(deps, 'companyData', '../companyData.js')).caseTurn({ user, instId: instance.inst.proc_inst_id, text: words, deps: { ...deps.data, ...deps.on } }).catch((e) => { console.warn('[work] company data', e.message); return null })
+  if (told) { await S.addMessage(user.id, instance.threadId, 'agent', 'text', told); return { answer: told.text, data: told.data } }
+  // (the step on the screen, handed in already: what was erased of it is not told either)
+  const own = work.output && work.step ? { own: true, activity: work.step.id, name: work.step.name, at: (await q('select end_date from todolist where id::text = $1 and tenant_id = $2', [String(work.todoId), T()]))[0]?.end_date || 0, fields: Object.keys(work.output).map((key) => ({ key, label: work.form?.fields?.find((f) => (f.key || f.id) === key)?.text || key })) } : null
+  const all = await outputsOf(user, instance, [...work.history, ...(own ? [own] : [])], deps), was = { ...all, history: all.history.filter((h) => !h.own) }
+  // (what the company's tables hold of this case, as this person may see it: with the database away, nothing)
+  const rows = deps.sor === null || was.down ? [] : await (await mod(deps, 'originals', '../sor/originals.js')).rowsOfCase?.(user, instance.inst.proc_inst_id).catch((e) => { if (e.status !== 404) console.warn('[work] company rows', e.message); return [] }) || []
+  const mine = all.history.find((h) => h.own), now = own ? Object.fromEntries(Object.entries(work.output).filter(([k]) => mine?.fields.some((f) => f.key === k))) : work.draft?.values || work.values || {}
   const payload = {
     case: instance.inst?.display_name || instance.inst?.proc_inst_name || '', process: instance.def?.name || '',
     step: work.step ? { name: work.step.name, instruction: work.step.instruction || work.step.description || '', checkpoints: work.checkpoints || [], state: work.state, why: work.reason?.code || '', holders: work.holders || [] } : null,
-    output: work.draft?.values || work.output || work.values || {},
-    earlier: earlierText(work.history || []), who_can: whoText(work), question: words,
+    output: was.down ? {} : now,
+    earlier: earlierText(was.history), ...(rows.length ? { company_rows: rows } : {}), ...(was.erased.length ? { erased: was.erased } : {}), ...(was.down ? { earlier_unread: true } : {}), who_can: whoText(work), question: words,
   }
   const LLM = await mod(deps, 'llm', '../llm.js')
   let out

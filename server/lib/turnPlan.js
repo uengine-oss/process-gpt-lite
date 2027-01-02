@@ -101,7 +101,7 @@ export function frontMessages({ text, files = [], hist = [], tasks = [], project
     // (change router-work-to-agent: a request about text shown here — 「요약해 줘」 under a memo — is work, not talk)
     // (change router-quick-knowledge-answers: a question answered from what is known — a concept, a comparison, an opinion — or by reading this
     // room's materials may be answered here too: its plan waits as well, never a flash of 「RDF 트리플 저장 구조 분석 → …」 before the answer)
-    '- talk: true only when the message can be answered right here with nothing to be done — a greeting, thanks, small talk, a question common knowledge answers, a question about a fact already shown in this conversation, a question answered from what is known (explaining a concept, comparing things, an opinion on which is better — even in a specialist field), or a question that reading this room\'s materials answers; false for how to use this app itself or facts only this company or team has, false when the person wants research, a report, sources, a file, a check outside or several steps, false for any request to do or make something (summarise, translate, tidy, put into a table, rewrite, send, look up …), however short and even about text shown in this conversation, and false for anything else.',
+    '- talk: true only when the message can be answered right here with nothing to be done — a greeting, thanks, small talk, a question common knowledge answers, a question about a fact already shown in this conversation, a question answered from what is known (explaining a concept, comparing things, an opinion on which is better — even in a specialist field), a question that reading this room\'s materials answers, or a question answered only by counting, finding or comparing the company\'s own process cases or business data (how many, which ones, how much, how long); false for how to use this app itself or other facts only this company or team has, false when the person wants research, a report, sources, a file, a check outside or several steps, false for any request to do or make something (summarise, translate, tidy, put into a table, rewrite, send, look something up outside the company\'s own cases and data …), however short and even about text shown in this conversation, and false for anything else.',
     ...(project ? [
       '- memory: true when the message states what this project is for, what it makes or a tool it uses from now on; false for one piece of work, a question or thanks.',
       // (the project's milestones are updated after such a turn — lib/projectMilestones.js afterTurn, 2026-12-06 change project-milestones)
@@ -221,6 +221,7 @@ export const viewOf = (turn) => (turn ? views.get(turn.id) || null : null)
 // stage texts (the pill and the panel's 지금)
 const STAGE = {
   reading: () => L('요청을 읽는 중', 'Reading your request'),
+  data: () => L('회사 자료에서 찾는 중', 'Looking in the company data'),
   routing: () => L('어떻게 할지 정하는 중', 'Deciding how to do it'),
   queued: () => L('앞 요청이 끝나길 기다리는 중', 'Waiting for the request ahead'),
   preparing: () => L('에이전트가 준비하는 중', 'The agent is getting ready'),
@@ -307,7 +308,8 @@ async function projectPlanOf(v) {
 // its plan waits for the handler — the router or the answer written here may answer it (answeredHere: then it is never shown); handed on, it
 // is shown with the handler line (handler). Not a flash of 「인사에 짧게 답하기 · 원하는 작업이 무엇인지 확인하기」 before the answer (change
 // router-short-answers), nor of 「RDF 트리플 저장 구조 분석 → 그래프 RAG 컨텍스트 최적화 비교 → 결론 도출」 (router-quick-knowledge-answers)
-const held = (v) => !!v.plan?.talk && !v.handler && config.llm.routerReply
+// (withheld: the company's data is being asked — lib/companyData.js: whoever answers in the end decides whether the plan is ever shown)
+const held = (v) => !!v.withheld || (!!v.plan?.talk && !v.handler && config.llm.routerReply)
 function sendPlan(v) {
   if (!v.plan || held(v)) return
   send(v, 'turn.plan', { understood: v.plan.understood, steps: v.plan.steps, handler: v.handler, tier: v.plan.tier, certainty: v.plan.certainty,
@@ -327,6 +329,20 @@ export function handler(turn, h) {
   if (!v || v.ended || v.handler?.kind === h.kind) return
   v.handler = { kind: h.kind, ...(h.skill ? { skill: h.skill } : {}), label: h.label || '' }
   if (v.plan) { sendPlan(v); logReadings(v) }
+}
+// A question for the company's data (change data-ask-anywhere): no plan while it is looked for, whichever of the two calls answered first. Answered
+// there → answeredHere; not of that data → release: the plan comes with its handler, as for any other message
+export function withhold(turn, h) {
+  const v = viewOf(turn)
+  if (!v || v.ended) return
+  v.withheld = true
+  send(v, 'turn.plan', { none: true, handler: { kind: h.kind, label: h.label || '' } })
+}
+export function release(turn) {
+  const v = viewOf(turn)
+  if (!v || v.ended || !v.withheld) return
+  v.withheld = false
+  stage(turn, 'routing')
 }
 
 // The turn resumes the run an agent's question stopped (lib/hitlResume.js): the work goes on under the plan that turn showed. The front

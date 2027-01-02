@@ -1,6 +1,6 @@
 // 회사 자료 — 「확인할 것」: 사람이 정해야 하는 것(data-architecture.md 5 · 8절). 버리는 값은 없다.
 //   two     사람이 고친 값과 단계의 값이 다름        bad      그 칸에 넣을 수 없는 값          no_row  고른 행이 없음
-//   need    꼭 채울 칸이 비어 행을 만들지 못함        same     이름이 비슷한 행이 있음          loose   이어지지 않은 칸
+//   need    꼭 채울 칸이 비어 행을 만들지 못함        same     이름이 비슷한 행이 있음          loose   이어지지 않은 칸(더 묻지 않는다. 옛 서버가 남긴 것은 보이지 않는다)
 //   no_column · no_table · not_owner · row_gone      이음이나 테이블이 달라져 넣지 못함
 import { config } from '../../config.js'
 import { q } from '../supa.js'
@@ -17,7 +17,7 @@ const T = () => config.tenantId
 export async function list(user, { process = null, table = null } = {}, given = {}) {
   const conn = await DB.home()
   if (!conn) return []
-  const rows = await q(`select i.*, p.title as process, p.proc_kind, p.proc_key from pro_sor_issues i left join pro_sor_processes p on p.id=i.process_id where i.tenant_id=$1 and i.state='open' and ($2::text is null or i.process_id::text=$2) and ($3::text is null or i.table_id=$3) order by i.created_at desc limit 500`, [T(), process, table])
+  const rows = await q(`select i.*, p.title as process, p.proc_kind, p.proc_key from pro_sor_issues i left join pro_sor_processes p on p.id=i.process_id where i.tenant_id=$1 and i.state='open' and i.kind <> 'loose' and ($2::text is null or i.process_id::text=$2) and ($3::text is null or i.table_id=$3) order by i.created_at desc limit 500`, [T(), process, table])
   if (!rows.length) return []
   const w = given.w || await AC.who(user), cat = given.cat || await read(conn), owns = await AC.owners(conn), cases = new Set(w.cases)
   const names = await namesOf([...new Set(rows.map((r) => r.detail.by).filter(Boolean))])
@@ -29,7 +29,7 @@ export async function list(user, { process = null, table = null } = {}, given = 
     // about a link: whoever keeps the process. About a row: the managers of that table, and the ones of that case who may see the table (both values
     // of a clash are shown whole to them) — being in the case opens no table that is closed to them
     const may = t ? AC.over(w, t, owns.get(t.id)) : { sees: 'none', manage }
-    if (['loose', 'no_table', 'no_column', 'not_owner'].includes(r.kind) ? !manage : !(may.manage || (cases.has(r.case_id) && may.sees !== 'none'))) continue
+    if (['no_table', 'no_column', 'not_owner'].includes(r.kind) ? !manage : !(may.manage || (cases.has(r.case_id) && may.sees !== 'none'))) continue
     const named = t && may.sees !== 'none' ? { id: t.id, label: t.label } : !t && r.detail.table ? { id: null, label: r.detail.table } : null
     const c = named?.id && r.detail.column ? columnOf(t, r.detail.column) : null
     const x = { id: r.id, kind: r.kind, case: r.case_id, at: r.detail.at || r.created_at, process: r.process, step: r.detail.stepName || r.detail.step || null, who: names[r.detail.by] || null, table: named, row: r.row_id, name: r.detail.name || null, sent: r.detail.sent ?? null, now: r.detail.now ?? null, fields: r.detail.fields || r.detail.names || [],
@@ -108,7 +108,7 @@ export async function answer(user, id, { take, value = null, vals = null, into =
     await q(`update pro_sor_issues set state='done', answered_at=now(), answered_by=$3 where tenant_id=$1 and kind='same' and state='open' and (row_id=$2 or detail->>'with'=$2::text)`, [T(), goneId, user.id])
     return { ok: true, row: keepId }
   }
-  throw err(400, L('고를 수 없는 답이에요.', 'That is not one of the answers.'), 'answer')
+  throw err(400, L('고를 수 있는 답이 아니에요. 다른 답을 골라 주세요.', 'That is not one of the answers.'), 'answer')
 }
 // one of two rows a person says are the same: everything that pointed to the other points to it, its empty cells are filled, and the other goes
 export async function mergeRows(user, conn, cat, t, { keep, gone }) {

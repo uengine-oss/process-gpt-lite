@@ -427,9 +427,9 @@ watch(() => app.activeId, () => toBottom(!props.keepTop), { immediate: true })
           </details>
           <Message v-else-if="!runs.member.has(m.id)" :msg="m" :raisable="canRaise.has(m.id)" :narrowed="!!narrowed" :pin="m.id === pinnedTask" :class="{ 'srj-hit': hitRows.has(m.id), 'srj-now': nowRow === m.id }" @connect="emit('connect')" />
           <div v-if="seen(m)" class="seen">··· 읽음</div>
-          <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
+          <TurnPlanCard v-for="t in cardsUnder(m.id)" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" @stop="stop" />
         </template>
-        <TurnPlanCard v-for="t in loose" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" />
+        <TurnPlanCard v-for="t in loose" :key="t.turnId" :turn="t" :now="now" @details="app.turnPanel = $event" @stop="stop" />
         <div v-if="draft" class="row"><div class="bubble md" :class="{ asdoc: draftIsDoc }" data-test="chat-draft" v-html="md(draft)" /></div>
       </div>
     </div>

@@ -165,7 +165,7 @@ export function compile(cat0, ops, { newId = () => crypto.randomUUID(), now = 0 
     if (op === 'set_table') {
       if (raw.label !== undefined) { const l = line(raw.label, 60); if (!l || cat.tables.some((x) => x !== t && x.label === l)) throw bad('테이블의 이름이 비었거나 이미 있어요.', "The table's name is empty or already used."); t.label = l }
       if (raw.desc !== undefined) t.desc = line(raw.desc, 300)
-      if (raw.see !== undefined) { if (!['team', 'case', 'roles', 'managers'].includes(raw.see)) throw bad('보는 사람을 다시 골라 주세요.', 'Choose who can see it.'); t.see = raw.see }
+      if (raw.see !== undefined) { if (!['team', 'case', 'roles', 'managers'].includes(raw.see)) throw bad('볼 수 있는 사람을 골라 주세요.', 'Choose who can see it.'); t.see = raw.see }
       if (raw.roles !== undefined) t.roles = rolesOf(raw.roles)
       if (raw.title !== undefined) t.title = column(t, raw.title).id
       comment(t); note(`「${t.label}」의 이름표 · 설명 · 보는 사람을 바꿔요`, `Change the label, description or who can see "${t.label}"`); continue

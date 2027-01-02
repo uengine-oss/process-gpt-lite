@@ -10,14 +10,14 @@ import * as DB from './db.js'
 import { read, own, tableOf, at, tableComment, columnComment } from './catalog.js'
 import { compile } from './plan.js'
 import { trackSql } from './provision.js'
-import { kept } from './kept.js'
-import { mark, marks, way, rowsSql } from './past.js'
+import { kept, placeOf } from './kept.js'
+import { mark, marks, way, rowsSql, shapes } from './past.js'
 import { err, quoted, literal, isNumeric } from './types.js'
 
 export const KEEP = { days: 30, changes: 20, daily: 7, past: 7, bytes: () => Number(process.env.PRO_SOR_BACKUP_MAX_MB || 2048) * 1024 * 1024 }
 const sha = (x) => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const example = (list, col) => { const eg = (list || []).filter((x) => x !== null).slice(0, 3).map((x) => String(x).slice(0, 30)); return eg.length && !col?.sensitive ? L(` (예: ${eg.join(', ')})`, ` (e.g. ${eg.join(', ')})`) : '' }
-const structureOf = (t) => ({ id: t.id, name: t.name, label: t.label, desc: t.desc, see: t.see, roles: t.roles, title: t.title, key: t.key, rows: t.rows, columns: t.columns, indexes: t.indexes, checks: t.checks, logged: t.logged })
+export const structureOf = (t) => ({ id: t.id, name: t.name, label: t.label, desc: t.desc, see: t.see, roles: t.roles, title: t.title, key: t.key, rows: t.rows, columns: t.columns, indexes: t.indexes, checks: t.checks, logged: t.logged })
 
 // how much is in each table and what it adds up to: rows, the sum of every number, and a print of every column by row — a sum alone does not see
 // two rows that swapped their values
@@ -38,12 +38,12 @@ async function run(c, cat, plan) {
   }
   return found
 }
-async function backUp(c, conn, cat, tables, { change = null, kind }) { // (locked before by a change: every line up to seq is in the copy)
+export async function backUp(c, conn, cat, tables, { change = null, kind }) { // (locked before by a change: every line up to seq is in the copy)
   const sys = quoted(DB.sysOf(conn)), out = []
   const { rows: [{ seq }] } = await c.query(`select coalesce(max(seq), 0)::text as seq from ${sys}.log`)
   for (const t of tables) {
     const copy = `b_${crypto.randomBytes(6).toString('hex')}`
-    await c.query(`create table ${sys}.${quoted(copy)} as table ${at(cat, t)}`)
+    await c.query(`create table ${sys}.${quoted(copy)} as select a.* from ${quoted(placeOf(conn, t))}.${quoted(t.name)} a where ${kept(t).where || 'true'}`)
     const { rows: [b] } = await c.query(`insert into ${sys}.backups (change_id, kind, table_id, table_name, copy, rows, bytes, structure, log_seq)
       select $1, $2, $3, $4, $5, (select count(*) from ${sys}.${quoted(copy)}), pg_total_relation_size(${literal(`${sys}.${quoted(copy)}`)}::regclass), $6, $7 returning id, rows::int as rows, bytes::text as bytes`,
     [change, kind, t.id, t.name, copy, JSON.stringify(structureOf(t)), seq])
@@ -53,8 +53,8 @@ async function backUp(c, conn, cat, tables, { change = null, kind }) { // (locke
 }
 // the plan as it is kept once it is done: the names somebody matched are the company's data, and stay in its tables only
 export const forRecord = (ops) => ops.map((o) => (o.op === 'merge_text' ? { ...o, matches: (o.matches || []).length } : o))
-const shut = (e) => { if (e?.status) return e; const x = err(422, L(`바꾸지 않았어요. 데이터베이스가 거절했어요: ${String(e.message).slice(0, 200)}`, `Nothing was changed. The database refused: ${String(e.message).slice(0, 200)}`), 'refused'); x.cause = e; return ['55P03', '40P01'].includes(e.code) ? e : x }
-const OPTS = { role: 'own', statementMs: DB.LIMITS.changeMs }
+export const shut = (e) => { if (e?.status) return e; const x = err(422, L(`바꾸지 않았어요. 데이터베이스가 거절했어요: ${String(e.message).slice(0, 200)}`, `Nothing was changed. The database refused: ${String(e.message).slice(0, 200)}`), 'refused'); x.cause = e; return ['55P03', '40P01'].includes(e.code) ? e : x }
+export const OPTS = { role: 'own', statementMs: DB.LIMITS.changeMs }
 class Back extends Error {}
 
 export async function preview(conn, ops, more = {}) {
@@ -264,8 +264,8 @@ export async function daily(conn, { copies = true, now = false } = {}) {
     if (!now && last.at && (Date.now() - new Date(last.at).getTime() < 20 * 3600_000 || last.seq === last.now)) return { made: 0 }
     const day = await mark(c, conn, { copied: copies })
     if (!copies) return { made: 0, marked: day.id }
-    const cat = await read(conn, c)
-    const { backups } = await backUp(c, conn, cat, cat.tables.filter(kept), { kind: 'daily', change: day.id })
+    const cat = await read(conn, c), values = (await shapes(c, conn)).filter((t) => t.id === '@values')
+    const { backups } = await backUp(c, conn, cat, [...cat.tables.filter(kept), ...values], { kind: 'daily', change: day.id })
     return { made: backups.length, marked: day.id, bytes: backups.reduce((a, b) => a + Number(b.bytes), 0) }
   }))
 }

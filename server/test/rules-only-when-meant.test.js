@@ -33,7 +33,7 @@ const src = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
 
 test('RW-U-01 도구: pgpt-team 에 ask_teammate 와 함께, 설명은 스킬의 글(한 · 영) — 회사 사본에 없으면 번들 글, 녹화 문장은 없다', async () => {
   const ko = await team.tools('ko')
-  assert.deepEqual(ko.map((t) => t.name), ['ask_teammate', 'project_principle_add'], '이미 모든 회사의 공통 도구 목록에 있는 서버에')
+  assert.deepEqual(ko.map((t) => t.name), ['ask_teammate', 'project_principle_add', 'company_data_ask'], '이미 모든 회사의 공통 도구 목록에 있는 서버에')
   const tool = ko[1]
   assert.equal(tool.description, bundled.prompts.tool, '설명은 skills/project-plan/prompts/tool.md')
   assert.deepEqual(tool.inputSchema.required, ['text', 'why'])

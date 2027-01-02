@@ -1,6 +1,8 @@
 // 회사 자료 — 열의 종류(사람의 말)와 DB 의 타입, 값을 그 종류로 읽기. DB 를 모르는 순수 함수만 있다(data-architecture.md 6절).
 import { isEn } from '../lang.js'
 
+// how a value came to be there when a person wrote it (the log's via), not a step
+export const HAND = new Set(['hand', 'sheet', 'import', 'direct', 'merge'])
 export const err = (status, message, code, more) => Object.assign(new Error(message), { status, code, ...more })
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // kind → the column's type. A money column says its currency (unit), or which column holds it (currency_by)

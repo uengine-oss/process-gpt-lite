@@ -24,8 +24,10 @@ async function fanout(userId, threadId, type, data) {
   const a = threadId ? await audienceOf(threadId).catch(() => null) : null
   if (a?.kind !== 'project') return emit(userId, type, data)
   const hidden = (id) => type === 'message' && data?.content?.private && !privateSeenBy(data.content, id)
-  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) if (!hidden(id)) emit(id, type, type === 'thread' && id !== a.owner ? memberView(data) : type === 'message' ? ownBits(data, id) : data)
+  for (const id of recipients({ actor: userId, owner: a.owner, members: a.members })) if (!hidden(id)) emit(id, type, type === 'thread' && id !== a.owner ? memberView(data) : type === 'message' ? seenBy(ownBits(data, id), id) : data)
 }
+// (what an answer from the company data says of its asker's own rights — there is more they may see beyond the room — is for them alone: lib/companyData.js)
+const seenBy = (m, id) => { const d = m?.content?.data; if (!d?.more || !d.asker || String(d.asker) === String(id)) return m; const { more, ...rest } = d; return { ...m, content: { ...m.content, data: rest } } }
 export { fanout as emitToRoom }
 
 // 배우기의 물음과 배운 방식의 이름 (change learn-from-raised-model): only for the person whose work it was (content.way.by, else content.raise.by)
@@ -89,7 +91,7 @@ export async function setThreadStatus(userId, threadId, status) {
 // lib/projectNote.js), and never someone else's private card — their own mail attachment, a page their browser task printed (lib/privateStore.js)
 export async function roomRows(threadId, viewerId) {
   const rows = await q(`select * from pro_messages where thread_id=$1 and kind <> 'note' order by created_at`, [threadId])
-  return rows.filter((m) => !m.content?.private || privateSeenBy(m.content, viewerId)).map((m) => ownBits(m, viewerId))
+  return rows.filter((m) => !m.content?.private || privateSeenBy(m.content, viewerId)).map((m) => seenBy(ownBits(m, viewerId), viewerId))
 }
 
 // Where a private card of this person's goes (their own mail attachment, a page their browser task printed — lib/privateStore.js): the room
