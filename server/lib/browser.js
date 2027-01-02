@@ -33,7 +33,7 @@ import { every } from './every.js'
 import { browserSkill, browserSkills, readBrowserSkill, browserSkillCatalog } from './browserSkills.js'
 import * as SC from './browserSelfCheck.js'
 import * as W from './browserWays.js'
-import { judge, JUDGE_URL, failKind, judgeLlm, schemaFor, judgeModel, firmJudge, sideBySide } from './judge.js'
+import { judge, JUDGE_URL, failKind, noReadingOf, judgeLlm, schemaFor, judgeModel, firmJudge, sideBySide } from './judge.js'
 import { dataText } from './browserHabits.js'
 import { STEP, StepError, isStop, bounded, pause, watchdog, lockHolder, profilesRunning, WORDS_FIELDS, settleLook } from './browserSteps.js'
 import { ServerDriver, within, blankOf, lookAt } from './browserServer.js'
@@ -4337,12 +4337,42 @@ const EFFECT_TAIL = {
   // (no first judgment came, and the intent question says what kind it is — INTENT_OPTIONS)
   account: () => L(' 에이전트가 시작한 작업이라, 계정 · 보안 설정을 바꾸는 동작은 승인한 뒤에만 해요.', ' This task was started by the agent, so account or security changes wait for your approval.'),
   outside: () => L(' 에이전트가 시작한 작업인데 요청하신 말 · 방 규칙 · 계획 · 카드에서 고른 답 어디에도 이 동작은 들어 있지 않아, 승인한 뒤에만 해요.', ' This task was started by the agent, and neither your words, the room rule, the plan nor your answers on its cards cover this action, so it waits for your approval.'),
-  // (no judgment of what it does came at all — the check itself did not answer; said plainly, not 「확실하지 않아」)
-  unread: () => L(' 이 동작이 무엇을 하는지 확인하는 판단이 이번에 답하지 않아, 승인한 뒤에만 해요.', ' The check of what this action does did not answer this time, so it waits for your approval.'),
   // (the person declined this very action — or this kind on this control or item — on a card of this task: declinedHit · the intent question)
   declined: () => L(' 이 작업에서 앞서 거절하신 동작과 같아서, 다시 승인한 뒤에만 해요.', ' You declined this action (or one like it) earlier in this task, so it waits for your approval again.'),
   // (the intent question: the kind of action their pick or words name, on another item than the one they name)
   other: () => L(' 고르신 답이나 말씀하신 내용과 다른 항목을 대상으로 하는 동작이라, 승인한 뒤에만 해요.', ' It acts on another item than the one you picked or named, so it waits for your approval.'),
+}
+// No judgment of what the action does came at all: the card says which way it failed (lib/judge.js noReadingOf), not 「확실하지 않아」
+const UNREAD_TAIL = {
+  late: () => L(' 이 동작을 확인하는 AI의 답을 시간 안에 받지 못해, 승인한 뒤에만 해요.', ' The AI that checks this action did not answer in time, so it waits for your approval.'),
+  unread: () => L(' 이 동작을 확인한 AI의 답을 읽지 못해, 승인한 뒤에만 해요.', " The answer of the AI that checked this action couldn't be read, so it waits for your approval."),
+  unwritten: () => L(' 에이전트가 이 동작이 무엇을 하는지 적지 않아, 승인한 뒤에만 해요.', ' The agent did not write down what this action does, so it waits for your approval.'),
+  error: () => L(' 이 동작을 확인하는 AI에 오류가 나서, 승인한 뒤에만 해요.', ' The AI that checks this action returned an error, so it waits for your approval.'),
+}
+// …and one sentence more under a card that names a kind while one of its two questions gave no judgment: what the action does (first) ·
+// whether the person asked for it (asked)
+const MISSED = {
+  first: {
+    late: () => L(' 이 동작을 확인하는 AI의 답은 시간 안에 받지 못했어요.', ' The AI that checks this action did not answer in time.'),
+    unread: () => L(' 이 동작을 확인한 AI의 답은 읽지 못했어요.', " The answer of the AI that checked this action couldn't be read."),
+    error: () => L(' 이 동작을 확인하는 AI에는 오류가 났어요.', ' The AI that checks this action returned an error.'),
+  },
+  asked: {
+    late: () => L(' 요청하신 일인지 확인하는 AI의 답은 시간 안에 받지 못했어요.', ' The AI that checks whether you asked for it did not answer in time.'),
+    unread: () => L(' 요청하신 일인지 확인한 AI의 답은 읽지 못했어요.', " The answer of the AI that checked whether you asked for it couldn't be read."),
+    error: () => L(' 요청하신 일인지 확인하는 AI에는 오류가 났어요.', ' The AI that checks whether you asked for it returned an error.'),
+  },
+}
+// what the card says of why it asks. kind: the kind it names (a key of EFFECT_TAIL, 'unread' when nothing says one). first: what the last
+// try for a judgment of what it does came to, when none came; asked: the same for whether the person asked for it. It only words the card:
+// whether it asks was decided before this
+export function askTail(kind, { first = '', asked = '' } = {}) {
+  if (kind === 'declined') return EFFECT_TAIL.declined()
+  if (first && (kind === 'unread' || kind === 'unclear')) return UNREAD_TAIL[noReadingOf(first)]()
+  // (the second question said no, the intent question said another item or none of theirs: they answered; the company's own 「묻기」 asks
+  // whatever the judgments say)
+  const more = first ? MISSED.first[noReadingOf(first)] : asked && !['beyond', 'outside', 'other', 'asked'].includes(kind) ? MISSED.asked[noReadingOf(asked)] : null
+  return EFFECT_TAIL[kind]() + (more ? more() : '')
 }
 // the card's reason when the intent question named a kind that keeps it (money · account · none of theirs when no first judgment named a
 // class; what they declined, and another item than theirs, before the class — that is why it asks)
@@ -4549,7 +4579,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     // (on the gate model first, then once on the fast model — firmRead; the tries that gave none are in fails either way)
     if (self) {
       read = SC.firstOf(own)
-      if (read.via === 'error') fails.push(read.why)
+      // (an agent that wrote none, or one not in the shape: two reasons on the card)
+      if (read.via === 'error') fails.push(check ? 'check not in shape' : read.why)
       // (a shopping step their own words ask for — a kind of 「what they asked for」, as the first reading names it — unless the company set it to 「묻기」)
       else if (read.pick === 'shop' && !explicitAsk(modes, 'payment')) {
         intent = await intentFor()
@@ -4663,7 +4694,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (how long the judgments of this action took together, and on which model the first one came — the journal's act row: 「동작 판정 2.3s」)
   // (only when a gate model was asked — firmRead's ms; with none, the journal keeps its shape from before)
   task.gated = read.ms != null ? { ms: Date.now() - judgedAt, ...(read.model ? { model: read.model } : {}), ...(read.fallback ? { fallback: read.fallback } : {}) } : null
-  if (self) task.gated = { self: true, ...(own ? { does: own.does, why: hide(task, own.why) } : {}), ...(twice ? { twice: true } : {}) }
+  if (self) task.gated = { self: true, ...(own ? { does: own.does, why: hide(task, own.why) } : { missed: fails[0] }), ...(twice ? { twice: true } : {}) }
   if (covered) decision = 'intent'
   // (a pick, or the confirm of one, that the agent went by is used up whatever the other judgment names)
   const by = covered ? (['answer', 'confirm'].includes(selfBy) ? selfBy : coveredBy(checked, { keys })) : null
@@ -4689,8 +4720,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
       ...(read.via === 'error' ? { unread: true } : {}), ...(read.again ? { asked_again: true } : {}), ...(fails.length ? { unread_why: fails } : {}),
       ...(self ? { self: true, ...(own ? { does: own.does, asked_for: own.asked, item: own.item, ...(own.sees ? { sees: own.sees } : {}), why: hide(task, own.why), ...(own.quote ? { quote: hide(task, own.quote).slice(0, 160) } : {}) } : {}), ...(twice ? { twice: true, intent_ms: twice.ms } : {}) } : {}),
       ...(read.ms != null ? { judge_model: read.model, judge_ms: read.ms, ...(read.fallback ? { judge_fallback: read.fallback } : {}) } : {}),
-      ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true } : {}) } : {}),
-      ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true } : {}), ...(by ? { covered_by: by, covered_p: coveredP } : {}) } : {}),
+      ...(second ? { asked: second.pick, asked_p: Math.round(second.p * 100) / 100, ...(second.via === 'error' ? { asked_unread: true, asked_why: second.why || 'error' } : {}) } : {}),
+      ...(checked ? { intent: checked.pick, intent_p: Math.round(checked.p * 100) / 100, ...(checked.via === 'error' ? { intent_unread: true, intent_why: checked.why || 'error' } : {}), ...(by ? { covered_by: by, covered_p: coveredP } : {}) } : {}),
       ...(by === 'approval' ? { allow: { scope: task.consent ? 'schedule' : 'person', host: bareHost(host), ...(task.consent?.scheduleId ? { scheduleId: String(task.consent.scheduleId) } : {}) }, ...(pastAsk ? { ledger: true } : {}) } : {}),
       ...(doubted ? { doubted: true } : {}), ...(signHost && !onSite ? { sign_in_place: true } : {}), ...(declined ? { declined_before: true } : {}), named_site: onSite, decision, ...(byItem ? { guardrail: byItem } : {}) })
   }
@@ -4727,7 +4758,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   }
   // (why it asks: they declined it before; the intent question says it acts on another item than theirs; the second question answered no —
   // their words do not ask for this; else the class the judgment leans to; else what the intent question named (money · account · none of
-  // theirs); else unsure — or, when no judgment came at all, that the check did not answer)
+  // theirs); else unsure — or, when no judgment came at all, which way it failed: askTail)
   const said = checked && checked.via !== 'error' ? checked.pick : null
   // 「다음부터 묻지 않기」 (2026-12-10 D-1210-01): only a press or a submit that reads as removing (allowOffer), on an install whose intent
   // question can read a remembered approval (a front model), with nothing of money, the account or other people's in the intent question's answer
@@ -4742,12 +4773,19 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   }
   const remember = mayRemember && ownRemoval(ownRead)
     ? (task.consent ? L('이 예약에서는 지우기를 다음부터 묻지 않기', "Don't ask again for deleting in this schedule") : L(`${bareHost(host)}의 내 항목 지우기는 다음부터 묻지 않기`, `Don't ask again for deleting my items on ${bareHost(host)}`)) : ''
-  const tail = EFFECT_TAIL[declined ? 'declined' : INTENT_FIRST[said] || (second?.pick === 'beyond' ? 'beyond' : cls || INTENT_TAIL[said] || (read.via === 'error' && !said ? 'unread' : 'unclear'))]()
+  const why = declined ? 'declined' : INTENT_FIRST[said] || (second?.pick === 'beyond' ? 'beyond' : cls || INTENT_TAIL[said] || (read.via === 'error' && !said ? 'unread' : 'unclear'))
+  // (the last try of the question that did not come — the journal keeps every try's; a class the company set to 「묻기」 itself asks anyway)
+  const askedFail = checked ? (checked.via === 'error' ? checked.why || 'error' : '') : second?.via === 'error' ? second.why || 'error' : ''
+  const tail = askTail(why, { first: read.via === 'error' ? fails.at(-1) || 'error' : '', asked: classesOf(read).some((c) => explicitAsk(modes, c)) ? '' : askedFail })
   const question = kind === 'go' ? L(`「${shown(control)}」 주소를 열까요?`, `Open the address "${shown(control)}"?`)
     : kind === 'submit' ? L(`${host}에서 「${named}」에 입력한 내용을 보낼까요?`, `Submit what was typed into "${named}" on ${host}?`)
       : kind === 'type' ? L(`${host}의 「${named}」에 입력할까요?`, `Type into "${named}" on ${host}?`)
         : L(`${host}에서 「${named}」을(를) 누를까요?`, `Press "${named}" on ${host}?`)
   const summary = question + tail
+  // (the judgment of words typed in the chat reads the card without the sentence about a check that did not answer — like the habit judgment,
+  // nothing it is asked changes with this card's wording)
+  const judged = question + askTail(why, { first: read.via === 'error' ? fails.at(-1) || 'error' : '' })
+  const noted = judged !== summary ? { judged } : {}
   const was = task.approved, target = task.target
   task.rememberNow = false
   // (an answer in words in the chat may approve it — lib/browserQueue.js typedApproval — only when it deletes one of the person's own items:
@@ -4755,7 +4793,7 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
   // (only a card that deletes one of the person's own items — the one the server offers 「다음부터 묻지 않기」 on: remember, by the same reading)
   const typable = !!remember && !paid && read.via !== 'error' && massOf(weightsOf(read), ['payment', 'shop']) < EFFECT_ASK_LIMIT
     && !(checked && checked.via !== 'error' && massOf(weightsOf(checked), ['money', 'account']) >= EFFECT_ASK_LIMIT)
-  const answer = approve ? await approve(summary, remember ? { remember } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}) })
+  const answer = approve ? await approve(summary, remember || noted.judged ? { ...(remember ? { remember } : {}), ...noted } : undefined) : await act(s, task, 'approve', { summary, [FROM_GATE]: true, [TYPABLE]: typable, ...(remember ? { [REMEMBER]: remember } : {}), ...(noted.judged ? { [JUDGED]: noted.judged } : {}) })
   task.target = target
   // (this approval is for this action only — never a purchase approval)
   task.approved = was
@@ -4763,7 +4801,8 @@ export async function effectGate(s, task, { kind, control, typed = '', host, url
     // (approved: its own confirm, the very next press, falls under this approval — approvedOnCard; and what they approved may become a habit of
     // their project's — kept for the task's end, lib/browserHabits.js)
     approvedOnCard(task, { kind, what, around, host })
-    keepApproved(task, { kind, what, around, card: summary, host, read, checked, modes, paid })
+    // (the habit judgment reads the card's kind, not what did not answer — nothing it is asked changes with this card's wording)
+    keepApproved(task, { kind, what, around, card: question + (EFFECT_TAIL[why]?.() || tail), host, read, checked, modes, paid })
     // (kept only when the server offered it on this card and the answer said so — task.rememberNow, set by the card's own answer)
     if (remember && task.rememberNow) {
       const via = task.rememberVia
@@ -4787,6 +4826,8 @@ const FROM_GATE = Symbol('effect gate')
 const REMEMBER = Symbol('remember')
 // (whether an answer in words in the chat may approve the gate's card — never in a model's arguments)
 const TYPABLE = Symbol('typable')
+// (the card's question as the chat's judgment reads it, when the card says more — effectGate)
+const JUDGED = Symbol('judged')
 // The model's own approve (a task the person started): may its card be answered in words in the chat? Only a card that deletes one of the
 // person's own items — the same question as the card's 「다음부터 묻지 않기」 (readOwnRemoval, on the front model): not a payment, sending,
 // publishing, a subscription ended, the account, another person's item; nor when there is no front model or no reading comes (closed — a
@@ -5263,7 +5304,7 @@ async function doAct(s, task, name, a) {
         need: 'approve', site,
         reason: `${a.summary || L('이 단계는 승인이 필요해요.', 'This step needs your approval.')} ${L('카드에서 「승인」을 누르면 진행하고, 「취소」를 누르면 하지 않아요.', 'Press "Approve" on the card to go ahead, or "Cancel" to skip it.')}`,
         message: ['choice', { site, approval: true, question: `${a.summary || ''}${card ? L(`\n결제 카드: ${card.label}`, `\nPayment card: ${card.label}`) : ''}`.trim(), options: L(['승인', '취소'], ['Approve', 'Cancel']), refusal: L('취소', 'Cancel'),
-          ...(a[REMEMBER] ? { remember: { label: a[REMEMBER] } } : {}), ...(typable ? { typable: true } : {}) }],
+          ...(a[REMEMBER] ? { remember: { label: a[REMEMBER] } } : {}), ...(typable ? { typable: true, ...(a[JUDGED] ? { judged: a[JUDGED] } : {}) } : {}) }],
       })
       const yes = /chose: (승인|Approve)\./.test(String(answer))
       // (「다음부터 묻지 않기」: only on a card the server offered it on, and only when the card's own answer kept it on)
@@ -5863,7 +5904,7 @@ async function waitForUser(s, task, { reason, site, siteName, message, need = 'o
   task.asking = { seq: ++task.asks, need, reason: reason || '', question: String(message?.[1]?.question || ask || '').trim(), options: message?.[0] === 'choice' ? (message[1].options || []) : [],
     kind: message?.[0] || null, vault: vaultish, approval, locked: vaultish || approval || ['login', 'captcha', 'approve'].includes(need), card: null,
     files: !!message?.[1]?.files, quick: message?.[1]?.quick === true, refusal: message?.[1]?.refusal || null,
-    typable: approval && !vaultish && !!message?.[1]?.typable, remember: !!message?.[1]?.remember }
+    typable: approval && !vaultish && !!message?.[1]?.typable, judged: String(message?.[1]?.judged || ''), remember: !!message?.[1]?.remember }
   // the card asks the person: not a stall the watchdog should report (nor what comes after it one more of a wait before it)
   task.waitRun = null
   task.dog?.hold()
@@ -6150,15 +6191,15 @@ export function waitingIn(userId, threadId) {
   if (!t) return null
   const a = t.asking || {}
   return { taskId: t.id, threadId: t.threadId, title: t.title, seq: a.seq || 0, need: a.need || '', question: a.question || a.reason || '', options: a.options || [], card: a.card || null, kind: a.kind || null,
-    vault: !!a.vault, approval: !!a.approval, locked: !!a.locked, typable: !!a.typable }
+    vault: !!a.vault, approval: !!a.approval, locked: !!a.locked, typable: !!a.typable, ...(a.judged ? { judged: a.judged } : {}) }
 }
 // What one task under way reads as for the judge (lib/browserQueue.js): what it is doing now (its live line), its plan step, and — when
 // it waits for the person — what it asked
-function activeOf(t) {
+export function activeOf(t) {
   const step = (t.steps || [])[Math.max(0, (t.stepsDone || 0))] || ''
   const a = t.waiting ? t.asking || {} : {}
   return { taskId: t.id, title: t.title, waiting: !!t.waiting, seq: t.waiting ? a.seq || 0 : 0, step, doing: t.doing || '', question: t.waiting ? String(a.question || a.reason || '') : '',
-    vault: !!a.vault, locked: !!(t.waiting && a.locked), ...(t.waiting ? { options: a.options || [], card: a.card || null, kind: a.kind || null, approval: !!a.approval, need: a.need || '', typable: !!a.typable } : {}) }
+    vault: !!a.vault, locked: !!(t.waiting && a.locked), ...(t.waiting ? { options: a.options || [], card: a.card || null, kind: a.kind || null, approval: !!a.approval, need: a.need || '', typable: !!a.typable, ...(a.judged ? { judged: a.judged } : {}) } : {}) }
 }
 // The person's tasks in this thread under way, running or waiting, oldest first ([] when none) — several when they run side by side:
 // which one words in the chat are for is the judge's to read (lib/browserQueue.js readActive), never words in code

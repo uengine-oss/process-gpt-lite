@@ -13,7 +13,7 @@
 //   BI-U-05 돈 · 계정 · 보안: 결제 · 장보기로 기울면 묻지 않고 카드, 의도 판정이 돈 · 계정이면 그 까닭의 카드 — 말로 정확히 시킨 것은 「asked」로
 //   BI-U-06 회사 가드레일: 「사람이 시킨 동작」이 묻기거나 막아 둔 갈래가 있거나, 회사가 직접 「묻기」로 둔 갈래면 묻지 않는다 — 카탈로그의 기본
 //           「묻기」는 의도 판정이 묻는다(approvalPolicy 의 explicit: 사람이 저장한 행 · 이 사이트에 둔 범위, 읽지 못하면 모두)
-//   BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 번 — 포함하면 카드 없이, 그것도 오지 않으면 「답하지 않아」 카드 · 사람의 것이 없으면
+//   BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 번 — 포함하면 카드 없이, 그것도 오지 않으면 답하지 못한 이유를 적은 카드 · 사람의 것이 없으면
 //           예전처럼 같은 질문을 한 번 더
 //   BI-U-08 기준: 포함 쪽 보기의 합이 0.7 이상(2026-12-04 운영 뒤 — 처음엔 하나가 혼자) · 돈 · 계정 · 거절한 것 · 다른 항목 · 그 밖 합 0.15 미만, 내놓지 않은 보기는
 //           세지 않는다 — 모델이 실제로 주는 답(보기마다 확률)을 lib/judge.js 로 읽어서: 하나라도 빠지거나 숫자가 아니면 판정이 아니다(카드)
@@ -50,7 +50,7 @@
 // 빠른 모델의 판정 15% 가 생각만 하다 잘림 · 30% 8초 이상):
 //   BI-U-28 동작의 첫 판정은 앞단 모델에 보기마다 확률로(구조화 출력) — 소스 추가는 그 한 번으로 카드 없이, 빠른 모델은 묻지 않는다
 //   BI-U-29 앞단 모델이 답하지 않으면 빠른 모델에 예전처럼 한 번 — 그 답으로 결정, 기록에 「받침」
-//   BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 「답하지 않아」 카드
+//   BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 답하지 못한 이유를 적은 카드
 //   BI-U-31 고르는 법: 기본은 앞단 모델(빠른 모델과 다를 때), PRO_EFFECT_JUDGE_MODEL=fast 면 예전처럼 빠른 모델만 · 이름을 주면 그 모델
 //   BI-U-32 보기마다 확률이 된 첫 판정과 지금 규칙: 묻는 쪽 흔적(0.15 미만)은 진행, 그 이상은 카드 · 막아 둔 갈래는 거절, 의도 판정은 그대로
 //   BI-U-33 둘째 질문(사람의 말이 시키는가)도 앞단 모델에 보기마다 확률로 — 답하지 않으면 빠른 모델에 한 번
@@ -335,7 +335,7 @@ test('BI-U-06 회사 가드레일: 「사람이 시킨 동작」이 묻기 · �
   assert.deepEqual({ intents: j.intents(), cards: c.cards.length }, { intents: 0, cards: 2 })
 })
 
-test('BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 번 — 포함하면 카드 없이, 그것도 오지 않으면 「답하지 않아」 카드 · 사람의 것이 없으면 예전처럼', async () => {
+test('BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 번 — 포함하면 카드 없이, 그것도 오지 않으면 답하지 못한 이유를 적은 카드 · 사람의 것이 없으면 예전처럼', async () => {
   // 「add_2 소스 추가」 in the flow the room's rule sets out: the first try times out, the intent question (front model) says the rule's
   let j = judges({ first: new Error('judge took over 15000 ms'), intent: (x) => (/standing rule for this room, in their own words: "앞으로/.test(x.state) && /not known \(no first reading came\)/.test(x.state) ? { by_rule: 0.92 } : { outside: 0.9 }) })
   let c = cardsOf()
@@ -348,18 +348,18 @@ test('BI-U-07 판정이 오지 않으면: 앞단 모델에 의도 판정을 한 
   j = judges({ first: new Error('judge took over 15000 ms'), intent: { look: 0.9 } })
   assert.equal(await gate(task, at('link_2\nvideo_youtube\n웹사이트', 'notebooklm.google.com'), j, c), null)
   assert.equal(task.stats.effects.at(-1).by, 'look')
-  // neither answers: the card says plainly that the check did not answer
+  // neither answers: the card says which way the last try failed
   j = judges({ first: new Error('judge took over 15000 ms'), intent: new Error('LLM 502: gateway') })
   c = cardsOf()
   await gate(nbTask(), at('다음 단계'), j, c)
   assert.deepEqual({ firsts: j.firsts(), intents: j.intents() }, { firsts: 1, intents: 1 })
-  assert.match(c.cards[0], /이 동작이 무엇을 하는지 확인하는 판단이 이번에 답하지 않아, 승인한 뒤에만 해요\.$/)
+  assert.match(c.cards[0], /이 동작을 확인하는 AI에 오류가 나서, 승인한 뒤에만 해요\.$/)
   // nothing of the person's: as before — the same question once more on the front model, then the card
   j = judges({ first: [new Error('judge took over 15000 ms'), new Error('judge took over 15000 ms')], intent: { by_words: 0.99 } })
   c = cardsOf()
   await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('다음 단계'), j, c)
   assert.deepEqual({ firsts: j.firsts(), intents: j.intents(), models: j.calls.map((x) => x.model) }, { firsts: 2, intents: 0, models: ['', FRONT] })
-  assert.match(c.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+  assert.match(c.cards[0], /확인하는 AI의 답을 시간 안에 받지 못해/)
   // off the task's sites: as before, too
   j = judges({ first: [new Error('t'), { look: 0.9 }], intent: { by_words: 0.99 } })
   assert.equal(await gate(nbTask(), at('보기', 'other.example'), j, cardsOf()), null)
@@ -914,7 +914,7 @@ test('BI-U-26 운영 뒤: 앞단 모델의 실제 답(생각을 글로 쓴 뒤 �
     const c2 = cardsOf()
     await BR.effectGate(null, task(), { kind: 'press', control: 'tablet\n태블릿', host: 'notebooklm.google.com', url: 'https://notebooklm.google.com/notebook/x', around: input.around },
       { ask: cut, intentJudge: judge, approve: c2.approve, policy: {}, front: FRONT })
-    assert.match(c2.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+    assert.match(c2.cards[0], /확인한 AI의 답을 읽지 못해/)
   } finally { globalThis.fetch = was }
 })
 
@@ -958,7 +958,7 @@ test('BI-U-27 (운영 뒤 독립 검토) 합이 1보다 훨씬 큰 답 · 덮는
   const cz = cardsOf()
   await BR.effectGate(null, nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('보기'), { ask: jz.ask, approve: cz.approve, policy: { unclear: 'auto' }, front: FRONT })
   assert.equal(cz.cards.length, 1, '「확실하지 않은 동작」 자동이어도 카드')
-  assert.match(cz.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+  assert.match(cz.cards[0], /확인한 AI의 답을 읽지 못해/)
 })
 
 // ---- 판정 모델 · 호출 방식(2026-12-04 M-1204-05) ----
@@ -1010,7 +1010,7 @@ test('BI-U-29 앞단 모델이 답하지 않으면 빠른 모델에 예전처럼
   assert.deepEqual(j.calls.map((x) => [x.checked, x.model]), [[false, FRONT], [false, FRONT], [false, ''], ...STAND_IN.map((x) => [false, x[0]]), [true, FRONT]])
 })
 
-test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 「답하지 않아」 카드', async () => {
+test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 판정(앞단 모델)이 덮으면 카드 없이, 아니면 답하지 못한 이유를 적은 카드', async () => {
   // 「add_2 소스 추가」 in the flow their room rule sets out: neither answers, the intent question says the rule's — no card
   let j = byModel({ front: new Error('judge took over 8000 ms'), fast: new Error('the model used up its token limit before answering'), intent: { by_rule: 0.8, by_words: 0.1, look: 0.05, outside: 0.05 } })
   let c = cardsOf()
@@ -1026,7 +1026,7 @@ test('BI-U-30 둘 다 답하지 않으면 셋째로 묻지 않는다 — 의도 
   await gate(nbTask({ said: [], saidOwn: [], projectPlan: '' }), at('다음 단계'), j, c, { gate: FRONT })
   assert.equal(j.calls.length, 3 + STAND_IN.length)
   assert.equal(c.cards.length, 1)
-  assert.match(c.cards[0], /확인하는 판단이 이번에 답하지 않아/)
+  assert.match(c.cards[0], /확인하는 AI의 답을 시간 안에 받지 못해/)
 })
 
 test('BI-U-31 고르는 법: 기본은 앞단 모델(빠른 모델과 다를 때), PRO_EFFECT_JUDGE_MODEL=fast 면 예전처럼 빠른 모델만 · 이름을 주면 그 모델', async () => {

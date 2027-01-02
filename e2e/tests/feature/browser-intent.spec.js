@@ -476,7 +476,7 @@ for (const [label, opts] of [['PC', DESK], ['휴대폰 390', PHONE]]) {
     // the card's own 「작업 기록」 says why it went on
     await row.getByTestId('run-journal-toggle').click()
     const lines = row.getByTestId('run-journal-row').filter({ hasText: '동작 판정' })
-    await expect(lines.first()).toContainText('판정을 받지 못함 · (model service 500, model service 500, model service 500)')
+    await expect(lines.first()).toContainText('판정을 받지 못함 · (판정 AI 서비스 오류 500 3번)')
     await expect(lines.first()).toContainText('빠른 모델이 받침')
     await expect(lines.first()).toContainText('요청 범위: 방 규칙 0.6 · 합 0.9')
     await expect(lines.first()).toContainText('요청 범위라 진행')
