@@ -9,7 +9,7 @@ import { q } from '../supa.js'
 import { maskPii } from '../policy/pii.js'
 import { readGraph } from './store.js'
 import { loadEvents } from './build.js'
-import { prompt, rules as skillRules, discoverySkill } from './discovery.js'
+import { prompt, promptTag, rules as skillRules, discoverySkill } from './discovery.js'
 import { judge } from './judge.js'
 
 const T = () => config.tenantId
@@ -101,7 +101,7 @@ async function judgeSplit(split, branches, R, version) {
     branches: picks.map((b, i) => ({ i, to: b.e.to === END ? '끝' : b.e.to, n: b.e.n || 0, p: +(b.e.p || 0).toFixed(2),
       examples: b.ex.map((x) => ({ when: day(x.x.at), said: maskPii(clean(x.x.said)).slice(0, 60), at_step: show(x.x), next: x.y ? `${maskPii(clean(x.y.said)).slice(0, 60)}${show(x.y) ? ` — ${show(x.y).slice(0, 120)}` : ''}` : '(건이 여기서 끝남)' })) })),
   }
-  const { r, model } = await judge(await prompt('branch-conditions'), JSON.stringify(input), R)
+  const { r, model } = await judge(await prompt('branch-conditions'), JSON.stringify(input), { ...R, prompt: await promptTag('branch-conditions') })
   const hash = sha(JSON.stringify(picks.map((b) => [b.e.to, b.e.n, b.ex.map((x) => x.x.ref)])))
   const rows = picks.map((b, i) => {
     const a = (r?.branches || []).find((x) => Number(x.i) === i) || {}

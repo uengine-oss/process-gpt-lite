@@ -21,6 +21,7 @@
 import { config } from '../config.js'
 import { judge as askJudge } from './judge.js'
 import { L, isEn } from './lang.js'
+import { fromSkill } from './modelTrace.js'
 
 export const PACK = 'quick-answer'
 // what the skill pack leaves out (a company's own version may leave anything out — skillPack merges it over the bundled one)
@@ -30,7 +31,7 @@ export async function rulesOf() {
   const { skillPack } = await import('./skillPack.js')
   const sk = await skillPack(PACK).catch(() => null)
   const r = sk?.rules || {}
-  return { rules: { ...DEFAULTS, ...r, write: { ...DEFAULTS.write, ...(r.write || {}) } }, prompts: sk?.prompts || {}, version: sk?.version || null, source: sk?.source || null }
+  return { name: PACK, rules: { ...DEFAULTS, ...r, write: { ...DEFAULTS.write, ...(r.write || {}) } }, prompts: sk?.prompts || {}, version: sk?.version || null, source: sk?.source || null }
 }
 
 // the reply tool's kinds that are only conversation; anything else (work, or a kind the model made up) is no reply
@@ -91,7 +92,8 @@ export async function readTalk({ text, recent = [], materials = [], ask = askJud
     const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error(`no reading in ${ms} ms`), { name: 'TimeoutError' })), ms); timer.unref?.() })
     const mats = await Promise.race([Promise.resolve(materials).catch(() => []), late]) || []
     const options = TALK_OPTIONS({ materials: mats, R })
-    const r = await Promise.race([ask({ state: talkState({ text, recent, materials: mats, R }), question: TALK_QUESTION(pack.prompts), options, timeoutMs: ms }), late])
+    const r = await Promise.race([ask({ state: talkState({ text, recent, materials: mats, R }), question: TALK_QUESTION(pack.prompts), options, timeoutMs: ms,
+      prompt: fromSkill(pack, 'talk', { name: PACK, template: TALK_QUESTION(pack.prompts) }), words: !recent.length && !mats.length }), late])
     const pr = r?.probabilities || {}
     const keys = options.map((o) => o.key)
     const ps = Object.fromEntries(keys.map((k) => [k, Number(pr[k])]))

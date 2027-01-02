@@ -5,6 +5,7 @@ import { isEn, ENGLISH_NOTE } from './lang.js'
 import * as llmKeys from './llmKeys.js'
 import { labels, usageHeaders } from './usage.js'
 import { jsonBody, unfenceJson } from './jsonReply.js'
+import { begin } from './modelTrace.js'
 
 // A model call that never answers would hold its caller forever (the browser worker runs one job
 // at a time), so every non-streaming call gives up after a few minutes.
@@ -20,7 +21,7 @@ function trace(messages) {
 
 // Reasoning models refuse some chat/completions parameters (temperature other than 1, max_tokens,
 // tools while reasoning). What a model refused is learned from its 400 and left out from then on.
-const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema }
+const quirks = new Map() // model → { noTemperature, completionTokens, noReasoning, noEffort, noTemplateKwargs, topLogprobs, minTokens, noSchema, noStreamUsage }
 function adapt(payload) {
   const q = quirks.get(payload.model) || {}
   const b = { ...payload }
@@ -32,6 +33,7 @@ function adapt(payload) {
   if (q.noReasoning && b.tools) b.reasoning_effort = 'none'
   if (q.noEffort) delete b.reasoning_effort
   if (q.noTemplateKwargs) delete b.chat_template_kwargs
+  if (q.noStreamUsage) delete b.stream_options
   if (q.topLogprobs && b.top_logprobs > q.topLogprobs) b.top_logprobs = q.topLogprobs
   return b
 }
@@ -56,10 +58,19 @@ function learn(model, status, text) {
   if (top) q.topLogprobs = Number(top[1])
   // an endpoint that does not take a JSON schema (response_format json_schema) refuses it by name
   if (/json_schema/.test(text)) q.noSchema = true
+  // an endpoint that does not count a streamed answer's tokens refuses the argument by name
+  if (/stream_options|include_usage/.test(text)) q.noStreamUsage = true
   quirks.set(model, q)
   return JSON.stringify(q) !== before
 }
-async function post(payload, signal, singleAttempt = false) {
+// call: the call's record (lib/modelTrace.js) — how many requests it took, and why it failed
+async function post(payload, signal, singleAttempt = false, call) {
+  const n = { tries: 0 }
+  try { const res = await send(payload, signal, singleAttempt, n); res.attempts = n.tries; return res } catch (e) { call.fail(e, { attempts: n.tries }); throw withCall(e, call) }
+}
+// (the call a failure belongs to, for a caller that asks again: retryOf)
+const withCall = (e, call) => { if (call.id && e && typeof e === 'object') Object.defineProperty(e, 'call', { value: call.id, configurable: true }); return e }
+async function send(payload, signal, singleAttempt, n) {
   // what the call is for — feature · job · project · company · person tags (lib/usage.js): LiteLLM keeps its tokens and spend under each
   // (change llm-usage-tags), whatever PRO_LLM_KEYS is. The body is left as it was (no user field — the person is a tag)
   const lab = labels()
@@ -67,13 +78,13 @@ async function post(payload, signal, singleAttempt = false) {
     const asked = JSON.stringify(adapt(payload))
     if (singleAttempt && quirks.get(payload.model)?.minTokens > payload.max_tokens) throw new Error("token cap")
     // with PRO_LLM_KEYS=litellm: the person's key in their company, the same tags in the body too (lib/llmKeys.js)
-    const res = await llmKeys.send((auth) => fetch(`${config.llm.baseUrl}/chat/completions`, {
+    const res = await llmKeys.send((auth) => { n.tries++; return fetch(`${config.llm.baseUrl}/chat/completions`, {
       method: 'POST',
       // (a time limit per try: learning what a model refuses takes several tries the first time)
       signal: typeof signal === 'function' ? signal() : signal,
       headers: { Authorization: `Bearer ${auth.key}`, 'Content-Type': 'application/json', ...usageHeaders(lab, auth.tags || lab.tags) },
       body: JSON.stringify({ ...adapt(payload), ...llmKeys.bodyTags(auth) }),
-    }), { singleAttempt })
+    }) }, { singleAttempt })
     if (res.ok) return res
     const text = await res.text()
     // (or a call running at the same time already learned it: the same refusal, nothing new, and it is worth one more try)
@@ -105,9 +116,14 @@ export function inLanguageMessages(messages) {
 // itself, never prose before it (2026-12-04, the judgments of lib/judge.js — json_object answers came as reasoning in prose with the JSON at
 // its end). Read like a JSON answer (json): a model that ignores the schema is still read as before. An endpoint that refuses it is asked
 // once more with json_object (learn · adapt — noSchema).
-export async function chat({ messages, tools, toolChoice, model, json, schema, temperature = 0.4, signal, timeoutMs = CALL_TIMEOUT_MS, maxTokens, effort, think, singleAttempt = false }) {
+// prompt (modelTrace.js named · fromSkill): which prompt this is, for the record of calls; words: true — what is sent and answered may be kept there
+// (read lib/modelTraceBody.js first); retryOf: the call this one asks again (msg.call · error.call)
+export async function chat(opts) { return (await ask(opts)).msg }
+// read: what the caller makes of the answer — an answer it cannot use is recorded as such, with the call
+async function ask({ messages, tools, toolChoice, model, json, schema, temperature = 0.4, signal, timeoutMs = CALL_TIMEOUT_MS, maxTokens, effort, think, singleAttempt = false, prompt, words, retryOf }, read = () => null) {
   messages = inLanguageMessages(messages)
   if (!singleAttempt) trace(messages)
+  const call = begin({ model: model || config.llm.model, messages, maxTokens, temperature: singleAttempt ? undefined : temperature, effort, json: json || !!schema?.schema, schema: schema?.schema ? schema.name || 'answer' : undefined, prompt, body: words, retryOf })
   const res = await post({
     model: model || config.llm.model,
     messages, ...(singleAttempt ? {} : { temperature }),
@@ -117,9 +133,10 @@ export async function chat({ messages, tools, toolChoice, model, json, schema, t
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
     ...(effort ? { reasoning_effort: effort } : {}),
     ...(think === false ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-  }, signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs), singleAttempt)
-  const data = await res.json()
-  const msg = data.choices[0].message
+  }, signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs), singleAttempt, call)
+  let data, msg
+  try { data = await res.json(); msg = data.choices[0].message } catch (e) { call.fail(e, { attempts: res.attempts }); throw withCall(e, call) }
+  const said = msg.content
   // a JSON answer fenced as ```json … ``` (Claude, with no schema), or ending a reasoning written out in prose (Claude 5.5 behind the
   // company's proxy — lib/jsonReply.js jsonAtEnd), is handed on as the JSON itself
   // (an answer cut off at its token limit is not searched for JSON at its end — what parses there is an inner piece of the cut answer:
@@ -130,18 +147,27 @@ export async function chat({ messages, tools, toolChoice, model, json, schema, t
   Object.defineProperty(msg, 'finish', { value: data.choices[0].finish_reason || null, enumerable: false })
   // what it cost (prompt_tokens · completion_tokens), for a caller that keeps an eye on it (lib/videoRead.js)
   Object.defineProperty(msg, 'usage', { value: data.usage || null, enumerable: false })
-  return msg
+  Object.defineProperty(msg, 'call', { value: call.id, enumerable: false })
+  let value, bad
+  try { value = read(msg) } catch (e) { bad = withCall(e, call) }
+  call.end({ finish: msg.finish, usage: data.usage, model: data.model, content: said, toolCalls: msg.tool_calls, attempts: res.attempts, error: bad?.llm })
+  if (bad) throw bad
+  return { msg, value }
 }
 
 // One token, and how likely each candidate was: {model, top: [{token, logprob}]}, top null when the endpoint gives no
 // log-probabilities. Nothing is generated, so it is cheap enough to run on every action a policy looks at.
-export async function firstTokenTop({ prompt, model, timeoutMs = 4000 }) {
+// named · words: chat's prompt · words
+export async function firstTokenTop({ prompt, model, timeoutMs = 4000, named, words }) {
   const m = model || config.llm.oddsModel || config.llm.model
   const messages = [{ role: 'user', content: prompt }]
   trace(messages)
   // (reasoning models give log-probabilities only with no reasoning: gpt-6-luna refuses them otherwise)
-  const res = await post({ model: m, messages, temperature: 0, max_tokens: 1, logprobs: true, top_logprobs: 20, reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false } }, () => AbortSignal.timeout(timeoutMs))
-  const data = await res.json()
+  const call = begin({ model: m, messages, maxTokens: 1, temperature: 0, oneToken: true, prompt: named, body: words })
+  const res = await post({ model: m, messages, temperature: 0, max_tokens: 1, logprobs: true, top_logprobs: 20, reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false } }, () => AbortSignal.timeout(timeoutMs), false, call)
+  let data
+  try { data = await res.json() } catch (e) { call.fail(e); throw e }
+  call.end({ finish: data.choices?.[0]?.finish_reason, usage: data.usage, model: data.model, content: data.choices?.[0]?.message?.content, attempts: res.attempts })
   const first = data.choices?.[0]?.logprobs?.content?.[0]
   // only the token it picked, with no candidates: that says nothing about the others (55% would read as 100%).
   // One candidate is different: a model that is sure lists only that one (gpt-6-luna).
@@ -151,7 +177,9 @@ export async function firstTokenTop({ prompt, model, timeoutMs = 4000 }) {
 // (what went wrong is on the error as llm: 'refused' — the endpoint's own error · 'cut' — its token limit · 'unread' — empty or not JSON;
 // out of time: the name TimeoutError)
 export async function chatJson(system, user, opts = {}) {
-  const msg = await chat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, ...opts })
+  return (await ask({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], json: true, ...opts }, readJson)).value
+}
+function readJson(msg) {
   // (finish · usage: why it ended and what it used — the answer's tokens and, when told, those of its thinking — for a caller that keeps why it failed)
   const why = (kind) => ({ llm: kind, finish: msg.finish, usage: { out: msg.usage?.completion_tokens, thinking: msg.usage?.completion_tokens_details?.reasoning_tokens } })
   // a cut-off or empty answer says so, instead of JSON.parse's "Unexpected end of JSON input"
@@ -164,18 +192,22 @@ export async function chatJson(system, user, opts = {}) {
 // Streams text deltas; resolves with {content, tool_calls, finish} (finish: why the answer ended — "length" = cut off at maxTokens).
 // maxTokens · temperature · effort as chat's (an answer written here — lib/quickAnswer.js — caps its length; under 2,048 tokens the company's
 // proxy runs Claude 5.5 at effort low — see lib/judge.js OTHER_TOKENS)
-export async function chatStream({ messages, tools, model, onDelta, signal, maxTokens, temperature = 0.5, effort }) {
+export async function chatStream({ messages, tools, model, onDelta, signal, maxTokens, temperature = 0.5, effort, prompt, words, retryOf }) {
   messages = inLanguageMessages(messages)
   trace(messages)
+  const call = begin({ model: model || config.llm.model, messages, maxTokens, temperature, effort, stream: true, prompt, body: words, retryOf })
   const res = await post({
-    model: model || config.llm.model, messages, stream: true, temperature,
+    model: model || config.llm.model, messages, stream: true, stream_options: { include_usage: true }, temperature,
     ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
     ...(maxTokens ? { max_tokens: maxTokens } : {}),
     ...(effort ? { reasoning_effort: effort } : {}),
-  }, signal)
+  }, signal, false, call)
+  try { const r = await readStream(res, onDelta); call.end({ finish: r.finish, usage: r.usage, content: r.content, toolCalls: r.tool_calls, attempts: res.attempts }); return r } catch (e) { call.fail(e, { attempts: res.attempts }); throw withCall(e, call) }
+}
+async function readStream(res, onDelta) {
   const reader = res.body.getReader()
   const dec = new TextDecoder()
-  let buf = '', content = '', finish = null
+  let buf = '', content = '', finish = null, usage = null
   const calls = []
   for (;;) {
     const { done, value } = await reader.read()
@@ -187,7 +219,8 @@ export async function chatStream({ messages, tools, model, onDelta, signal, maxT
       if (!line.startsWith('data:')) continue
       const payload = line.slice(5).trim()
       if (payload === '[DONE]') continue
-      const choice = JSON.parse(payload).choices?.[0]
+      const chunk = JSON.parse(payload), choice = chunk.choices?.[0]
+      if (chunk.usage) usage = chunk.usage // (the last piece, with no choice of its own)
       if (choice?.finish_reason) finish = choice.finish_reason
       const delta = choice?.delta
       if (!delta) continue
@@ -200,5 +233,5 @@ export async function chatStream({ messages, tools, model, onDelta, signal, maxT
       }
     }
   }
-  return { content, tool_calls: calls.filter(Boolean), finish }
+  return { content, tool_calls: calls.filter(Boolean), finish, usage }
 }

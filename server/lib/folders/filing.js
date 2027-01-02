@@ -25,6 +25,7 @@ import * as S from './service.js'
 import * as G from './git.js'
 import * as REFS from './refs.js'
 import { person } from '../people.js'
+import { fromSkill } from '../modelTrace.js'
 
 export const SKILL = 'folder-filing'
 const T = () => config.tenantId
@@ -273,7 +274,7 @@ export async function suggestFolder(doc, folders, { skill, judges = {} } = {}) {
   if (pick.length) {
     const options = [...described.map((f) => ({ key: f.slug, label: L(`「${f.name}」 지식`, `the "${f.name}" knowledge`) })),
       { key: NEW, label: L('어느 지식에도 맞지 않는다 — 새 지식이 필요하다', 'None of them fits — a new knowledge item is needed') }]
-    r = await choose(state, P['choose-folder'], options, { ...judges, answerJson: P['answer-json'], timeoutMs: R.timeoutMs })
+    r = await choose(state, P['choose-folder'], options, { ...judges, answerJson: P['answer-json'], timeoutMs: R.timeoutMs, prompt: fromSkill(sk, 'choose-folder') })
     if (!r) return { ...out, strategy: 'none' }
     out.strategy = r.strategy
     out.model = r.model || null
@@ -290,7 +291,7 @@ export async function suggestFolder(doc, folders, { skill, judges = {} } = {}) {
       const subState = [docLines(doc), '', L(`「${chosen.name}」의 하위 폴더:`, `Sub-folders of "${chosen.name}":`),
         ...dirs.map((d) => `「${d.name}」 — ${d.files.join(', ')}${d.count > d.files.length ? ` … (${d.count})` : ''}`)].join('\n')
       const subOptions = [...dirs.map((d) => ({ key: d.name, label: `「${d.name}」` })), { key: ROOT, label: L('지식 맨 위', 'The top of the knowledge') }]
-      const s = await choose(subState, String(P['choose-subfolder'] || '').replaceAll('{folder}', chosen.name), subOptions, { ...judges, answerJson: P['answer-json'], timeoutMs: R.timeoutMs })
+      const s = await choose(subState, String(P['choose-subfolder'] || '').replaceAll('{folder}', chosen.name), subOptions, { ...judges, answerJson: P['answer-json'], timeoutMs: R.timeoutMs, prompt: fromSkill(sk, 'choose-subfolder') })
       if (s && s.choice !== ROOT && s.confidence >= (R.subfolders.min ?? 0.5)) out.sub = s.choice
     }
     return out
@@ -299,7 +300,7 @@ export async function suggestFolder(doc, folders, { skill, judges = {} } = {}) {
   out.confidence = r ? r.confidence : null
   const taken = new Set(folders.map((f) => String(f.name).toLowerCase()))
   try {
-    const j = await (judges.json || chatJson)(P['name-folder'], `${state}\n\n${L('이미 있는 지식', 'Existing knowledge items')}: ${folders.map((f) => f.name).join(', ') || L('없음', 'none')}`, { timeoutMs: 30000, temperature: 0.2 })
+    const j = await (judges.json || chatJson)(P['name-folder'], `${state}\n\n${L('이미 있는 지식', 'Existing knowledge items')}: ${folders.map((f) => f.name).join(', ') || L('없음', 'none')}`, { timeoutMs: 30000, temperature: 0.2, prompt: fromSkill(sk, 'name-folder') })
     let name = safeName(j?.name, 40, '')
     if (name) {
       for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${safeName(j.name, 36, '')} ${i}`

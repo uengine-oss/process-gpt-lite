@@ -16,11 +16,10 @@ import { fileURLToPath } from 'node:url'
 import { config } from '../../config.js'
 import { asJob } from '../usage.js'
 import { q } from '../supa.js'
-import { chatJson } from '../llm.js'
 import { maskPii } from '../policy/pii.js'
 import { googleAccessToken } from '../mail.js'
 import { partsOf, bodyOf, newPart, readFile, kindOf, formKey, b64u, gmailError, gmailBusy } from './mailbody.js'
-import { prompt, rules as skillRules, defaultRules, discoverySkill, readVersion } from './discovery.js'
+import { rules as skillRules, defaultRules, discoverySkill, readVersion, askPrompt } from './discovery.js'
 import { sayer } from './feed.js'
 import { engagementOf, engagedCase } from './engagement.js'
 import { emit } from '../bus.js'
@@ -201,7 +200,7 @@ async function readThread(t, inside, known, chars = defaultRules().mailbox.histo
     subject: maskPii(m.subject).slice(0, 200), text: maskPii(m.text).slice(0, chars), files: (m.attachments || []).map((f) => (f.fields?.length ? { name: f.name, fields: f.fields.slice(0, 16) } : f.name)),
   }))
   try {
-    const r = await chatJson(await prompt('read-thread'), JSON.stringify({ known_tasks: known, thread: mails }), { timeoutMs: 90000, temperature: 0 })
+    const r = await askPrompt('read-thread', JSON.stringify({ known_tasks: known, thread: mails }), { timeoutMs: 90000, temperature: 0 })
     return Array.isArray(r?.mails) ? r.mails : []
   } catch (e) { console.warn('[ontology] read thread', e.message); return [] }
 }

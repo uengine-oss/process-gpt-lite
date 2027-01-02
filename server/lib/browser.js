@@ -1053,11 +1053,11 @@ export const readEffect = (input, o = {}) => judgeAction(input, { ...o, question
 // state: the situation as the question reads it (the intent question's — readIntent); none, the action's own (effectState)
 // all: a weight on every option, not one pick (the intent question — lib/judge.js allOf)
 // → also why: what a try that gave none came to (lib/judge.js failKind — the run journal)
-async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options, model = '', state = '', all = false, tokens = 0 } = {}) {
+async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question, options, model = '', state = '', all = false, tokens = 0, retryOf } = {}) {
   let timer
   try {
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`judge took over ${ms} ms`)), ms); timer.unref?.() })
-    const r = await Promise.race([ask({ state: state || effectState(input), question, options, timeoutMs: ms, ...(model ? { model } : {}), ...(all ? { all: true } : {}), ...(tokens ? { tokens } : {}) }), late])
+    const r = await Promise.race([ask({ state: state || effectState(input), question, options, timeoutMs: ms, ...(model ? { model } : {}), ...(all ? { all: true } : {}), ...(tokens ? { tokens } : {}), ...(retryOf ? { retryOf } : {}) }), late])
     const p = r?.probabilities || {}
     const pick = Object.keys(p).sort((a, b) => p[b] - p[a])[0] || null
     // (an answer with no weight on any option is no judgment — the LLM's JSON named a key that is not an option, or none: prose ending in
@@ -1066,7 +1066,8 @@ async function judgeAction(input, { ask = judge, ms = EFFECT_JUDGE_MS, question,
     if (!pick || !(Number(p[pick]) > 0)) throw new Error('the model named no option')
     return { pick, p: Number(p[pick]), probabilities: p, via: r?.via || 'judge', ...(r?.model ? { model: r.model } : {}), ...(r?.form ? { form: r.form } : {}) }
   } catch (e) {
-    return { pick: null, p: 0, probabilities: {}, via: 'error', error: String(e.message || e).slice(0, 80), why: failKind(e) }
+    // (call: the model call that gave none, for the next try's record — lib/modelTrace.js; not one of the reading's own values)
+    return Object.defineProperty({ pick: null, p: 0, probabilities: {}, via: 'error', error: String(e.message || e).slice(0, 80), why: failKind(e) }, 'call', { value: e?.call, enumerable: false })
   } finally { clearTimeout(timer) }
 }
 // The second question (2026-12-02, phone 06:08): 「이 영상을 내 유튭 계정에 올려줘」 — the task, on studio.youtube.com (a site their words
@@ -1497,7 +1498,7 @@ const intentMs = (model, gate) => (gate && gate !== config.llm.fastModel && sche
 export const GATE_HEDGE_MS = process.env.PRO_GATE_HEDGE_MS === undefined || process.env.PRO_GATE_HEDGE_MS === '' || !Number.isFinite(Number(process.env.PRO_GATE_HEDGE_MS)) ? 3500 : Math.max(0, Number(process.env.PRO_GATE_HEDGE_MS))
 export async function hedgedRead(read, input, opts, hedgeMs = GATE_HEDGE_MS) {
   if (!(hedgeMs > 0)) return read(input, opts)
-  const once = () => read(input, opts)
+  const once = (after) => read(input, after?.call ? { ...opts, retryOf: after.call } : opts)
   const r = await sideBySide([once, once], { hedgeMs, ok: (x) => !!x && x.via !== 'error' })
   return r.value || (r.errors[0]?.via === 'error' ? r.errors[0] : { via: 'error', why: r.errors[0]?.message || 'error' })
 }
@@ -1531,7 +1532,7 @@ export async function firmRead(read, input, { ask, gate = gateModel() } = {}) {
   if (first.via !== 'error') return { ...first, model: gate, ms: Date.now() - t0, tries: [] }
   const tries = [{ model: gate, why: first.why || 'error' }]
   const backups = backupsOf(gate)
-  const { i, r: again, errors } = await firstOf(backups.map((b) => async () => read(input, { ...base, ...(b.tokens ? { tokens: b.tokens } : {}), ...(b.name ? { model: b.model, all: true } : {}) })))
+  const { i, r: again, errors } = await firstOf(backups.map((b) => async () => read(input, { ...base, ...(b.tokens ? { tokens: b.tokens } : {}), ...(b.name ? { model: b.model, all: true } : {}), ...(first.call ? { retryOf: first.call } : {}) })))
   if (again.via === 'error') tries.push(...errors.map((x, k) => ({ model: backups[k].model, why: x?.why || 'error' })))
   return { ...again, model: backups[i].model, ms: Date.now() - t0, tries, fallback: backups[i].name ? 'working' : 'fast' }
 }
@@ -2864,12 +2865,13 @@ async function askModel(task, messages, signal) {
   // (the CLI's own: no nudge to act — it may finish having only looked — and no limit of a model's turn: the CLI takes its time; the card
   // says whose next action it waits for)
   if (pilot) { task.nudged = task.piloted = true; if (pilot.line) phase(task, 'model', pilot.line); return bounded(pilot.next(messages, task), Infinity, { signal, label: 'pilot' }) }
-  for (let tries = 0; ; tries++) {
+  for (let tries = 0, retryOf; ; tries++) {
     try {
-      return await bounded(chat({ messages, tools: toolsOf(task), signal, timeoutMs: STEP.modelMs }), STEP.modelMs + 5000, { signal, label: 'model' })
+      return await bounded(chat({ messages, tools: toolsOf(task), signal, timeoutMs: STEP.modelMs, ...(retryOf ? { retryOf } : {}) }), STEP.modelMs + 5000, { signal, label: 'model' })
     } catch (e) {
       if (isStop(e) || tries >= 1 || !timedOut(e)) throw e
       task.stats.model_retries++
+      retryOf = e?.call
       console.warn(`[browser] task ${task.id}: the model did not answer within ${Math.round(STEP.modelMs / 1000)} s — asking once more`)
       jot(task, 'model_retry', { after_ms: STEP.modelMs })
       phase(task, 'model', L('AI 모델이 늦어 다시 묻는 중', 'The AI model is slow — asking again'), L('AI 모델의 답', "the AI model's answer"))

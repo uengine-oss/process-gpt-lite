@@ -7,10 +7,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
-import { chatJson } from '../llm.js'
 import { cypher, parseTask } from './store.js'
 import { formFields, readFile, formKey } from './mailbody.js'
-import { prompt, rules as skillRules } from './discovery.js'
+import { rules as skillRules, askPrompt } from './discovery.js'
 import { formsDirOf } from './history.js'
 import { settingsOf as localSettingsOf, agentPatch, withFront } from '../localAgents/agents.js'
 import { L } from '../lang.js'
@@ -281,7 +280,7 @@ async function formName(its, fields, { model = true } = {}) {
   if (!model) return c
   let n = ''
   try {
-    const r = await chatJson(await prompt('name-form'), JSON.stringify({ file_names: names, labels: (fields.length ? fields : [...its[0].labels]).slice(0, 24) }), { timeoutMs: 90000, temperature: 0 })
+    const r = await askPrompt('name-form', JSON.stringify({ file_names: names, labels: (fields.length ? fields : [...its[0].labels]).slice(0, 24) }), { timeoutMs: 90000, temperature: 0 })
     n = String(r?.name || '').replace(/[\\/:*?"<>|.]/g, ' ').trim().slice(0, 20)
   } catch (e) { console.warn('[ontology] form name', e.message) }
   // (only a name the model gave is kept: a failed call names the form by the rule for now and asks again after a restart)
@@ -348,7 +347,7 @@ export async function draftDefinition(key, { template } = {}) {
   const text = t?.file ? await templateText(t.file).catch(() => '') : ''
   const [nexts] = [await cypher('MATCH (a:Task {key:$key})-[e:NEXT]->(b:Task) RETURN b.key AS to, e.p AS p', { key })]
   const [prevs] = [await cypher('MATCH (a:Task)-[e:NEXT]->(b:Task {key:$key}) RETURN a.key AS from, e.p AS p', { key })]
-  const r = await chatJson(await prompt('draft-task-definition'), JSON.stringify({ task: key, role: task.role, before: prevs.map((x) => x.from), after: nexts.map((x) => x.to), template: t ? { name: t.name, seen_in_mails: t.seen, fields: text || (t.fields || []).join(' | ') } : null }), { temperature: 0, timeoutMs: 60000 })
+  const r = await askPrompt('draft-task-definition', JSON.stringify({ task: key, role: task.role, before: prevs.map((x) => x.from), after: nexts.map((x) => x.to), template: t ? { name: t.name, seen_in_mails: t.seen, fields: text || (t.fields || []).join(' | ') } : null }), { temperature: 0, timeoutMs: 60000 })
   const front = {
     name: key, description: String(r.description || ''), kind: 'task', role: task.role || '',
     runner: r.runner === 'agent' ? 'agent' : 'person', skills: (r.skills || []).map(String),

@@ -52,6 +52,7 @@ import { browserSkills, hostsOf } from './browserSkills.js'
 import { signInPlaces, onPlaces } from './signInSteps.js'
 import { taskLine } from './turnPlan.js'
 import * as DC from './dayCalendar.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'project-plan'
 export const KINDS = ['browser_skill', 'connector', 'service', 'app', 'agent_skill', 'local_agent']
@@ -81,6 +82,8 @@ export async function planSkill() {
   return { ...s, rules: { ...DEFAULTS, ...(s.rules || {}) } }
 }
 export const promptOf = (sk, name) => (isEn() && sk.prompts?.[`${name}-en`]) || sk.prompts?.[name] || ''
+// the same, for the record of calls (lib/modelTrace.js)
+export const tagOf = (sk, name) => fromSkill(sk, isEn() && sk.prompts?.[`${name}-en`] ? `${name}-en` : name)
 // a prompt in a given language, the bundled one when a company's copy has none (the agent's tool description — tool.md, 2026-12-06 — came
 // after companies copied the skill)
 export function planPrompt(sk, name, lang = isEn() ? 'en' : 'ko') {
@@ -605,7 +608,9 @@ export async function draftNote({ user, threadId, mode = 'update', prev = null, 
     // (the server's calendar — lib/dayCalendar.js, change weekday-from-date: a date's weekday in the plan is taken from it, never copied wrong)
     await DC.readCalendarSafe(),
   ].filter(Boolean).join('\n\n')
-  const j = await call(promptOf(sk, mode), content, { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.maxTokens, effort: 'low', timeoutMs: R.timeoutMs })
+  const j = await call(promptOf(sk, mode), content, { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.maxTokens, effort: 'low', timeoutMs: R.timeoutMs, prompt: tagOf(sk, mode),
+    // (its words are kept only while the room holds nothing but what its owner typed: an answer or a card may repeat a mail or a page)
+    words: mode === 'backfill' && !topics.length && since.every((m) => m.role === 'user') })
   const a = fromModel(j)
   if (!a) return null
   // (an answer with nothing in it is no answer: it never empties a plan that has something — the model failing is not the person's word)
@@ -733,7 +738,7 @@ export async function addFromMessage({ user, threadId, text, fromId = null, call
   const content = [`${L('지금 계획의 목적', "The plan's purpose now")}: ${base0.intent || L('(없음)', '(none)')}`,
     `${L('지금 계획의 지킬 것 · 정한 것', 'What the plan keeps to and has decided now')}:\n${marks.join('\n') || L('(없음)', '(none)')}`,
     `${L('사람이 한 말', 'What the person said')}: ${clean(text, 800)}`, await DC.readCalendarSafe()].filter(Boolean).join('\n\n')
-  const j = await call(promptOf(sk, 'add'), content, { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: 1500, effort: 'low', timeoutMs: sk.rules.timeoutMs })
+  const j = await call(promptOf(sk, 'add'), content, { model: sk.rules.model || config.llm.frontModel, temperature: 0, maxTokens: 1500, effort: 'low', timeoutMs: sk.rules.timeoutMs, prompt: tagOf(sk, 'add') })
     .catch((e) => { console.warn('[project-plan] add', e.message); return null })
   // (no answer: the person's own words go in as they said them)
   const to = j?.to === 'decisions' ? 'decisions' : 'constraints'

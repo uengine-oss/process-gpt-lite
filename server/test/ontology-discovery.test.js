@@ -12,7 +12,7 @@ test('기본 판: 코드가 부르는 프롬프트가 모두 있고, 규칙의 �
   const used = new Set()
   for (const f of fs.readdirSync(new URL('../lib/ontology/', import.meta.url))) {
     const src = fs.readFileSync(new URL(`../lib/ontology/${f}`, import.meta.url), 'utf8')
-    for (const m of src.matchAll(/prompt\('([a-z-]+)'\)/g)) used.add(m[1])
+    for (const m of src.matchAll(/(?:prompt|askPrompt)\('([a-z-]+)'[),]/g)) used.add(m[1])
   }
   assert.ok(used.size >= 9, [...used].join(','))
   for (const n of used) assert.ok(s.prompts[n], `prompts/${n}.md 없음`)

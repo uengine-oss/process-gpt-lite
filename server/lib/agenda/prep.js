@@ -14,6 +14,7 @@ import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { emit } from '../bus.js'
 import { L, withLang, langOf } from '../lang.js'
+import { fromSkill } from '../modelTrace.js'
 
 export const PREP_DEFAULTS = { on: true, judges: 3, timeoutMs: 20000, retryMin: 10, tries: 3, maxItems: 4 }
 const T = () => config.tenantId
@@ -80,7 +81,7 @@ export async function judgePrepOwed({ now = new Date(), deps = {} } = {}) {
     let j = null, why = ''
     try {
       j = await withLang(lang, async () => parsePrep(await ask(sk.prompts?.[en ? 'prep.en' : 'prep'] || sk.prompts?.prep || '',
-        prepInput(src, { project: t?.title || '' }), { timeoutMs: rules.timeoutMs, temperature: 0 }), rules))
+        prepInput(src, { project: t?.title || '' }), { timeoutMs: rules.timeoutMs, temperature: 0, prompt: fromSkill(sk, en && sk.prompts?.['prep.en'] ? 'prep.en' : 'prep') }), rules))
     } catch (e) { why = String(e.message).slice(0, 120) }
     if (!j) {
       await q(`update pro_agenda_items set prep = prep || jsonb_build_object('state', 'failed', 'why', $3::text) where id=$1 and version=$2 and prep->>'state'='judging'`,

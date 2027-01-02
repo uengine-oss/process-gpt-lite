@@ -11,8 +11,7 @@ import { addMessage, mainThread } from '../store.js'
 import { cypher, ontologyEnabled } from './store.js'
 import { nameHabits } from './names.js'
 import { periodOf, cronOfHint } from './mailbody.js'
-import { prompt, rules as skillRules } from './discovery.js'
-import { chatJson } from '../llm.js'
+import { rules as skillRules, askPrompt } from './discovery.js'
 import { scheduleConversation, briefConversation, aside, listOwn } from '../ownConversations.js'
 import { graphNow } from './clock.js' // (validFrom: the database's time, not this server's)
 
@@ -303,7 +302,7 @@ export async function minedTimers(w, { tasks } = {}) {
 export async function recurFromMail(userId, mail) {
   const R = await skillRules()
   if (!ontologyEnabled() || !new RegExp(R.incoming.prefilter, 'i').test(`${mail.subject || ''}\n${mail.text || ''}`)) return null
-  const r = await chatJson(await prompt('incoming-recurrence'), JSON.stringify({ from: mail.from, subject: mail.subject, text: String(mail.text || '').slice(0, 2500) }), { temperature: 0, timeoutMs: 60000 }).catch(() => null)
+  const r = await askPrompt('incoming-recurrence', JSON.stringify({ from: mail.from, subject: mail.subject, text: String(mail.text || '').slice(0, 2500) }), { temperature: 0, timeoutMs: 60000 }).catch(() => null)
   const cron = r?.recurring ? cronOfHint(r) : null
   if (!cron || !String(r.task || '').trim()) return null
   const t = await mainThread(userId)

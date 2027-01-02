@@ -32,6 +32,7 @@ import { projectStepFolders } from './threadFolders.js'
 import { projectRepoFor } from './gitHttp.js'
 import { lineOf, advanceLine } from './line.js'
 import { nameOverlap, optionOf, pickOf } from './names.js'
+import { fromSkill } from '../modelTrace.js'
 
 const T = () => config.tenantId
 const EDIT = /고쳐|고치|수정|다듬|바꿔|바꾸|변경|추가|넣어|빼|삭제|작성|만들어|정리|업데이트|반영해|번역|채워|보완|손봐/
@@ -84,10 +85,11 @@ const NAMED_QUESTION = () => L('위 「사람의 말」이 아래 지식 가운�
   'Do the person\'s words above point at one of the knowledge items below? Knowledge was formerly called a folder (shared folder). If the words are about that knowledge item or a file in it, pick it; otherwise pick "points at none".')
 // judges: tests' stand-ins ({judge}); rules: the skill's rules.json named (else the skill pack is read)
 export async function namedFolder(text, folders, { judges = {}, rules = null, question = null } = {}) {
-  let R = rules, Q = question
+  let R = rules, Q = question, tag
   if (!R || !Q) {
     const sk = await import('../skillPack.js').then((m) => m.skillPack('folder-edit-request')).catch(() => null)
     R = R || sk?.rules?.named || {}
+    if (!Q && sk?.prompts?.['which-knowledge']) tag = fromSkill(sk, 'which-knowledge')
     Q = Q || sk?.prompts?.['which-knowledge'] || NAMED_QUESTION()
   }
   R = { ...NAMED, ...R }
@@ -101,7 +103,7 @@ export async function namedFolder(text, folders, { judges = {}, rules = null, qu
   const t0 = Date.now()
   try {
     const ask = judges.judge || (await import('../judge.js')).judge
-    const d = await ask({ state, question: Q, options, timeoutMs: R.timeoutMs })
+    const d = await ask({ state, question: Q, options, timeoutMs: R.timeoutMs, prompt: tag, words: true })
     const { f, key, p } = pickOf(d, cands, R.min)
     console.log(`[folders] named ${f ? `'${f.name}'` : 'none'} (${key} ${Number(p || 0).toFixed(2)}, ${Date.now() - t0} ms, ${cands.length} candidate${cands.length === 1 ? '' : 's'})`)
     return f

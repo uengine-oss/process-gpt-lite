@@ -25,6 +25,7 @@ import { config } from '../config.js'
 import { chatJson } from './llm.js'
 import { roomOf } from './provenance.js'
 import { L } from './lang.js'
+import { named } from './modelTrace.js'
 
 export const MIN_CONFIDENCE = 0.7
 // the model's own limit
@@ -199,7 +200,7 @@ export function besideOpenDoc(note, file) {
 // the model's call (fast model, a few seconds) → its JSON answer
 export async function askModel({ request, understood, listing, wide = false, call = chatJson, timeoutMs = ASK_MS, signal = null }) {
   const { system, user } = askMessages({ request, understood, listing, wide })
-  return call(system, user, { model: config.llm.fastModel, temperature: 0, think: false, effort: 'low', maxTokens: 300, timeoutMs, ...(signal ? { signal } : {}) })
+  return call(system, user, { model: config.llm.fastModel, temperature: 0, think: false, effort: 'low', maxTokens: 300, timeoutMs, prompt: named('work-folder/decide', system), ...(signal ? { signal } : {}) })
 }
 
 // Where this turn's files sit: a project's working copy (a template's workspace: its outputs folder there), else this conversation's

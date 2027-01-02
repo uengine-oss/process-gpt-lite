@@ -63,6 +63,8 @@ import { retryForChat } from './lib/modelRetryRuns.js'
 import { policyOf as retryPolicyOf, stepAllowed } from './lib/modelRetry.js'
 import * as retrySettings from './lib/modelRetrySettings.js'
 import { modelRetryRoutes } from './routes/modelRetry.js'
+import * as modelTrace from './lib/modelTrace.js'
+import { modelTraceRoutes } from './routes/modelTrace.js'
 import { raiseRoutes } from './routes/raise.js'
 import { learnedRoutes } from './routes/learned.js'
 import * as learnedWays from './lib/learned/ways.js'
@@ -205,7 +207,7 @@ import { googleAccountRoutes } from './routes/googleAccount.js'
 import { googleConnectRoutes, stateCookie, baseOf, googlePage } from './routes/googleConnect.js'
 import * as googleClient from './lib/googleClient.js'
 import { tenantMiddleware, withTenant, multiTenant, tenantOfAuthUser, forEachTenant } from './lib/tenant.js'
-import { withUsage, featureOf, asJob, jobOf } from './lib/usage.js'
+import { withUsage, featureOf, threadOf, newRun, asJob, jobOf } from './lib/usage.js'
 import * as llmKeys from './lib/llmKeys.js'
 import * as llmUsage from './lib/llmUsage.js'
 
@@ -273,6 +275,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     const last = Promise.all([
       browser.interruptHeld({ flush: () => journal.flush() }).catch((e) => console.warn('[browser-lease] stop', String(e?.message || e).slice(0, 80))),
       journal.flush().catch(() => 0),
+      modelTrace.flush(),
     ])
     Promise.race([last, new Promise((r) => setTimeout(r, 3000).unref())]).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143))
   })
@@ -302,7 +305,7 @@ async function auth(req, res, next) {
   req.lang = resolveLang({ header: langAsked(req), saved: p?.lang })
   // entered again: a body parser in the route's own chain runs outside the request's async context
   // model calls it makes are the person's, under the feature of the path (lib/usage.js, lib/llmKeys.js)
-  withLang(req.lang, () => withUsage({ userId: u.id, feature: featureOf(req.path) },
+  withLang(req.lang, () => withUsage({ userId: u.id, feature: featureOf(req.path), thread: threadOf(req.path), run: newRun() },
     () => (req.tenantId ? withTenant(req.tenantId, next) : next())))
 }
 
@@ -1322,6 +1325,9 @@ const modelRetryDeps = {
   },
 }
 app.use(modelRetryRoutes(auth, modelRetryDeps))
+// 모델 호출 기록 (change model-call-trace): the calls of one piece of work, for the company's administrators — kept from here on, behind the answers
+app.use(modelTraceRoutes(auth, { isAdmin: (user) => team.isAdmin(user) }))
+modelTrace.start()
 // 배운 방식 (change learn-from-raised-model): how a higher model did it, kept by the person for the usual one
 app.use(learnedRoutes(auth, { isAdmin: (user) => team.isAdmin(user), retentionDays: async () => (await retrySettings.settingsOf(q, config.tenantId)).retentionDays }))
 // 「더 높은 모델로」 (change raise-model-and-learn): a turn under way or the last answer, given to a higher rung of the company's ladder
@@ -1768,6 +1774,11 @@ const server = app.listen(config.port, async () => {
       const n = await journal.sweep()
       if (n) console.log(`[journal] ${n} row(s) past ${journal.LIMITS().days} days removed`)
     }, { first: 150_000 })
+    // the record of model calls: words past their time every hour, the rest once a day — one server does it (lib/modelTrace.js)
+    every(3600_000, async () => {
+      const n = await modelTrace.sweep()
+      if (n) console.log(`[model-trace] ${n} row(s) past their time removed`)
+    }, { first: 155_000 })
     // 단계별 모델 전환의 실행 기록 past each company's retention (90 days unless its administrator set it) — once a day, every company in one
     // statement; saved runs (the ones that became a skill) stay (lib/modelRetrySettings.js)
     every(24 * 3600_000, async () => {

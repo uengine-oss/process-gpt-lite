@@ -8,7 +8,7 @@ const hook = registerHooks({
     if (url === new URL('../config.js', import.meta.url).href) return { shortCircuit: true, format: 'module',
       source: "export const config = { tenantId:'demo', llm:{ baseUrl:'https://model.invalid' }, llmKeys:{ mode:'litellm', secret:'fixture' } }" }
     if (url === new URL('../lib/supa.js', import.meta.url).href) return { shortCircuit: true, format: 'module',
-      source: "export const q = () => { throw Error('unexpected database access') }" }
+      source: "export const q = () => { throw Error('unexpected database access') }; export const qQuick = q" }
     return next(url, context)
   },
 })

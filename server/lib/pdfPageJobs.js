@@ -25,13 +25,18 @@ import os from 'node:os'
 import { config } from '../config.js'
 import { q, pool, admin } from './supa.js'
 import { L, lang, withLang, asUser } from './lang.js'
-import { jobOf } from './usage.js'
+import { carriedRun, carryRun, jobOf } from './usage.js'
 import * as P from './privateStore.js'
 import { slots } from './slots.js'
 import { readPdfPages, pickPages, PDF_PAGES } from './pdfPages.js'
+import { step } from './modelTrace.js'
 
 const num = (name, d) => { const raw = process.env[name]; const v = Number(raw); return raw !== undefined && raw !== '' && Number.isFinite(v) && v >= 0 ? v : d }
 // (read each time: a test sets them)
+// whether the column is there (server/sql/104): asked until it is, then never again
+let traceThere = false
+const hasTrace = async () => traceThere || (traceThere = await q("select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'pro_pdf_page_jobs' and column_name = 'trace'").then((r) => r.length > 0, () => false))
+
 export const JOBS = () => ({
   perPerson: num('PRO_PDF_PAGES_PER_PERSON', 2),
   perCompany: num('PRO_PDF_PAGES_PER_COMPANY', 4),
@@ -95,9 +100,11 @@ export async function enqueue(userId, buf, { total, pages = '', why = '' } = {})
   const okey = objectKey(T(), id)
   await P.put(okey, buf, 'application/pdf')
   try {
-    const [row] = await q(`insert into pro_pdf_page_jobs (id, tenant_id, user_id, job_key, total, pages, why, lang, object_key)
-                           values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (tenant_id, job_key) where ${LIVE} do nothing returning *`,
-    [id, T(), userId, key, Number(total) || 1, spec, String(why || '').slice(0, 300), lang(), okey])
+    // (trace: the run this read is part of, for the record of calls — lib/modelTrace.js; without the column, server/sql/104, it is a run of its own)
+    const trace = (await hasTrace()) ? carryRun() : null
+    const [row] = await q(`insert into pro_pdf_page_jobs (id, tenant_id, user_id, job_key, total, pages, why, lang, object_key${trace ? ', trace' : ''})
+                           values ($1,$2,$3,$4,$5,$6,$7,$8,$9${trace ? ',$10' : ''}) on conflict (tenant_id, job_key) where ${LIVE} do nothing returning *`,
+    [id, T(), userId, key, Number(total) || 1, spec, String(why || '').slice(0, 300), lang(), okey, ...(trace ? [trace] : [])])
     if (row) return row
     // (the same read was put in meanwhile — by another screen or server: that one)
     await dropObject(okey)
@@ -175,7 +182,7 @@ export async function runJob(job, { read = readPdfPages } = {}) {
     // (in the job's company — a person of several companies behind the gateway has no one company of their own — as the person: their
     // company's model, keys and usage, the language the job was asked in)
     const { withTenant } = await import('./tenant.js')
-    const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => read(buf, { total: job.total, pages: job.pages, why: job.why })), jobOf('pdf_pages')))
+    const result = await withTenant(job.tenant_id, () => asUser(job.user_id, () => withLang(job.lang || 'ko', () => step('pdf/read', () => read(buf, { total: job.total, pages: job.pages, why: job.why }))), { ...jobOf('pdf_pages'), run: carriedRun(job.trace) }))
     // (no page read — the model answered none: a failure, never a result kept for the next call to get again)
     if (!result?.read_pages?.length) throw Object.assign(new Error('no page was read'), { code: 'unread' })
     await q(`update pro_pdf_page_jobs set status='done', result=$3, finished_at=now(), lease_until=null where id=$1 and worker=$2`, [job.id, WORKER_ID, result])

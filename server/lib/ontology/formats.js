@@ -17,7 +17,7 @@ import JSZip from 'jszip'
 import { config } from '../../config.js'
 import { q } from '../supa.js'
 import { maskPii } from '../policy/pii.js'
-import { prompt, rules as skillRules, defaultRules, BUNDLED_DIR } from './discovery.js'
+import { prompt, promptTag, rules as skillRules, defaultRules, BUNDLED_DIR } from './discovery.js'
 
 const T = () => config.tenantId
 const err = (status, message) => Object.assign(new Error(message), { status })
@@ -569,7 +569,7 @@ export async function mineFormat(me, task, form, { fetchMail = true } = {}) {
       const { judge } = await import('./judge.js')
       const input = { form: f.name, type: f.type, files: facts.length, low_confidence: lowConfidence,
         candidates: cands.map((c) => ({ id: c.id, kind: c.kind, where: whereKo(c.where), text: maskText(c.text, { customers, people: R.people }).slice(0, 300), in_files: `${c.files}/${c.of}` })) }
-      const r = await judge(await prompt('format-rules'), JSON.stringify(input), R)
+      const r = await judge(await prompt('format-rules'), JSON.stringify(input), { ...R, prompt: await promptTag('format-rules') })
       answer = r.r; model = r.model
     } catch (e) { console.warn('[formats] judge', e.message) }
   }

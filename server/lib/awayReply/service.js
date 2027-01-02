@@ -246,7 +246,7 @@ export async function preview(me, body = {}, deps = {}) {
   list.push(now); previewed.set(me.id, list)
   const calendar = await withLang(lang, () => DC.readCalendarSafe())
   const r = await withLang(lang, () => withUsage({ userId: me.id, ...jobOf('away_reply') }, () => answer({
-    owner, allowTopics: v.allowTopics, neverTopics: v.neverTopics, today: C.dayOf(now, TZ()), question, kept, rules: R, text: t, prompts: sk.prompts, calendar,
+    owner, allowTopics: v.allowTopics, neverTopics: v.neverTopics, today: C.dayOf(now, TZ()), question, kept, rules: R, text: t, prompts: sk.prompts, source: sk.source === 'bundled' ? 'bundled' : 'company', calendar,
     relation: L(`같은 회사 팀원 · 함께 있는 허락 프로젝트: ${mine.map((p) => p.title).join(', ')}`, `A teammate in the same company · allowed projects they are in: ${mine.map((p) => p.title).join(', ')}`),
     noteLabel: L('자리 비움 메모', 'Away note'), chat: deps.chat || (async (a) => (await import('../llm.js')).chat(a)), model: config.llm.fastModel,
   })))
@@ -413,7 +413,7 @@ async function work({ id, uuid, roomId, senderId, ownerId, ownerP, mode, shared,
         const question = C.questionOf(await burstLines(roomId, senderId, uuid, R), R)
         const kept = C.keepMaterial(await MAT.materialFor(shared, mode.note, R, deps.material), new Set(shared.map((p) => p.id)), R)
         r = await answer({
-          owner, allowTopics: mode.allow_topics, neverTopics: mode.never_topics, today: C.dayOf(Date.now(), TZ()), question, kept, rules: R, text: t, prompts: sk.prompts,
+          owner, allowTopics: mode.allow_topics, neverTopics: mode.never_topics, today: C.dayOf(Date.now(), TZ()), question, kept, rules: R, text: t, prompts: sk.prompts, source: sk.source === 'bundled' ? 'bundled' : 'company',
           calendar: await DC.readCalendarSafe(),
           relation: L(`같은 회사 팀원 · 함께 있는 허락 프로젝트: ${shared.map((p) => p.title).join(', ')}`, `A teammate in the same company · allowed projects they are in: ${shared.map((p) => p.title).join(', ')}`),
           noteLabel: L('자리 비움 메모', 'Away note'), deadline: t0 + R.timeoutMs,

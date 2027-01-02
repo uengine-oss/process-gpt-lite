@@ -434,13 +434,14 @@ async function namedProject(user, { project, said, title }, deps = {}) {
   const CP = await import('./chatProject.js')
   const sk = deps.skill || await CP.projectSkill()
   const isEn = (await import('./lang.js')).isEn
+  const { fromSkill } = await import('./modelTrace.js')
   const prompt = (isEn() && sk.prompts?.['pick-project-en']) || sk.prompts?.['pick-project'] || ''
   const min = Number(sk.rules?.move?.minP) || 0.7
   const { choose } = await import('./decide.js')
   const options = [...list.map((p) => ({ key: p.id, label: `「${clip(p.title, 60)}」${p.folder ? ` · ${clip(p.folder.name, 40)}` : ''}` })), { key: 'none', label: L('어느 프로젝트도 아니다', 'None of these projects') }]
   const state = [L(`사람이 한 말: ${clip(said, 300)}`, `What the person said: ${clip(said, 300)}`), L(`사람이 말한 프로젝트 이름: ${clip(project, 80)}`, `The project name the person said: ${clip(project, 80)}`),
     L(`옮길 대화: 「${clip(title, 80)}」`, `The conversation to move: "${clip(title, 80)}"`)].join('\n')
-  const r = await choose(state, prompt, options, { ...(deps.odds ? { odds: deps.odds } : {}), ...(deps.json ? { json: deps.json } : {}), timeoutMs: Number(sk.rules?.move?.timeoutMs) || 6000, jsonTimeoutMs: Number(sk.rules?.move?.timeoutMs) || 6000 })
+  const r = await choose(state, prompt, options, { prompt: fromSkill(sk, isEn() && sk.prompts?.['pick-project-en'] ? 'pick-project-en' : 'pick-project'), ...(deps.odds ? { odds: deps.odds } : {}), ...(deps.json ? { json: deps.json } : {}), timeoutMs: Number(sk.rules?.move?.timeoutMs) || 6000, jsonTimeoutMs: Number(sk.rules?.move?.timeoutMs) || 6000 })
   if (!r || r.choice === 'none' || (r.confidence ?? 0) < min) return null
   const p = list.find((x) => x.id === r.choice)
   return p ? { id: p.id, title: p.title, p: Math.round((r.confidence || 0) * 1000) / 1000 } : null

@@ -13,6 +13,7 @@ import { skillPack } from './skillPack.js'
 import { L, isEn } from './lang.js'
 import { WORKS } from './team/assist.js'
 import * as MAT from './meetings/materials.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'assist-help'
 const DEFAULTS = { maxCandidates: 12, minAction: 0.45, minPick: 0.4, alsoPick: 0.25, maxPicks: 4, contextLines: 4, timeoutMs: 8000, options: {} }
@@ -22,6 +23,7 @@ export async function helpSkill() {
 }
 // a prompt in the language of the screen (prompt-en.md when there is one)
 const promptOf = (sk, name) => (isEn() && sk.prompts[`${name}-en`]) || sk.prompts[name] || ''
+const tagOf = (sk, name) => fromSkill(sk, isEn() && sk.prompts[`${name}-en`] ? `${name}-en` : name)
 const optionOf = (sk, key) => sk.rules.options?.[isEn() ? 'en' : 'ko']?.[key] || sk.rules.options?.ko?.[key] || key
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
 
@@ -37,7 +39,7 @@ export function stateOf(said, prev = [], n = DEFAULTS.contextLines) {
 export async function askedFor({ said, prev = [] }, { skill, judges = {} } = {}) {
   const sk = skill || await helpSkill()
   const options = ['material', 'work', 'answer'].map((key) => ({ key, label: optionOf(sk, key) }))
-  const r = await choose(stateOf(said, prev, sk.rules.contextLines), promptOf(sk, 'action'), options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: sk.rules.timeoutMs })
+  const r = await choose(stateOf(said, prev, sk.rules.contextLines), promptOf(sk, 'action'), options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: sk.rules.timeoutMs, prompt: tagOf(sk, 'action') })
   if (!r) return { action: null }
   return { action: r.confidence >= sk.rules.minAction ? r.choice : 'answer', p: r.confidence, probabilities: r.probabilities, strategy: r.strategy, model: r.model || null }
 }
@@ -56,7 +58,7 @@ export async function pickAmong({ said, prev = [], pool }, { skill, judges = {} 
   const list = (pool || []).slice(0, R.maxCandidates)
   if (!list.length) return { picks: [], judge: null }
   const options = [...list.map((c, i) => ({ key: `c${i}`, label: candidateLabel(c) })), { key: 'none', label: optionOf(sk, 'none') }]
-  const r = await choose(stateOf(said, prev, R.contextLines), promptOf(sk, 'pick'), options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: R.timeoutMs })
+  const r = await choose(stateOf(said, prev, R.contextLines), promptOf(sk, 'pick'), options, { ...judges, answerJson: sk.prompts['answer-json'], timeoutMs: R.timeoutMs, prompt: tagOf(sk, 'pick') })
   if (!r) return { picks: [], judge: null, failed: true }
   const judge = { p: Math.round((r.confidence || 0) * 100) / 100, strategy: r.strategy, model: r.model || null }
   if (r.choice === 'none' || r.confidence < R.minPick) return { picks: [], judge }
@@ -96,7 +98,7 @@ export async function workOf(state, { ask }) {
 export async function briefAnswer({ said, prev = [] }, { skill, json = chatJson } = {}) {
   const sk = skill || await helpSkill()
   try {
-    const j = await json(promptOf(sk, 'answer'), stateOf(said, prev, sk.rules.contextLines), { timeoutMs: 20000, temperature: 0.3 })
+    const j = await json(promptOf(sk, 'answer'), stateOf(said, prev, sk.rules.contextLines), { timeoutMs: 20000, temperature: 0.3, prompt: tagOf(sk, 'answer') })
     const t = clean(j?.answer).slice(0, 600)
     return t || null
   } catch (e) { console.warn('[assist-help] answer', e.message); return null }

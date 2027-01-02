@@ -22,6 +22,7 @@ import { L, isEn, withLang, langOf } from './lang.js'
 import { people } from './people.js'
 import { schemaFor, tokensFor } from './judge.js'
 import * as DC from './dayCalendar.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL_PACK = 'handover-intent'
 export const DEFAULTS = { enabled: true, timeoutMs: 15000, maxPerHour: 40, maxPerHourCompany: 400, textChars: 1500, maxFiles: 20, maxLines: 4, maxSteps: 4, maxAsk: 2 }
@@ -36,7 +37,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export async function rulesOf() {
   const { skillPack } = await import('./skillPack.js')
   const sk = await skillPack(SKILL_PACK).catch(() => null)
-  return { rules: { ...DEFAULTS, ...(sk?.rules || {}) }, prompt: sk?.prompts?.['read-intent'] || '', version: sk?.version || null }
+  return { rules: { ...DEFAULTS, ...(sk?.rules || {}) }, prompt: sk?.prompts?.['read-intent'] || '', source: sk?.source, version: sk?.version || null }
 }
 
 // ---------- the reading (pure) ----------
@@ -122,13 +123,13 @@ export const modeOf = (it) => (it && it.ask?.length && (it.certainty === 'unsure
 
 // The reading: one call (the fast model, the skill's wait). → {intent, ms, model} | {none: why, ms, model?, error?}
 // call: the model (tests give theirs — hooks.call)
-export async function interpret(input, { rules = DEFAULTS, prompt = '', call = null, model = config.llm.fastModel } = {}) {
+export async function interpret(input, { rules = DEFAULTS, prompt = '', source, call = null, model = config.llm.fastModel } = {}) {
   const t0 = Date.now()
   if (!String(input?.note || '').trim()) return { none: 'empty', ms: 0 }
   const messages = messagesOf(input, { prompt, rules })
   try {
     const m = await (call || hooks.call || chat)({ model, messages, temperature: 0, json: true, think: false, effort: 'low', maxTokens: tokensFor(model),
-      timeoutMs: rules.timeoutMs || DEFAULTS.timeoutMs, ...(schemaFor(model) ? { schema: SCHEMA } : {}) })
+      timeoutMs: rules.timeoutMs || DEFAULTS.timeoutMs, prompt: fromSkill({ name: SKILL_PACK, source }, 'read-intent', { template: prompt }), ...(schemaFor(model) ? { schema: SCHEMA } : {}) })
     const it = readIntent(m?.content, rules)
     if (!it) return { none: 'form', ms: Date.now() - t0, model }
     if (!it.request) return { none: 'not-a-request', ms: Date.now() - t0, model }
@@ -218,11 +219,11 @@ const log = (place, what, why, ms = 0, extra = '') => console.log(`[handover-int
 
 // one reading in the receiver's language, recorded in the ledger → {res, ledger} or null (not read)
 async function readFor(place, { ref, fromId, toId, input }) {
-  const { rules, prompt } = await rulesOf()
+  const { rules, prompt, source } = await rulesOf()
   const no = await mayRead(fromId, input.note, rules)
   if (no) { if (no !== 'empty') log(place, 'none', no); return null }
   return withLang(await langOf(toId).catch(() => 'ko'), async () => {
-    const res = await interpret({ ...input, place, today: todayText(), calendar: await DC.readCalendarSafe() }, { rules, prompt })
+    const res = await interpret({ ...input, place, today: todayText(), calendar: await DC.readCalendarSafe() }, { rules, prompt, source })
     const ledger = await ledgerRead({ place, ref, from: fromId, to: toId, res })
     log(place, res.intent ? 'card' : 'none', res.intent ? `${res.intent.mode} certainty=${res.intent.certainty} steps=${res.intent.steps.length}` : res.none, res.ms, res.error ? ` · ${res.error}` : '')
     return { res, ledger }

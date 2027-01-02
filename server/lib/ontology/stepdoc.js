@@ -5,7 +5,7 @@
 // 지난 건 이름 · 날짜가 채운 파일에 남았으면(docfill.js) 같은 점검 목록에 못 지킨 것으로 「앞 건의 이름이 남았어요: …」가 들어간다.
 // 초안(사람 단계의 준비 · 되돌릴 수 없는 단계의 초안)도 같은 길이라 무엇도 보내거나 예약하지 않는다 — 파일만 만든다.
 import { chatJson } from '../llm.js'
-import { prompt, rules } from './discovery.js'
+import { rules, askPrompt } from './discovery.js'
 import { checkpointsOf } from './checkpoints.js'
 import * as DC from '../dayCalendar.js'
 import { L } from '../lang.js'
@@ -80,7 +80,7 @@ export async function formStep({ row, act, owner, threadId, status, form, extra 
     earlier: earlier.slice(-4).map((x) => ({ step: x.task, text: String(x.text || '').slice(0, 1200) })) }
   const R = (await rules()).formats || {}
   const out = await DF.fillDocument({ template: form, kind, input, keep, max: R.fillParagraphs || 260, chars: R.fillChars || 240, source: await sourceOf(task, form), rules: R,
-    ask: async (inp) => chatJson(await prompt('fill-document'), JSON.stringify(inp), { timeoutMs: R.fillTimeoutMs || 300000, temperature: 0, ...(R.fillEffort ? { effort: R.fillEffort } : {}) }) })
+    ask: async (inp) => askPrompt('fill-document', JSON.stringify(inp), { timeoutMs: R.fillTimeoutMs || 300000, temperature: 0, ...(R.fillEffort ? { effort: R.fillEffort } : {}) }) })
   const who = safe(intake.customer || c?.trigger?.customer || '')
   const file = await DF.keepFile(owner, threadId, `${who ? `${who} ` : ''}${stem(form.name)}.${kind}`, out.buf)
   // what the next steps read of it: the filled document's own text

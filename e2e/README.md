@@ -31,6 +31,8 @@ npm run cleanup                     # 중간에 끊긴 실행이 남긴 시험 �
 
 ### 프로젝트 마일스톤의 알림과 준비
 
+F-MCT-01~05(`tests/feature/model-call-trace.spec.js`)는 관리자의 「모델 사용 기록」 화면 — 끊긴 답 찾기 · 자기 글 남기기 · 두 실행 비교 · 휴대폰 · 영어 — 을 자체 스택(`lib/raiseStack.js`)과 대역 모델로 시험한다. 시험 DB에 SQL 104가 있어야 한다.
+
 F-MTR-01~07(`tests/feature/milestone-trip-reminders.spec.js`)은 로그인한 실제 Lite 화면 — 프로젝트 패널 · 설정 › 계정 · Home · 휴대폰 — 을 자체 스택(`lib/localStack.js`)에서 시험한다. 마일스톤마다 그 일에 맞는 준비(출장 · 납품 · 발표)를 모델(대역)이 상식으로 판단하고, 판정 · 숙소 페이지도 대역이다. 사람이 설정하는 준비 기준은 없다(F-MTR-02). 개발 DB에 SQL 089가 있어야 한다. [환경과 실행 순서](../openspec/changes/milestone-trip-reminders/e2e/README.md)
 
 ### 환경 변수

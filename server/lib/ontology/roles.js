@@ -2,10 +2,9 @@
 // plays it (people, later agents) and what it carries in the company's processes. The numbers come from the map
 // (structure.js); the definition and competencies are drafted by the model from that evidence and confirmed by an admin,
 // the same way a task's definition is.
-import { chatJson } from '../llm.js'
 import { cypher, readGraph } from './store.js'
 import { CLS_KO, shownRoutine } from './structure.js'
-import { prompt } from './discovery.js'
+import { askPrompt } from './discovery.js'
 import { habitSettings } from './service.js'
 import { graphNow } from './clock.js' // (validFrom: the database's time, not this server's)
 
@@ -40,7 +39,7 @@ export async function draftRole(key) {
     results: (v.role.artifacts || []).map((c) => CLS_KO[c] || c), routine: v.routineTasks.map((r) => `${r.task}(${r.people}명)`),
     agent_share: v.role.agent_share, members: v.role.members, single_person_tasks: v.role.single_tasks || [],
   }
-  const r = await chatJson(await prompt('draft-role'), JSON.stringify(evidence), { temperature: 0, timeoutMs: 60000 })
+  const r = await askPrompt('draft-role', JSON.stringify(evidence), { temperature: 0, timeoutMs: 60000 })
   return { definition: String(r?.definition || ''), competencies: (r?.competencies || []).slice(0, 8).map((c) => ({ name: String(c.name || ''), evidence: String(c.evidence || '') })).filter((c) => c.name), evidence }
 }
 

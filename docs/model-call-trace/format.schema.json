@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "model-trace/1",
+  "type": "object",
+  "required": ["format", "run", "spans", "prompts"],
+  "properties": {
+    "format": { "const": "model-trace/1" },
+    "truncated": { "type": "boolean" },
+    "run": {
+      "type": "object",
+      "required": ["id", "source", "feature", "start_time", "duration_ms", "status", "calls", "errors", "cuts", "usage"],
+      "properties": {
+        "id": { "$ref": "#/definitions/run" },
+        "source": { "enum": ["app", "test", "eval"] },
+        "name": { "type": "string" },
+        "feature": { "type": "string" },
+        "job": { "type": "string" },
+        "start_time": { "$ref": "#/definitions/time" },
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "status": { "$ref": "#/definitions/status" },
+        "calls": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "cuts": { "type": "integer", "minimum": 0 },
+        "usage": {
+          "type": "object",
+          "required": ["input_tokens", "output_tokens", "reasoning_output_tokens"],
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "spans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["span_id", "parent_span_id", "kind", "name", "start_time", "duration_ms", "status", "attributes", "body"],
+        "properties": {
+          "span_id": { "$ref": "#/definitions/span" },
+          "parent_span_id": { "oneOf": [{ "$ref": "#/definitions/span" }, { "type": "null" }] },
+          "kind": { "enum": ["call", "step", "agent"] },
+          "name": { "type": "string" },
+          "start_time": { "$ref": "#/definitions/time" },
+          "duration_ms": { "type": "integer", "minimum": 0 },
+          "status": { "$ref": "#/definitions/status" },
+          "attributes": { "type": "object" },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["span_id", "rel"],
+              "properties": { "span_id": { "$ref": "#/definitions/span" }, "rel": { "enum": ["retry_of"] } }
+            }
+          },
+          "body": { "type": ["object", "null"] }
+        }
+      }
+    },
+    "prompts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "version", "source", "template"],
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "source": { "enum": ["bundled", "company", "code"] },
+          "template": { "type": "string" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "run": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "span": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "time": { "type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z$" },
+    "status": { "enum": ["ok", "cut", "error"] }
+  }
+}

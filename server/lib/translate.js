@@ -14,8 +14,9 @@ import { config } from '../config.js'
 // (the database is loaded when first needed: the pure parts work without one — test/interp.test.js)
 const q = async (...a) => (await import('./supa.js')).q(...a)
 import { openaiKey, openaiBase } from './openai.js'
-import { labels, labelsWith, usageHeaders } from './usage.js'
+import { labels, usageHeaders, withUsage } from './usage.js'
 import { langName, normMain } from './mainLang.js'
+import { begin, named } from './modelTrace.js'
 
 export const enabled = () => process.env.PRO_TRANSLATE !== '0' && !!openaiKey()
 const MODEL = () => process.env.PRO_TRANSLATE_MODEL || 'gpt-4.1-mini'
@@ -108,18 +109,28 @@ const PROMPT = {
 async function callModel({ text, from, to, kind }) {
   const t0 = Date.now()
   // (labelled for LiteLLM like every model call — lib/usage.js: a meeting's spoken line under the meeting)
-  const lab = kind === 'speech' ? labelsWith({ feature: 'meeting' }) : labels()
+  if (kind === 'speech') return withUsage({ feature: 'meeting' }, () => askModel({ text, from, to, kind: 'speech', t0 }))
+  return askModel({ text, from, to, kind: 'chat', t0 })
+}
+async function askModel({ text, from, to, kind, t0 }) {
+  const maxTokens = Math.min(2000, 200 + text.length * 3), messages = [{ role: 'system', content: PROMPT[kind](from, to) }, { role: 'user', content: text }]
+  // (its words are other people's: values only — lib/modelTraceBody.js)
+  const call = begin({ model: MODEL(), messages, maxTokens, temperature: 0, json: true, prompt: named(`translate/${kind}`, messages[0].content) })
+  try { const j = await ask(messages, maxTokens); call.end({ finish: j.choices?.[0]?.finish_reason, usage: j.usage, model: j.model, content: j.choices?.[0]?.message?.content }); return answerOf(j, from, t0) } catch (e) { call.fail(e); throw e }
+}
+async function ask(messages, maxTokens) {
   const r = await fetch(`${openaiBase()}/chat/completions`, {
     method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json', ...usageHeaders(lab) },
-    body: JSON.stringify({ model: MODEL(), temperature: 0, max_tokens: Math.min(2000, 200 + text.length * 3), response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: PROMPT[kind === 'speech' ? 'speech' : 'chat'](from, to) }, { role: 'user', content: text }] }),
+    headers: { Authorization: `Bearer ${openaiKey()}`, 'Content-Type': 'application/json', ...usageHeaders(labels()) },
+    body: JSON.stringify({ model: MODEL(), temperature: 0, max_tokens: maxTokens, response_format: { type: 'json_object' }, messages }),
   })
   if (!r.ok) {
     const body = (await r.text()).slice(0, 300)
     throw Object.assign(new Error(`translate ${r.status}: ${body}`), { status: r.status, quota: r.status === 429 && /quota|billing/i.test(body) })
   }
-  const j = await r.json()
+  return r.json()
+}
+function answerOf(j, from, t0) {
   let out
   try { out = JSON.parse(j.choices?.[0]?.message?.content || '{}') } catch { out = {} }
   return { text: String(out.text || '').trim(), lang: normMain(out.source_lang || out.lang) || from || null, ms: Date.now() - t0, model: MODEL() }

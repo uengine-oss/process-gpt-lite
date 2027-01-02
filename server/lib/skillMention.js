@@ -8,6 +8,7 @@
 // Started beside the turn's other readings (lib/agent.js handleTurn, next to lib/craftIntent.js begin) and awaited where the turn decides.
 import { judge } from './judge.js'
 import { L } from './lang.js'
+import { fromSkill, step } from './modelTrace.js'
 
 export const SKILL_PACK = 'skill-refine-request'
 const DEFAULTS = { enabled: true, maxSkills: 24, textChars: 1500, minSkill: 0.6, minKind: 0.7, timeoutMs: 4000, waitMs: 6000, maxForksInTurn: 10, maxRuns: 20 }
@@ -15,7 +16,7 @@ const DEFAULTS = { enabled: true, maxSkills: 24, textChars: 1500, minSkill: 0.6,
 export async function rulesOf() {
   const { skillPack } = await import('./skillPack.js')
   const sk = await skillPack(SKILL_PACK).catch(() => null)
-  return { rules: { ...DEFAULTS, ...(sk?.rules || {}) }, prompts: sk?.prompts || {} }
+  return { source: sk?.source, rules: { ...DEFAULTS, ...(sk?.rules || {}) }, prompts: sk?.prompts || {} }
 }
 
 const cap = (t, n) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
@@ -58,14 +59,14 @@ const best = (p = {}, keys) => keys.slice().sort((a, b) => (Number(p[b]) || 0) -
 
 // → {kind: 'refine'|'mention'|'none', skill: name|null, p, by: 'judge'|'none'|'off', via, ms, error?}
 //   skills: [{name, description}] the person may run (already picked — pickSkills); ask: the judgment (tests give theirs)
-export async function readSkillMention({ text, skills = [], ask = judge, rules = null, prompts = null }) {
+export async function readSkillMention({ text, skills = [], ask = judge, rules = null, prompts = null, source = undefined }) {
   const t0 = Date.now()
   const R = rules || DEFAULTS
   if (R.enabled === false) return { kind: 'none', skill: null, p: 0, by: 'off', via: '', ms: 0 }
   if (!skills.length || !String(text || '').trim()) return { kind: 'none', skill: null, p: 0, by: 'none', via: '', ms: 0, error: 'nothing to read' }
   try {
     const o1 = stage1Options(skills)
-    const r1 = await ask({ state: stage1State(text, skills, R.textChars), question: prompts?.['which-skill'] || L('이 메시지가 아래 스킬 가운데 하나를 고치거나 다듬는 것에 대한 말인가? 그렇다면 그 스킬, 아니면 none.', 'Is this message about changing or refining one of these skills? That skill if so, else none.'), options: o1, timeoutMs: R.timeoutMs })
+    const r1 = await ask({ state: stage1State(text, skills, R.textChars), question: prompts?.['which-skill'] || L('이 메시지가 아래 스킬 가운데 하나를 고치거나 다듬는 것에 대한 말인가? 그렇다면 그 스킬, 아니면 none.', 'Is this message about changing or refining one of these skills? That skill if so, else none.'), options: o1, timeoutMs: R.timeoutMs, prompt: fromSkill({ name: SKILL_PACK, source, prompts }, 'which-skill'), words: true })
     const k1 = best(r1?.probabilities, o1.map((o) => o.key))
     const p1 = Number(r1?.probabilities?.[k1]) || 0
     // (an answer that weighs no option, or picks none, or is under the bar: no skill)
@@ -73,7 +74,7 @@ export async function readSkillMention({ text, skills = [], ask = judge, rules =
     const skill = skills[Number(k1.slice(1))]
     if (!skill) return { kind: 'none', skill: null, p: 0, by: 'judge', via: r1?.via || '', ms: Date.now() - t0 }
     const o2 = stage2Options()
-    const r2 = await ask({ state: stage2State(text, skill, R.textChars), question: prompts?.['refine-or-mention'] || L('이 메시지는 그 스킬에 대해 어떤 말인가?', 'What does this message say about that skill?'), options: o2, timeoutMs: R.timeoutMs })
+    const r2 = await ask({ state: stage2State(text, skill, R.textChars), question: prompts?.['refine-or-mention'] || L('이 메시지는 그 스킬에 대해 어떤 말인가?', 'What does this message say about that skill?'), options: o2, timeoutMs: R.timeoutMs, prompt: fromSkill({ name: SKILL_PACK, source, prompts }, 'refine-or-mention'), words: true })
     const k2 = best(r2?.probabilities, o2.map((o) => o.key))
     const p2 = Number(r2?.probabilities?.[k2]) || 0
     const kind = (k2 === 'refine' || k2 === 'mention') && p2 >= R.minKind ? k2 : 'none'
@@ -99,7 +100,7 @@ export function begin(store, { user, text, ask = judge }) {
   const read = (async () => {
     const SF = await import('./folders/skillForks.js')
     if (!(await SF.ready())) return { kind: 'none', skill: null, p: 0, by: 'off', via: '', ms: 0, error: 'fork feature off' }
-    const { rules, prompts } = await rulesOf()
+    const { rules, prompts, source } = await rulesOf()
     if (rules.enabled === false) return { kind: 'none', skill: null, p: 0, by: 'off', via: '', ms: 0 }
     const SK = await import('./folders/skills.js')
     const all = await SK.listSkills(user).catch(() => [])
@@ -107,7 +108,7 @@ export function begin(store, { user, text, ask = judge }) {
     const picked = pickSkills(all.map((s) => ({ name: s.name, description: s.folder?.description || '' })), { forks, max: rules.maxSkills })
     // (a skill without a folder yet: its installed SKILL.md's description — skillForks.js describe)
     const skills = await Promise.all(picked.map(async (s) => ({ ...s, description: await SF.describe(s.name, s.description).catch(() => s.description) })))
-    return readSkillMention({ text, skills, ask, rules, prompts })
+    return step('skill-refine-request', () => readSkillMention({ text, skills, ask, rules, prompts, source }))
   })().catch((e) => ({ kind: 'none', skill: null, p: 0, by: 'none', via: '', ms: 0, error: cap(e?.message || e, 80) }))
   const m = { said: text, read }
   if (store) store.skillMention = m

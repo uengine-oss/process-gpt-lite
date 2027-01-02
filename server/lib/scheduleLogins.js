@@ -25,6 +25,7 @@ import { emit } from './bus.js'
 import { judge as askJudge, judgeAvailable } from './judge.js'
 import { skillPack } from './skillPack.js'
 import { browserSkills } from './browserSkills.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'schedule-login'
 export const DEFAULTS = { accountMin: 0.6, timeoutMs: 8000, textChars: 600 }
@@ -119,7 +120,7 @@ export async function decideNeed({ text = '', name = '', prompt = '', sites = []
     if (!available()) return { need: false, p: 0, via: 'none' }
     const skill = pack || await loginSkill()
     const rules = { ...DEFAULTS, ...skill.rules }
-    const j = await judgeFn({ ...judgeInput({ text, name, prompt, sites, labels }, skill), timeoutMs: rules.timeoutMs })
+    const j = await judgeFn({ ...judgeInput({ text, name, prompt, sites, labels }, skill), timeoutMs: rules.timeoutMs, prompt: fromSkill(skill, 'judge') })
     const p = Number(j?.probabilities?.account) || 0
     return { need: p >= rules.accountMin, p, via: j?.via || 'judge' }
   } catch (e) {

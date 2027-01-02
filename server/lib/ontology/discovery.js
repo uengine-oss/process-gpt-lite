@@ -6,6 +6,8 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { config } from '../../config.js'
+import { chatJson } from '../llm.js'
+import { fromSkill } from '../modelTrace.js'
 
 export const NAME = 'process-discovery'
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -72,6 +74,10 @@ export async function prompt(name) {
   if (!p) throw new Error(`프로세스 찾기 스킬에 「${name}」 프롬프트가 없어요.`)
   return p
 }
+// the prompt's name and version, for the record of calls (lib/modelTrace.js) — never the words read with it: mails, documents
+export const promptTag = async (name) => fromSkill(await discoverySkill(), name, { name: NAME })
+// one question of this skill: its prompt, what is read with it (JSON), and chatJson's options
+export const askPrompt = async (name, input, opts = {}) => chatJson(await prompt(name), input, { ...opts, prompt: await promptTag(name) })
 export async function rules() { return (await discoverySkill()).rules }
 // what reading a thread depends on (its prompt, what counts as one to read, how much of it, who is inside): a re-read reads
 // a thread again only when this changed — not when a form, a period or a naming rule did, nor a filter (a stricter one

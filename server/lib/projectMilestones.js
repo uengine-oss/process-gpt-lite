@@ -38,6 +38,7 @@ import { skillPack, readSkillDir, bundledDir } from './skillPack.js'
 import { taskLine } from './turnPlan.js'
 import { ownLine } from './projectNote.js'
 import * as DC from './dayCalendar.js'
+import { fromSkill } from './modelTrace.js'
 
 export const SKILL = 'project-milestones'
 export const KINDS = ['due', 'event']
@@ -472,7 +473,7 @@ export async function draft({ user, threadId, mode, cur = null, start = null, te
   // (nothing to read: no model — an update with no new message, a new empty project with no mail or card)
   if (mode === 'update' && !lines.length) return null
   if (mode === 'fill' && !lines.length && !refs.has('mail') && !card) return { ops: { add: [], change: [], remove: [], work: false, none: true }, upTo: null, from: null }
-  const j = await call(promptOf(sk, mode), blocks.join('\n\n'), { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.maxTokens, effort: 'low', timeoutMs: R.timeoutMs })
+  const j = await call(promptOf(sk, mode), blocks.join('\n\n'), { model: R.model || config.llm.frontModel, temperature: 0, maxTokens: R.maxTokens, effort: 'low', timeoutMs: R.timeoutMs, prompt: fromSkill(sk, isEn() && sk.prompts?.[`${mode}-en`] ? `${mode}-en` : mode) })
   if (!j || typeof j !== 'object') return null
   const ops = opsFromModel(j, { keys: listed.keys, refs, min: mode === 'say' ? 0 : R.minConfidence, titleMax: R.titleMax })
   const lastRow = [...rows].reverse().find((r) => r && r.id)

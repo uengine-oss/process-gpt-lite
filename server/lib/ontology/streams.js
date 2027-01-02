@@ -14,7 +14,7 @@ import { q } from '../supa.js'
 import { chatJson } from '../llm.js'
 import { oddsOf } from '../decide.js'
 import { maskPii } from '../policy/pii.js'
-import { prompt, rules as skillRules, discoverySkill } from './discovery.js'
+import { prompt, rules as skillRules, discoverySkill, askPrompt } from './discovery.js'
 
 const T = () => config.tenantId
 const sha = (s, n = 12) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, n)
@@ -152,10 +152,10 @@ export async function linkCases({ say = async () => {}, companyDomains = [] } = 
     const input = part.map((c, n) => ({ i: n, from: day(c.from), to: day(c.to), source: [...c.sources].join('+'), tasks: c.tasks.slice(0, 6), subjects: [...c.subjects].slice(0, 3),
       partners: [...c.partners].slice(0, 3), roles: [...c.roles].slice(0, 4), files: [...c.files].slice(0, 4) }))
     let r = null
-    for (let tries = 0; tries < 2 && !r; tries++) {
+    for (let tries = 0, before; tries < 2 && !r; tries++) {
       try {
-        r = await chatJson(await prompt('link-cases'), JSON.stringify({ known_streams: [...streams].slice(-80).map(([name, purpose]) => ({ name, purpose })), cases: input }), { timeoutMs: R.timeoutMs || 180000, temperature: 0 })
-      } catch (e) { console.warn('[ontology] link cases', e.message) }
+        r = await askPrompt('link-cases', JSON.stringify({ known_streams: [...streams].slice(-80).map(([name, purpose]) => ({ name, purpose })), cases: input }), { timeoutMs: R.timeoutMs || 180000, temperature: 0, ...(before ? { retryOf: before } : {}) })
+      } catch (e) { before = e?.call; console.warn('[ontology] link cases', e.message) }
     }
     for (const s of r?.streams || []) if (clean(s.name)) streams.set(clean(s.name).slice(0, 60), clean(s.purpose).slice(0, 60))
     for (const x of r?.cases || []) {

@@ -23,6 +23,7 @@ import * as E from './events.js'
 import * as PV from './privacy.js'
 import { L, isEn } from '../lang.js'
 import { assertNoLink } from '../noLinks.js'
+import { named } from '../modelTrace.js'
 
 const err = (status, message) => Object.assign(new Error(message), { status })
 const sha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex')
@@ -127,10 +128,10 @@ const inLang = (p) => (isEn() ? EN_SWAP.reduce((s, [a, b]) => s.split(a).join(b)
 export const designPrompts = () => ({ design: inLang(DESIGN), list: inLang(LIST_DESIGN), events: inLang(EVENTS_DESIGN) })
 
 async function designInSteps(text) {
-  const k = await chatJson(KIND, text, { ...DESIGN_OPTS, temperature: 0, timeoutMs: 45000, maxTokens: 2000 }).catch(() => null)
+  const k = await chatJson(KIND, text, { ...DESIGN_OPTS, temperature: 0, timeoutMs: 45000, maxTokens: 2000, prompt: named('panel-app/kind', KIND) }).catch(() => null)
   const kind = ['live', 'events', 'data'].includes(k?.kind) ? k.kind : looksEvents(text) ? 'events' : 'data'
   if (kind === 'live') return { kind: 'live' }
-  const out = await chatJson(inLang(kind === 'events' ? EVENTS_DESIGN : LIST_DESIGN), text, { ...DESIGN_OPTS, temperature: 0.2, timeoutMs: DESIGN_MS(), maxTokens: 10000 })
+  const out = await chatJson(inLang(kind === 'events' ? EVENTS_DESIGN : LIST_DESIGN), text, { ...DESIGN_OPTS, temperature: 0.2, timeoutMs: DESIGN_MS(), maxTokens: 10000, prompt: named(`panel-app/${kind === 'events' ? 'events' : 'list'}`, inLang(kind === 'events' ? EVENTS_DESIGN : LIST_DESIGN)) })
   return kind === 'events' ? { ...out, kind: 'events' } : { ...out, kind: 'list' }
 }
 
@@ -138,7 +139,7 @@ export async function design(description) {
   const text = String(description || '').slice(0, 2000)
   let out
   try {
-    out = await chatJson(inLang(DESIGN), text, { ...DESIGN_OPTS, temperature: 0.2, timeoutMs: DESIGN_MS(), maxTokens: 12000 })
+    out = await chatJson(inLang(DESIGN), text, { ...DESIGN_OPTS, temperature: 0.2, timeoutMs: DESIGN_MS(), maxTokens: 12000, prompt: named('panel-app/design', inLang(DESIGN)) })
   } catch (e) {
     console.warn('[panelApps] design:', e.message, '— trying the smaller design steps')
     try { out = await designInSteps(text) } catch (e2) {

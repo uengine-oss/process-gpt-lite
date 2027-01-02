@@ -14,7 +14,7 @@ import { readGraph } from './store.js'
 import { loadEvents } from './build.js'
 import { stepsOf, textsOf } from './conditions.js'
 import { taskFacts, humanByRule } from './candidates.js'
-import { prompt, rules as skillRules, discoverySkill } from './discovery.js'
+import { prompt, promptTag, rules as skillRules, discoverySkill } from './discovery.js'
 import { ledger } from './review.js'
 import { judge } from './judge.js'
 
@@ -645,7 +645,7 @@ async function classifySteps(proc, found, cs, review, graph, R) {
         human_rule: c ? humanOf(s) : ruleOf(s), ...(s.origin && gtasks.get(s.origin)?.pinned ? { pinned: true } : {}), ...(s.proposed ? { proposed: true } : {}) }
     }),
   }
-  const { r: out, model } = await judge(await prompt('classify-steps'), JSON.stringify(input), { ...R, timeoutMs: R.classifyTimeoutMs || R.timeoutMs })
+  const { r: out, model } = await judge(await prompt('classify-steps'), JSON.stringify(input), { ...R, timeoutMs: R.classifyTimeoutMs || R.timeoutMs, prompt: await promptTag('classify-steps') })
   const classes = {}
   for (const x of Array.isArray(out?.items) ? out.items : []) {
     const s = steps[Number(x?.i)]
@@ -675,7 +675,7 @@ export async function runReview(me, procKey, { say = async () => {} } = {}) {
   await say(`「${proc.name}」의 일 ${found.tasks.length}개 · 넘어감 ${found.edges.length}개와 실제 건을 모아요.`)
   const { input, cases, shownCases } = await reviewInput(proc, found, cs, R)
   await say(`실제 건 ${cases.length}개의 순서로 지도를 점검해요 — 몇 분 걸릴 수 있어요.`)
-  const { r, model } = await judge(await prompt('review-sequence'), JSON.stringify(input), R)
+  const { r, model } = await judge(await prompt('review-sequence'), JSON.stringify(input), { ...R, prompt: await promptTag('review-sequence') })
   const before = (await rowOf(procKey))?.review || null
   const review = shapeReview(r, { found, corrections: cs, shownCases, before, maxIssues: R.maxIssues || 6 })
   const hash = sha(JSON.stringify([found.tasks.map((t) => [t.key, t.n]), found.edges.map((e) => [e.from, e.to, e.n]), cases.map((c) => c.id)]))

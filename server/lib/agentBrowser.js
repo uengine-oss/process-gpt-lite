@@ -840,12 +840,13 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
   // the same words read right in 1–4 s on it when it was not. Its thinking is kept: without it the reading missed gemini.google.com in
   // 「재미나이 구글 닷컴에 들어가면 …」)
   const models = [config.llm.fastModel, config.llm.frontModel || config.llm.fastModel]
+  let before
   for (let n = 0; n < waits.length; n++) {
     if (n) { try { again?.() } catch { /* the caller's own */ } }
     try {
       // (2,048 tokens: a model that reasons before it answers ran out of 1,024 now and then and gave no reading — lib/judge.js LLM_TOKENS —
       // and no reading means the task only reads, in an empty browser)
-      const j = await chatJson(SITES_PROMPT + list + (withRule ? SITES_RULE_PROMPT : ''), words, { model: models[Math.min(n, models.length - 1)], temperature: 0, timeoutMs: waits[n], maxTokens: 2048, effort: 'low' })
+      const j = await chatJson(SITES_PROMPT + list + (withRule ? SITES_RULE_PROMPT : ''), words, { model: models[Math.min(n, models.length - 1)], temperature: 0, timeoutMs: waits[n], maxTokens: 2048, effort: 'low', ...(before ? { retryOf: before } : {}) })
       const own = [...new Set([...cleanSites(j?.sites), ...hostsOf(j?.skills)])]
       // (the rule's sites: only when this message is the rule's — the reading's own yes, or the room's)
       const ruled = withRule && (rule.applied || j?.rule === true)
@@ -854,6 +855,7 @@ export async function namedSites(said, { skills = browserSkills(), ask = null, u
       if (ruled) { try { applies?.(fromRule, own) } catch { /* the caller's own */ } }
       return [...new Set([...own, ...fromRule])].slice(0, 12)
     } catch (e) {
+      before = e?.call
       const kind = failKind(e)
       try { failed?.(kind) } catch { /* the caller's own */ }
       console.warn(`[agent-browser] named sites${n ? ' (again)' : ''} on ${models[Math.min(n, models.length - 1)]}: ${kind} after ${waits[n]} ms wait —`, String(e.message || e).slice(0, 80))

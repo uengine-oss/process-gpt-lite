@@ -9,6 +9,7 @@ import { vectors, cosine, embeddingsOn } from './embed.js'
 import { viewerOf, contextsFor, turnsOf, ContextError } from './items.js'
 import { atLeast, DEPTH_LABEL } from './visibility.js'
 import { withoutFollow } from '../followConv.js'
+import { named } from '../modelTrace.js'
 
 export const PARAMS = {
   attach: 0.55, gray: 0.45, judgeBar: 0.5, judgeMax: 3, judgeMs: Number(process.env.PRO_REFER_JUDGE_MS || 1400),
@@ -107,7 +108,7 @@ async function compute(vc, { threadId, message, current }) {
     return { ...c, score: Math.round(cosine(qv, vs[i]) * 1000) / 1000, pinned: st === 'pin', dropped: st === 'drop', bump: c.mine ? 0 : ed.bump(c.id) }
   })
   const judge = async (x) => {
-    const r = await withTimeout(chatJson(JUDGE_SYS, `지금 일: ${short(query, 1200)}\n후보 기록: ${short(visibleText(x), 800)}`, { maxTokens: 20, temperature: 0, think: false, timeoutMs: PARAMS.judgeMs })
+    const r = await withTimeout(chatJson(JUDGE_SYS, `지금 일: ${short(query, 1200)}\n후보 기록: ${short(visibleText(x), 800)}`, { maxTokens: 20, prompt: named('context/refer', JUDGE_SYS), temperature: 0, think: false, timeoutMs: PARAMS.judgeMs })
       .then((j) => (j?.answer === 'need' ? 1 : j?.answer === 'skip' ? 0 : null)).catch(() => null), PARAMS.judgeMs)
     return r == null || r.timeout ? null : r
   }

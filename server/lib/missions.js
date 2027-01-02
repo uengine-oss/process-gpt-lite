@@ -26,6 +26,7 @@ import { withTenant } from './tenant.js'
 import { jobOf } from './usage.js'
 import { sendsToTelegram } from './scheduleIntent.js'
 import { marketHint } from './marketHint.js'
+import { handed } from './modelTrace.js'
 import { alarmOf, urgencyOfRoutine, NOTICE_TYPE } from './alarms.js'
 import { scheduleConversation, scheduleAgentConversation, aside, pinOf, listOwn } from './ownConversations.js'
 
@@ -157,7 +158,9 @@ export async function createMission({ userId, name, cron, skill, params = {}, no
 
 // Both process-gpt agent types serve the SDK's chat SSE, so one reader covers them. deepagents
 // streams 'token' chunks; cli-agent streams 'text' chunks and puts the whole answer on 'done'.
-async function streamAgent({ user, session, message, agent, gitSkills, agentConv = crypto.randomUUID().replace(/-/g, '') }) {
+// (one node of the run's record of model calls — lib/modelTrace.js)
+const streamAgent = (a) => handed(a.agent?.orch === 'cliagents' ? 'cli-agent' : 'deepagents', (failed) => askAgent(a, failed))
+async function askAgent({ user, session, message, agent, gitSkills, agentConv = crypto.randomUUID().replace(/-/g, '') }, failed) {
   const cli = agent?.orch === 'cliagents'
   const base = cli ? config.cliAgentUrl : config.deepagentsUrl
   const res = await fetch(`${base}/chat/stream`, {
@@ -193,6 +196,7 @@ async function streamAgent({ user, session, message, agent, gitSkills, agentConv
       if ((j.type === 'token' || j.type === 'text') && j.content) text += j.content
       if (j.type === 'done' && j.content) final = j.content
       if (j.type === 'tool_start') tools.push(j.tool_name || j.name || j.tool)
+      if (j.type === 'error') failed()
       if (j.type === 'error') text += L(`\n(오류: ${j.message || j.error || ''})`, `\n(error: ${j.message || j.error || ''})`)
     }
   }

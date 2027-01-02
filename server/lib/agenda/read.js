@@ -14,6 +14,7 @@ import { skillPack } from '../skillPack.js'
 import * as E from '../calendarEvent.js'
 import * as DC from '../dayCalendar.js'
 import { startOf } from './remind.js'
+import { fromSkill } from '../modelTrace.js'
 
 export const SKILL = 'agenda-reminders'
 export const DEFAULTS = { timezone: E.DEFAULT_TZ, rooms: true, mail: true, gateMin: 0.3, timeoutMs: 8000, readTimeoutMs: 60000, quietMs: 90000,
@@ -116,7 +117,7 @@ export const gateOptions = () => [
 // → {pass, p, by, model} or null (the model could not be read)
 export async function gate(input, { skill, decide = choose } = {}) {
   const sk = skill || await agendaSkill()
-  const r = await decide(gateState(input, sk.rules), sk.prompts.gate, gateOptions(), { answerJson: sk.prompts['answer-json'], timeoutMs: sk.rules.timeoutMs })
+  const r = await decide(gateState(input, sk.rules), sk.prompts.gate, gateOptions(), { answerJson: sk.prompts['answer-json'], timeoutMs: sk.rules.timeoutMs, prompt: fromSkill(sk, 'gate') })
   if (!r) return null
   const p = r.probabilities?.plan ?? (r.choice === 'plan' ? r.confidence : 1 - (r.confidence ?? 0))
   return { pass: p >= (sk.rules.gateMin ?? 0.3), p: Math.round(p * 1000) / 1000, by: r.strategy, model: r.model || null }
@@ -125,7 +126,7 @@ export async function gate(input, { skill, decide = choose } = {}) {
 // → the model's ops (raw), or throws when it could not be read
 export async function extract(input, { skill, json = chatJson } = {}) {
   const sk = skill || await agendaSkill()
-  const raw = await json(sk.prompts['read-plans'], JSON.stringify(input), { timeoutMs: sk.rules.readTimeoutMs || 60000, temperature: 0 })
+  const raw = await json(sk.prompts['read-plans'], JSON.stringify(input), { timeoutMs: sk.rules.readTimeoutMs || 60000, temperature: 0, prompt: fromSkill(sk, 'read-plans') })
   return Array.isArray(raw?.ops) ? raw.ops : Array.isArray(raw) ? raw : []
 }
 

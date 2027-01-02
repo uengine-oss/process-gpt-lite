@@ -170,9 +170,9 @@ const hashOf = (item) => crypto.createHash('sha1').update(item).digest('base64ur
 export async function askNames({ title = '', files = [], items = [] }, { json = null } = {}) {
   const chatJson = json || (await import('./llm.js')).chatJson
   const J = await import('./judge.js')
-  const { prompt } = await import('./ontology/discovery.js')
+  const { prompt, promptTag } = await import('./ontology/discovery.js')
   const j = await chatJson(await prompt('private-names'), JSON.stringify({ ask: 'names', title, files, items: items.map((text, i) => ({ i, text })) }),
-    { model: config.llm.fastModel, temperature: 0, timeoutMs: J.LLM_WAIT_MS(), maxTokens: J.tokensFor(''), effort: 'low' })
+    { model: config.llm.fastModel, temperature: 0, timeoutMs: J.LLM_WAIT_MS(), maxTokens: J.tokensFor(''), effort: 'low', prompt: await promptTag('private-names') })
   const list = j?.names
   if (!Array.isArray(list)) throw new Error('the model did not weigh the items')
   const out = {}
