@@ -255,7 +255,7 @@ export async function viewOf(item, viewer, { now = new Date(), titles = null, pl
     // a link shown by its domain — a mail's marked with who sent it (review #1: it is the sender's word, not Lite's)
     ...(item.link ? { linkHost: hostOf(item.link), ...(item.kind === 'mail' ? { linkFrom: item.source.linkFrom || item.source.sender || addrOf(item.source.from) || '' } : {}) } : {}),
     audience: item.audience, ...(item.audience === 'people' ? { people: item.participants.map((id) => names[id]).filter(Boolean) } : {}),
-    // (the lines the card shows as they are, in the reader's language: 「「시니어그룹」 대화」 · 「메일 · 12월 정기 모임 안내」 · 「함께: 김서연, 박도윤」)
+    // (the lines the card shows as they are, in the reader's language: 「「자문단」 대화」 · 「메일 · 12월 정기 모임 안내」 · 「함께: 김서연, 박도윤」)
     ...(item.audience === 'people' ? { peopleLine: L(`함께: ${item.participants.map((id) => names[id]).filter(Boolean).join(', ')}`, `With: ${item.participants.map((id) => names[id]).filter(Boolean).join(', ')}`) } : {}),
     source: item.kind === 'project' ? { kind: 'project', url: sourceUrl(item), label: L('프로젝트 마일스톤', 'Project milestone') } : item.kind === 'room'
       ? { kind: 'room', title: roomTitle, label: roomTitle ? L(`「${roomTitle}」 대화`, `“${roomTitle}” conversation`) : L('팀 대화', 'Team conversation'),

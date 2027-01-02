@@ -59,7 +59,7 @@ test('CV-U-02 예약 실행 · 브리프 · 메일 줄은 자기 대화로, 사�
     agent('c1', '검수: 반영됨', null),
     // a brief and its mail chips, aside
     divider('d2', '모닝 브리프', { context: aside(BR, 'brief', '브리프') }),
-    agent('b1', '박용주님이 uengine.org Tailscale 팀에 초대했어요.', aside(BR, 'brief'), 'text', { mails: [{ actionId: 'x', verb: 'Review', text: 'Tailscale 팀 가입 초대 확인' }] }),
+    agent('b1', '박도윤님이 uengine.org Tailscale 팀에 초대했어요.', aside(BR, 'brief'), 'text', { mails: [{ actionId: 'x', verb: 'Review', text: 'Tailscale 팀 가입 초대 확인' }] }),
     // the person's next message, sent after the brief, and its answer staying (router unsure)
     user('u2', '글씨가 표의 윗부분에 붙어있다. 중앙정렬'),
     agent('a2', '세로 가운데로 맞췄어요.', { title: '보고서 표 정리', action: 'stay' }),

@@ -1,6 +1,6 @@
 # 시험과 증거
 
-모델은 쓰지 않는다. 화면 시험은 자체 스택(회사 `share-target-ui`, `lib/localStack.js` — BFF 8974 · Vite 5374부터 빈 포트)을 띄우고, Chromium 에서 실제 서비스 워커(`public/sw.js`)를 돌린다(`serviceWorkers: 'allow'`). Android 가 하는 일, 즉 매니페스트의 `share_target` 주소로 multipart `POST` 를 보내는 내비게이션은 페이지에 만든 폼을 제출해 흉내 내고(F-ST-01 · 02 · 04 · 05 · 09 · 10), 한 번은 `fetch` 로 보내 303 을 따라가며(F-ST-03), 다른 출처의 사이트에서도 보낸다(F-ST-08 — 검토자의 프로브와 같은 폼). 「넣기」 전에는 메신저 · 채팅의 올리기 요청(`/api/team/uploads` · `/api/attachments`)이 하나도 없는지 페이지의 요청을 지켜보고, 「다른 곳에」가 올리기를 멈추는지는 그 요청을 붙잡아 둔 채 취소되는지 본다. 휴대폰은 390×844(배율 2, 터치)이고, Android Chrome 사용자 에이전트를 쓴다. 지어낸 사람은 정하윤 · 김서연 · 박도윤, 단체방은 「시니어그룹」, 폴더는 「영업 자료」이다.
+모델은 쓰지 않는다. 화면 시험은 자체 스택(회사 `share-target-ui`, `lib/localStack.js` — BFF 8974 · Vite 5374부터 빈 포트)을 띄우고, Chromium 에서 실제 서비스 워커(`public/sw.js`)를 돌린다(`serviceWorkers: 'allow'`). Android 가 하는 일, 즉 매니페스트의 `share_target` 주소로 multipart `POST` 를 보내는 내비게이션은 페이지에 만든 폼을 제출해 흉내 내고(F-ST-01 · 02 · 04 · 05 · 09 · 10), 한 번은 `fetch` 로 보내 303 을 따라가며(F-ST-03), 다른 출처의 사이트에서도 보낸다(F-ST-08 — 검토자의 프로브와 같은 폼). 「넣기」 전에는 메신저 · 채팅의 올리기 요청(`/api/team/uploads` · `/api/attachments`)이 하나도 없는지 페이지의 요청을 지켜보고, 「다른 곳에」가 올리기를 멈추는지는 그 요청을 붙잡아 둔 채 취소되는지 본다. 휴대폰은 390×844(배율 2, 터치)이고, Android Chrome 사용자 에이전트를 쓴다. 지어낸 사람은 정하윤 · 김서연 · 박도윤, 단체방은 「자문단」, 폴더는 「영업 자료」이다.
 
 ```bash
 cd server && node --test test/shareTarget.test.js                                            # U-ST-01~14 → results/unit.txt

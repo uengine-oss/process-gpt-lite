@@ -1,9 +1,9 @@
 // 다른 앱의 「공유」로 Process GPT 에 넣기 (2026-11-26 사용자 휴대폰 녹화 — 「우리가 파일을 공유할 때 여기 앱으로 process GPT가 들어가면
 // 좋겠어.」 · 「현재 열려있는 공간의 첨부를 바로 할 수 있겠지.」 · 「예를 들면 지금 현재 대화창이 열려 있다고 치면 팀 메시지에 여기에 곧바로
-// 첨부를 할 수 있을 거야.」 — 스펙 openspec/specs/share-target). 지어낸 사람: 정하윤 · 김서연 · 박도윤, 단체방 「시니어그룹」.
+// 첨부를 할 수 있을 거야.」 — 스펙 openspec/specs/share-target). 지어낸 사람: 정하윤 · 김서연 · 박도윤, 단체방 「자문단」.
 // The real service worker (public/sw.js) runs in Chromium: what Android's share sheet does — a multipart POST to the manifest's
 // share_target action, as a navigation — is done with a form the test submits (and once with fetch, following the 303), then:
-//   F-ST-01 390px 밝은 · 밤: 단체방을 열어 둔 채 PDF 를 공유 → 「공유한 파일 1개를 ‘시니어그룹’에 넣을까요?」(파일 이름) · 아무것도 올라가지
+//   F-ST-01 390px 밝은 · 밤: 단체방을 열어 둔 채 PDF 를 공유 → 「공유한 파일 1개를 ‘자문단’에 넣을까요?」(파일 이름) · 아무것도 올라가지
 //           않음 → 「넣기」 → 그 방의 입력창에 칩 · 「… 입력창에 넣었어요」 · 보내지 않음 → 한마디 쓰고 보내기 → 김서연이 같은 바이트를 받는다
 //   F-ST-02 열린 곳이 없음(프로세스 지도) → 「어디에 넣을까요?」(대화 · 내 채팅 · 폴더) → 내 채팅 → 채팅 입력창에 칩과 글 · 보내지 않음
 //   F-ST-03 글 · 주소만(fetch 로 POST → 303 을 따라감): 쓰던 말이 있는 대화방 → 묻는 창에 첫 줄 → 「넣기」 → 쓰던 말 뒤에 제목 · 글 · 주소
@@ -44,7 +44,7 @@ test.beforeAll(async () => {
   DY = await S.person(`pro-rt-${TENANT}-c@people-mail.test`, '박도윤')
   for (const p of [HY, SY, DY]) await S.join(p)
   await cleanRooms()
-  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id, DY.id], title: '시니어그룹' } })).id
+  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id, DY.id], title: '자문단' } })).id
   await S.api(SY.token, `/team/threads/${ROOM}/messages`, { method: 'POST', body: { text: '견적서 받으면 여기 올려 주세요.' } })
   FOLDER = await S.api(HY.token, '/folders', { method: 'POST', body: { name: '영업 자료', description: '견적 · 제안' } })
 })
@@ -83,7 +83,7 @@ async function openRoom(p) {
   await p.locator('button.msgs').click()
   await p.locator('.ms').waitFor()
   await p.locator('[data-test="msg-chip-all"]').click()
-  await p.locator('.ms .th').filter({ has: p.locator('.nm b', { hasText: /^시니어그룹$/ }) }).first().click()
+  await p.locator('.ms .th').filter({ has: p.locator('.nm b', { hasText: /^자문단$/ }) }).first().click()
   await p.locator('.ms .cmp textarea').waitFor()
 }
 // What Android's share sheet does: a POST navigation, multipart, to the manifest's share_target action (title · text · url · files)
@@ -129,7 +129,7 @@ test('F-ST-01 휴대폰: 단체방을 열어 둔 채 PDF 를 공유하면 한 �
     const p = await phone(browser, HY, { theme })
     const up = uploads(p)
     await openRoom(p)
-    await expect(p.locator('[data-test="msg-thread-head"] > b')).toHaveText('시니어그룹')
+    await expect(p.locator('[data-test="msg-thread-head"] > b')).toHaveText('자문단')
     // (the place is kept as its kind and id, whose and when)
     expect(await lastPlace(p)).toEqual({ kind: 'room', id: ROOM })
     expect(await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('pgl-last-place'))).sort())).toEqual(['at', 'id', 'kind', 't', 'uid'])
@@ -137,7 +137,7 @@ test('F-ST-01 휴대폰: 단체방을 열어 둔 채 PDF 를 공유하면 한 �
     // one question first: what came, where it would go — nothing in the room, nothing going up
     const ask = asking(p)
     await expect(ask).toBeVisible()
-    await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개를 ‘시니어그룹’에 넣을까요?')
+    await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개를 ‘자문단’에 넣을까요?')
     await expect(ask.locator('[data-test="share-files"] li').first()).toContainText('하늘테크 견적서.pdf')
     await expect(ask).toHaveAttribute('data-kind', 'room')
     const ab = await ask.boundingBox()
@@ -150,11 +150,11 @@ test('F-ST-01 휴대폰: 단체방을 열어 둔 채 PDF 를 공유하면 한 �
     await putIt(p)
     await expect(ask).toHaveCount(0)
     // the room opens, with the file going up as a chip there
-    await expect(p.locator('[data-test="msg-thread-head"] > b')).toHaveText('시니어그룹')
+    await expect(p.locator('[data-test="msg-thread-head"] > b')).toHaveText('자문단')
     await expect(upChip(p, '하늘테크 견적서.pdf')).toHaveAttribute('data-state', 'ready', { timeout: 20000 })
     expect(up.map((u) => [u.path, u.type])).toEqual([['/api/team/uploads', 'application/pdf']])
     const bar = p.locator('[data-test="share-placed"]')
-    await expect(bar).toContainText('공유한 파일 1개를 ‘시니어그룹’ 입력창에 넣었어요.')
+    await expect(bar).toContainText('공유한 파일 1개를 ‘자문단’ 입력창에 넣었어요.')
     await expect(bar).toContainText('보내기를 눌러야 보내져요.')
     await expect(bar).toHaveAttribute('data-kind', 'room')
     expect(await noOverflow(p)).toBe(true)
@@ -200,7 +200,7 @@ test('F-ST-02 열린 곳이 없으면 「어디에 넣을까요?」 — 대화 �
     await expect(sheet).toContainText('어디에 넣을까요?')
     await expect(sheet.locator('[data-test="share-what"]')).toHaveText('현장 사진.jpg · 글')
     await expect(sheet.locator('[data-test="share-text"]')).toHaveText('오늘 현장 사진이에요')
-    await expect(sheet.locator('[data-test="share-pick"][data-kind="room"]').first()).toContainText('시니어그룹')
+    await expect(sheet.locator('[data-test="share-pick"][data-kind="room"]').first()).toContainText('자문단')
     await expect(sheet.locator('[data-test="share-pick"][data-kind="chat"]')).toContainText('Process GPT 채팅')
     await expect(sheet.locator('[data-test="share-pick"][data-kind="folder"]').first()).toContainText('영업 자료')
     await expect(sheet.locator('[data-first]')).toHaveCount(0)
@@ -254,15 +254,15 @@ test('F-ST-03 글 · 주소만 공유(fetch 로 POST → 303) — 쓰던 말이 
   expect(new URL(led.url).searchParams.get('share')).toMatch(/^[0-9a-z]{6,12}-[0-9a-z]{4,16}$/)
   await p.goto(led.url)
   const ask = asking(p)
-  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 글을 ‘시니어그룹’에 넣을까요?')
+  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 글을 ‘자문단’에 넣을까요?')
   await expect(ask.locator('[data-test="share-text"]')).toHaveText('하늘테크 3분기 실적\n이 기사 같이 봐요')
   await expect(ask.locator('[data-test="share-files"]')).toHaveCount(0)
   await shot(p, 'f-st-03a-ask-text-light')
   await putIt(p)
-  await expect(p.locator('[data-test="msg-thread-head"] > b')).toHaveText('시니어그룹')
+  await expect(p.locator('[data-test="msg-thread-head"] > b')).toHaveText('자문단')
   await expect(p.locator('.ms .cmp textarea')).toHaveValue(`회의 전에 같이 볼 것:\n하늘테크 3분기 실적\n이 기사 같이 봐요\n${url}`)
   await expect(p.locator('.ms [data-test="msg-upload-chip"]')).toHaveCount(0)
-  await expect(p.locator('[data-test="share-placed"]')).toContainText('공유한 글을 ‘시니어그룹’ 입력창에 넣었어요.')
+  await expect(p.locator('[data-test="share-placed"]')).toContainText('공유한 글을 ‘자문단’ 입력창에 넣었어요.')
   await shot(p, 'f-st-03-text-room-light')
   // sent: the room's kept words go too
   await p.locator('[data-test="msg-send"]').click()
@@ -283,14 +283,14 @@ test('F-ST-04 50MB 넘는 파일 — 묻는 창에 까닭, 같이 온 작은 파
   fs.writeFileSync(memo, '현장 메모')
   await osShare(p, { files: [big, memo] })
   const ask = asking(p)
-  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개를 ‘시니어그룹’에 넣을까요?')
+  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개를 ‘자문단’에 넣을까요?')
   await expect(ask.locator('[data-test="share-skipped"]')).toHaveText('‘현장 영상.mp4’(51MB)는 50MB가 넘어서 넣지 못했어요.')
   await shot(p, 'f-st-04a-ask-oversize-light')
   await putIt(p)
   await expect(upChip(p, '메모.txt')).toHaveAttribute('data-state', 'ready', { timeout: 20000 })
   await expect(upChip(p, '현장 영상.mp4')).toHaveCount(0)
   const bar = p.locator('[data-test="share-placed"]')
-  await expect(bar).toContainText('공유한 파일 1개를 ‘시니어그룹’ 입력창에 넣었어요.')
+  await expect(bar).toContainText('공유한 파일 1개를 ‘자문단’ 입력창에 넣었어요.')
   await expect(bar).toContainText('‘현장 영상.mp4’(51MB)는 50MB가 넘어서 넣지 못했어요.')
   await shot(p, 'f-st-04-oversize-light')
   // only the big one: a line that says why — no question, no chooser, nothing in the box
@@ -395,13 +395,13 @@ test('F-ST-06 받지 못한 공유는 그렇다고 알린다 · 설정 › 앱 �
 
 test('F-ST-07 영어 화면 — 묻는 창 · 고르기 · 넣은 뒤의 막대 · 넘친 파일 알림 · 설치 안내가 영어로', async ({ browser }) => {
   // (what people named — the room, the folder, the files — stays as written)
-  const mine = /시니어그룹|영업 자료|현장 사진\.jpg|정하윤|김서연|박도윤/g
+  const mine = /자문단|영업 자료|현장 사진\.jpg|정하윤|김서연|박도윤/g
   const hangul = async (loc) => ((await loc.innerText()).replace(mine, '').match(/[가-힣]+/g) || [])
   const p = await phone(browser, HY, { lang: 'en' })
   await openRoomEn(p)
   await osShare(p, { files: [{ name: '현장 사진.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('fake-jpeg-bytes') }], text: 'site photo' })
   const ask = asking(p)
-  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('Add 1 shared file(s) and text to ‘시니어그룹’?')
+  await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('Add 1 shared file(s) and text to ‘자문단’?')
   expect(await hangul(ask)).toEqual([])
   await shot(p, 'f-st-07a-ask-en')
   await p.locator('[data-test="share-ask-elsewhere"]').click()
@@ -412,7 +412,7 @@ test('F-ST-07 영어 화면 — 묻는 창 · 고르기 · 넣은 뒤의 막대 
   await shot(p, 'f-st-07-chooser-en')
   await sheet.locator('[data-test="share-pick"][data-kind="room"]').first().click()
   const bar = p.locator('[data-test="share-placed"]')
-  await expect(bar).toContainText("Added 1 shared file(s) and text to the ‘시니어그룹’ message box.")
+  await expect(bar).toContainText("Added 1 shared file(s) and text to the ‘자문단’ message box.")
   await expect(bar).toContainText("It's not sent until you tap Send.")
   expect(await hangul(bar)).toEqual([])
   await p.locator('.ms .cmp [data-test="msg-upload-chip"] button').click()
@@ -434,7 +434,7 @@ async function openRoomEn(p) {
   await p.locator('button.msgs').click()
   await p.locator('.ms').waitFor()
   await p.locator('[data-test="msg-chip-all"]').click()
-  await p.locator('.ms .th').filter({ has: p.locator('.nm b', { hasText: /^시니어그룹$/ }) }).first().click()
+  await p.locator('.ms .th').filter({ has: p.locator('.nm b', { hasText: /^자문단$/ }) }).first().click()
   await p.locator('.ms .cmp textarea').waitFor()
 }
 
@@ -457,7 +457,7 @@ test('F-ST-08 다른 사이트가 같은 폼을 보낸다 — 묻는 창에 그 
       await p.goto(`http://localhost:${evil.address().port}/`)
       await Promise.all([p.waitForURL((u) => u.origin === S.web && /\/chat$/.test(u.pathname), { timeout: 30000 }), p.evaluate(() => window.go())])
       const ask = asking(p)
-      await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개와 글을 ‘시니어그룹’에 넣을까요?')
+      await expect(ask.locator('[data-test="share-ask-title"]')).toHaveText('공유한 파일 1개와 글을 ‘자문단’에 넣을까요?')
       await expect(ask.locator('[data-test="share-files"]')).toContainText('photo.jpg')
       // (the words' first lines, as they came — the address in them too)
       await expect(ask.locator('[data-test="share-text"]')).toHaveText('Invoice\nplease pay https://evil.example/x')
@@ -500,7 +500,7 @@ test('F-ST-09 30분 넘게 비운 곳 → 묻지 않고 「어디에 넣을까�
   const first = sheet.locator('[data-test="share-pick"]').first()
   await expect(first).toHaveAttribute('data-first', '1')
   await expect(first).toHaveAttribute('data-kind', 'room')
-  await expect(first).toContainText('시니어그룹')
+  await expect(first).toContainText('자문단')
   await expect(first).toContainText('단체방 · 3명')
   await expect(sheet.locator('.sec').first()).toHaveText('마지막으로 연 곳')
   await expect(sheet.locator('[data-test="share-pick"][data-kind="room"]')).toHaveCount(1)
@@ -575,7 +575,7 @@ test('F-ST-12 보낸 말은 쓰던 말로 돌아오지 않는다 — 보내는 �
   await p.locator('[data-test="msg-chip-all"]').click()
   await deskRoom(p, '김서연')
   await p.locator('.ms .cmp textarea').fill('김서연에게 쓰던 말')
-  await deskRoom(p, '시니어그룹')
+  await deskRoom(p, '자문단')
   await p.locator('.ms .cmp textarea').fill('이건 보낼 말이에요')
   // the send held on the way: the person moves to the 1:1 while it is in flight
   let release
@@ -589,7 +589,7 @@ test('F-ST-12 보낸 말은 쓰던 말로 돌아오지 않는다 — 보내는 �
   await p.waitForTimeout(400)
   // the 1:1's words stay; the room the text went to has none (no second send waiting there)
   await expect(p.locator('.ms .cmp textarea')).toHaveValue('김서연에게 쓰던 말')
-  await deskRoom(p, '시니어그룹')
+  await deskRoom(p, '자문단')
   await expect(p.locator('.ms .cmp textarea')).toHaveValue('')
   expect(await p.evaluate((r) => Object.keys(sessionStorage).filter((k) => k.endsWith(`:${r}`)), ROOM)).toEqual([])
   expect(p.errors).toEqual([])

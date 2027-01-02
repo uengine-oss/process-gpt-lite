@@ -17,7 +17,7 @@ const kst = (date, time) => E.zonedToUtc(date, time, SEOUL)
 const iso = (d) => new Date(d).toISOString()
 // Thursday 2026-11-26 14:00 KST; the plan: next Tuesday 2026-12-01 15:00 KST at 강남역 스타벅스
 const NOW = kst('2026-11-26', '14:00')
-const PLAN = { title: '시니어그룹 모임', date: '2026-12-01', start: '15:00', allDay: false, tz: SEOUL, durationMin: 60, location: '강남역 스타벅스', link: '', bring: '', notes: '' }
+const PLAN = { title: '자문단 모임', date: '2026-12-01', start: '15:00', allDay: false, tz: SEOUL, durationMin: 60, location: '강남역 스타벅스', link: '', bring: '', notes: '' }
 
 test('AG-U-01 시각이 있는 약속: 그날 아침 8시와 시작 1시간 전, 둘 다 그 사람의 시계로', () => {
   const s = M.slotsFor(PLAN, { now: NOW })
@@ -89,19 +89,19 @@ test('AG-U-08 남은 시간의 말: 1시간 뒤 · 1시간 30분 뒤 · 25분 �
 })
 
 test('AG-U-09 알림의 글: 무엇을 언제 어디서 하기로 했는지, 함께 · 챙길 것 · 정한 곳 — 조사와 영어', () => {
-  const room = { kind: 'room', title: '시니어그룹' }
+  const room = { kind: 'room', title: '자문단' }
   const a = M.reminderText(PLAN, 'day', { now: kst('2026-12-01', '08:00'), source: room })
-  assert.equal(a.title, '오늘 오후 3:00 · 시니어그룹 모임')
-  assert.equal(a.text, '오늘 오후 3:00 시니어그룹 모임은 강남역 스타벅스에서 하기로 했어요.\n「시니어그룹」 대화에서 정했어요.')
+  assert.equal(a.title, '오늘 오후 3:00 · 자문단 모임')
+  assert.equal(a.text, '오늘 오후 3:00 자문단 모임은 강남역 스타벅스에서 하기로 했어요.\n「자문단」 대화에서 정했어요.')
   const b = M.reminderText({ ...PLAN, title: '주간 회의', location: '', bring: '노트북' }, 'before', { now: kst('2026-12-01', '14:00'), source: room, people: ['김서연', '박도윤'] })
   assert.equal(b.title, '1시간 뒤 · 주간 회의')
-  assert.equal(b.text, '오늘 오후 3:00 주간 회의가 있어요.\n함께: 김서연, 박도윤\n챙길 것: 노트북\n「시니어그룹」 대화에서 정했어요.')
+  assert.equal(b.text, '오늘 오후 3:00 주간 회의가 있어요.\n함께: 김서연, 박도윤\n챙길 것: 노트북\n「자문단」 대화에서 정했어요.')
   const c = M.reminderText({ ...PLAN, link: 'https://meet.example/abc' }, 'day', { now: kst('2026-12-01', '08:00'), lang: 'en', source: { kind: 'mail', subject: '12월 정기 모임 안내' } })
-  assert.equal(c.title, 'Today, 3:00 PM · 시니어그룹 모임')
+  assert.equal(c.title, 'Today, 3:00 PM · 자문단 모임')
   // (a mail's link is the sender's word: not in the notice — review #1; the card shows it with its domain)
-  assert.equal(c.text, 'Today, 3:00 PM: 시니어그룹 모임 is at 강남역 스타벅스, as agreed.\nFrom the mail “12월 정기 모임 안내”.')
+  assert.equal(c.text, 'Today, 3:00 PM: 자문단 모임 is at 강남역 스타벅스, as agreed.\nFrom the mail “12월 정기 모임 안내”.')
   const d = M.reminderText({ ...PLAN, link: 'https://meet.example/abc' }, 'day', { now: kst('2026-12-01', '08:00'), lang: 'en', source: room })
-  assert.equal(d.text, 'Today, 3:00 PM: 시니어그룹 모임 is at 강남역 스타벅스, as agreed.\nJoin: https://meet.example/abc\nAgreed in the “시니어그룹” conversation.')
+  assert.equal(d.text, 'Today, 3:00 PM: 자문단 모임 is at 강남역 스타벅스, as agreed.\nJoin: https://meet.example/abc\nAgreed in the “자문단” conversation.')
   // 받침 없는 제목: 「저녁 식사는」
   assert.match(M.reminderText({ ...PLAN, title: '저녁 식사' }, 'day', { now: NOW, source: room }).text, /^12월 1일 \(화\) 오후 3:00 저녁 식사는 강남역 스타벅스에서 하기로 했어요\./)
 })
@@ -114,10 +114,10 @@ const ctx = (plans = []) => { const { input, keys } = R.inputFor({ where: 'room'
 
 test('AG-U-10 만들기: 있는 날짜 · 24시간 시각 · 곳, 메시지 열쇠 → 그 메시지, 사람은 방 전체', () => {
   const c = ctx()
-  const { ops, skipped } = R.checkOps([{ op: 'create', title: '시니어그룹 모임', date: '2026-12-01', start: '15:00', allDay: false, location: '강남역 스타벅스', for: 'all', message: '#1', basis: '다음주 화요일 3시' }], c)
+  const { ops, skipped } = R.checkOps([{ op: 'create', title: '자문단 모임', date: '2026-12-01', start: '15:00', allDay: false, location: '강남역 스타벅스', for: 'all', message: '#1', basis: '다음주 화요일 3시' }], c)
   assert.deepEqual(skipped, [])
   assert.equal(ops.length, 1)
-  assert.deepEqual({ ...ops[0].item }, { title: '시니어그룹 모임', date: '2026-12-01', start: '15:00', allDay: false, tz: SEOUL, durationMin: 60, location: '강남역 스타벅스', link: '', bring: '', notes: '' })
+  assert.deepEqual({ ...ops[0].item }, { title: '자문단 모임', date: '2026-12-01', start: '15:00', allDay: false, tz: SEOUL, durationMin: 60, location: '강남역 스타벅스', link: '', bring: '', notes: '' })
   assert.equal(ops[0].message, 'u-1')
   assert.equal(ops[0].people, null)
   // a message key the model made up: the newest new message
@@ -186,7 +186,7 @@ test('AG-U-14 몇 사람만의 약속: 방 사람의 열쇠만 id 로, 지어낸
 
 test('AG-U-15 같은 약속을 다시 말하면 아무 일도 아님(같은 이름 · 같은 때), 한 번에 둘을 정하면 둘', () => {
   const c = ctx(live)
-  assert.deepEqual(R.checkOps([{ op: 'create', title: '시니어그룹  모임', date: '2026-12-01', start: '15:00' }], c).skipped.map((s) => s.why), ['same'])
+  assert.deepEqual(R.checkOps([{ op: 'create', title: '자문단  모임', date: '2026-12-01', start: '15:00' }], c).skipped.map((s) => s.why), ['same'])
   const two = R.checkOps([{ op: 'create', title: '점심', date: '2026-12-02', start: '12:00' }, { op: 'create', title: '점심', date: '2026-12-02', start: '12:00' },
     { op: 'create', title: '저녁 식사', date: '2026-12-04', start: '19:00', location: '을지로' }], c)
   assert.deepEqual(two.ops.map((o) => o.item.title), ['점심', '저녁 식사'])
@@ -208,7 +208,7 @@ test('AG-U-17 모델이 보는 달력: 목요일 오늘 — 다음 월요일부�
   assert.equal(cal[11], '2026-12-07 (월) · 다다음 주')
   const { input } = R.inputFor({ where: 'room', now: NOW, tz: SEOUL, plans: live, members, messages: msgs })
   assert.equal(input.today, '2026-11-26 (목)')
-  assert.deepEqual(input.plans, [{ key: 'P1', title: '시니어그룹 모임', when: '2026-12-01 (화) 15:00', location: '강남역 스타벅스', for: 'all' }])
+  assert.deepEqual(input.plans, [{ key: 'P1', title: '자문단 모임', when: '2026-12-01 (화) 15:00', location: '강남역 스타벅스', for: 'all' }])
   assert.deepEqual(input.members, [{ key: 'M1', name: '정하윤' }, { key: 'M2', name: '김서연' }, { key: 'M3', name: '이지후' }])
   assert.deepEqual(input.messages[0], { key: '#1', who: '김서연', at: '2026-11-26 (목) 14:00', text: msgs[0].text, new: true })
 })

@@ -222,7 +222,7 @@ async function seedEdit() {
     ['agent', 'file', { name: '보고서.docx', ext: 'docx', url: CARD_URL }, 8],
     ['system', 'divider', { text: '주식 감시', scheduleId: '11111111-2222-4333-8444-555555555555', context: { conversationId: SC, action: 'aside', kind: 'schedule', title: '주식 감시' } }, 5],
     ['agent', 'text', { text: 'ASTS -7%', conv: SC, context: { conversationId: SC, action: 'aside', kind: 'schedule' } }, 5],
-    ['agent', 'text', { text: '모닝 브리프: 박용주님이 Tailscale 팀에 초대했어요.', context: { conversationId: BR, action: 'aside', kind: 'brief' } }, 3],
+    ['agent', 'text', { text: '모닝 브리프: 박도윤님이 Tailscale 팀에 초대했어요.', context: { conversationId: BR, action: 'aside', kind: 'brief' } }, 3],
     ['user', 'text', { text: '표 안 글씨 세로 가운데로', conv: 'conv-E' }, 2],
     ['agent', 'text', { text: '세로 가운데로 맞췄어요.', conv: 'conv-E', context: { title: '보고서 표 정리', action: 'stay' }, openDoc: { file: '보고서.docx', app: 'ieumoffice' } }, 1],
   ]
@@ -338,7 +338,7 @@ test('SO-I-08 내 브리프 · 예약 작업 대화 안에서 물으면 그 대�
   const b = agentBodies.at(-1)
   assert.equal(agentBodies.length, a0 + 1)
   assert.equal(b.conversation_id, BR)
-  assert.match(b.message, /^\(이 대화에 앞서 올라온 내용 — 예약 실행 · 브리프 등, 에이전트 기록에는 없는 것:\n모닝 브리프: 박용주님이 Tailscale 팀에 초대했어요\.\)\n\nTailscale 초대는 누가 보낸 거야\?/)
+  assert.match(b.message, /^\(이 대화에 앞서 올라온 내용 — 예약 실행 · 브리프 등, 에이전트 기록에는 없는 것:\n모닝 브리프: 박도윤님이 Tailscale 팀에 초대했어요\.\)\n\nTailscale 초대는 누가 보낸 거야\?/)
   // an ordinary conversation of mine: nothing added
   await runTurn({ user: me, session, threadId: main.id, text: '머리글 색도 바꿔 줘', conversation: { id: 'conv-E', title: '보고서 표 정리' } })
   assert.match(agentBodies.at(-1).message, /^머리글 색도 바꿔 줘/)

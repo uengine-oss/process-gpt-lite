@@ -27,7 +27,7 @@ const { pool } = await import('../lib/supa.js')
 after(() => pool.end().catch(() => {}))
 
 const CASES = JSON.parse(fs.readFileSync(new URL('./agenda-place-cases.json', import.meta.url), 'utf8'))
-const plan = (o = {}) => ({ id: 'p1', title: '시니어그룹 모임', location: '강남역 스타벅스', link: '', notes: '', participants: ['u1', 'u2'], dismissedBy: [], placeNav: {}, ...o })
+const plan = (o = {}) => ({ id: 'p1', title: '자문단 모임', location: '강남역 스타벅스', link: '', notes: '', participants: ['u1', 'u2'], dismissedBy: [], placeNav: {}, ...o })
 
 test('PL-U-01 판단 사례 — 서버는 기준값만 적용한다', () => {
   assert.ok(CASES.length >= 8)

@@ -196,3 +196,9 @@ export function failKind(e) {
   if (/no judge/.test(t)) return 'no judge'
   return 'error'
 }
+
+// Which of the four reasons a card gives for a judgment that did not come, from the fixed kind its last try came to (failKind above, or
+// effectGate's two for the agent's own check) → 'late' · 'unread' (an answer came and could not be read) · 'unwritten' (the agent wrote
+// none) · 'error' (the model service, and anything else)
+const UNREAD_KINDS = ['cut off', 'empty answer', 'not JSON', 'not every option', 'not adding up', 'no option', 'check not in shape']
+export const noReadingOf = (kind) => (kind === 'timeout' ? 'late' : kind === 'no check in the answer' ? 'unwritten' : UNREAD_KINDS.includes(kind) ? 'unread' : 'error')

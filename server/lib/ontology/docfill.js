@@ -110,7 +110,7 @@ export function sourceCaseStrings({ form = '', templateName = '', lines = [], ot
   const labelWords = (s) => String(s).split(/[(/·（]/).map(keyOf).filter((k) => k.length >= 1 && k.length <= 10 && label.test(k))
   const isLabel = (s) => labelWords(s).length > 0
   // a value, not a column heading beside another: a number or date, a company mark, a name the rules found, a short name-like word
-  // (김현석 · 한빛정밀), or anything short under a name label
+  // (김서연 · 한빛정밀), or anything short under a name label
   const nameRule = () => [...out].filter(([, w]) => w === 'name').map(([t]) => t)
   const personLabel = /(담당자|작성자|요청자|신청자|진행자|기록자|응대자|대표자|팀원)$/
   const valueLike = (v, labels) => /\d/.test(v) || /㈜|\(주\)|주식회사|\b(Inc|Co|Ltd|Corp)\b/i.test(v) || nameRule().some((n) => v.includes(n))
@@ -119,7 +119,7 @@ export function sourceCaseStrings({ form = '', templateName = '', lines = [], ot
     const s = clean(v)
     if (!s || isLabel(s) || blankish(s)) return
     const labs = String(lab).split(/\s*\/\s*/), vals = s.split(/\s*\/\s*/)
-    // 「기업명 / 대표자 / 설립」 | 「고모텍㈜ / 대표자 윤일진 / 1999년 3월 설립」: piece by piece
+    // 「기업명 / 대표자 / 설립」 | 「가온텍㈜ / 대표자 이지후 / 1999년 3월 설립」: piece by piece
     const pairs = labs.length >= 2 && labs.length === vals.length ? labs.map((l, k) => [labelWords(l), vals[k]]) : [[labelWords(lab), s]]
     for (const [words, val] of pairs) {
       if (!words.length) continue
@@ -130,7 +130,7 @@ export function sourceCaseStrings({ form = '', templateName = '', lines = [], ot
     }
   }
   // 1) names: the customer part of the file names (customersOf: what is not the form's name nor shared by all of them) and of the
-  // template file's own name (forms/고모텍.docx) — not our own company's name (「유엔진_바이켐_견적서」: 유엔진 sent it — add skips it)
+  // template file's own name (forms/가온텍.docx) — not our own company's name (「유엔진_다온켐_견적서」: 유엔진 sent it — add skips it)
   for (const w of customersOf(fileNames, form)) add(w, 'name')
   for (const w of String(templateName).replace(/\.[a-z0-9]+$/i, '').split(/[_\s()[\]·,]+/)) if (!/^[\d.\-v]+$/i.test(w) && !/^\d{2,4}(년|월|일)/.test(w)) add(w, 'name')
   // 2) what differs from the other kept files at the same place

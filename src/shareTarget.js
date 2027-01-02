@@ -100,7 +100,7 @@ export function summaryParts({ files = [], text = '' } = {}) {
 export const summary = (share) => summaryParts(share).join(' · ')
 
 /**
- * The one question before a share goes in: 「공유한 파일 2개와 글을 ‘시니어그룹’에 넣을까요?」 (a folder takes the files only).
+ * The one question before a share goes in: 「공유한 파일 2개와 글을 ‘자문단’에 넣을까요?」 (a folder takes the files only).
  * files: how many came, text: whether words came, label: the place's name, kind: its kind.
  */
 export function askTitle({ files = 0, text = false } = {}, label = '', kind = '') {

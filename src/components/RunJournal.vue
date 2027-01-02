@@ -103,6 +103,32 @@ const PRINCIPLE_WHY = { asked: ['넣으라고 함', 'asked to'], standing: ['앞
 const COVERED_BY = { answer: ['카드에서 고른 답', 'your answer on a card'], confirm: ['고른 답 · 승인한 동작의 확인', 'the confirm of what you picked or approved'], words: ['사람의 말', 'your words'], rule: ['방 규칙', 'the room rule'], plan: ['프로젝트 원칙', 'the project principles'], habit: ['브라우저 습관', 'browser habits'], schedule: ['예약의 할 일', "the schedule's work"], approval: ['기억된 승인', 'a remembered approval'], look: ['보기만', 'only looking'], sign_in: ['정해 둔 로그인 자리', "the service's own sign-in place"] }
 // which model answered when the first one gave no judgment (server: 'fast' · 'working')
 const stoodIn = (by) => (by === 'working' ? L('일하는 모델이 받침', 'working model stood in') : L('빠른 모델이 받침', 'fast model stood in'))
+// why a judgment gave nothing (server lib/judge.js failKind, and lib/browser.js effectGate's 'no check …' · 'check not in shape') — the
+// approval card's four reasons, with what more the journal knows
+const NO_READING = {
+  timeout: ['시간 안에 답하지 않음', 'no answer in time'],
+  'cut off': ['답을 읽지 못함: 답이 중간에 끊겼음', 'answer not read: it was cut off'],
+  'empty answer': ['답을 읽지 못함: 답에 내용이 없음', 'answer not read: it was empty'],
+  'not JSON': ['답을 읽지 못함: 정해진 형식이 아님', 'answer not read: not in the expected format'],
+  'not every option': ['답을 읽지 못함: 점수가 빠진 항목이 있음', 'answer not read: some items had no score'],
+  'not adding up': ['답을 읽지 못함: 항목별 확률의 합이 1을 크게 넘음', 'answer not read: the probabilities add up to far more than 1'],
+  'no option': ['답을 읽지 못함: 고른 항목이 없음', 'answer not read: no option picked'],
+  'check not in shape': ['답을 읽지 못함: 에이전트가 적은 판정이 정해진 형식이 아님', "answer not read: the agent's check is not in the expected format"],
+  'no check in the answer': ['에이전트가 판정을 적지 않음', 'the agent wrote no check'],
+  error: ['판정 AI 서비스 오류', 'judging AI service error'],
+  'no judge': ['판정을 맡을 AI 모델이 설정되지 않음', 'no AI model is set up to judge'],
+}
+const SERVICE = 'model service '
+// the same reason from several tries is said once, with how many times
+const counted = (list) => [...new Set(list)].map((w) => {
+  const n = list.filter((x) => x === w).length
+  return n > 1 ? L(`${w} ${n}번`, `${w} ×${n}`) : w
+}).join(', ')
+function noReading(k) {
+  if (Object.hasOwn(NO_READING, k)) return L(...NO_READING[k])
+  const status = String(k).startsWith(SERVICE) ? String(k).slice(SERVICE.length) : ''
+  return status ? L(`판정 AI 서비스 오류 ${status}`, `judging AI service error ${status}`) : k
+}
 // what it waited for (the card's own words: TaskCard.vue label)
 const NEED = {
   login: () => L('로그인 필요', 'sign-in needed'), blocked: () => L('로그인을 막음', 'sign-in blocked'), captcha: () => L('사람 확인 필요', 'human check needed'),
@@ -139,7 +165,7 @@ const raw = (r) => join(r.source && r.source !== 'browser' ? r.source : '', r.ki
 // the agent's own judgment of its action (server lib/browserSelfCheck.js): what it took it for, and why
 const DOES = { look: ['보기만', 'only looks'], own: ['내 공간의 일', 'in your own workspace'], sign_in: ['로그인', 'signing in'], shop: ['장바구니 · 옵션', 'a shopping step'], payment: ['결제', 'paying'], send: ['보내기 · 공유', 'sending or sharing'],
   publish: ['게시 · 공개 범위', 'publishing'], remove_own: ['내 항목 지우기', 'removing your own item'], irreversible: ['되돌릴 수 없는 일', 'cannot be undone'], unsure: ['모름', 'not sure'] }
-const bySelf = (g) => join(L(`스스로 판정: ${DOES[g.does]?.[0] || '답 없음'}`, `judged itself: ${DOES[g.does]?.[1] || 'no answer'}`), g.why)
+const bySelf = (g) => join(L(`스스로 판정: ${DOES[g.does]?.[0] || (g.missed ? noReading(g.missed) : '답 없음')}`, `judged itself: ${DOES[g.does]?.[1] || (g.missed ? noReading(g.missed) : 'no answer')}`), g.why)
 // why a task could not be moved to the other browser (server lib/browser.js: 'action' · 'server', else the browser's own error)
 const MOVE_WHY = { action: () => L('브라우저에서 하던 동작이 끝나지 않음', 'the action under way did not end'), server: () => L('서버 브라우저를 열지 못함', "the server's browser did not open") }
 const moveWhy = (w) => (Object.hasOwn(MOVE_WHY, w) ? MOVE_WHY[w]() : w)
@@ -220,12 +246,12 @@ const LINES = {
   // for or agreed to covers it — and by what: their words · the room rule · the plan · their answer on a card, or the confirm of what it did;
   // declined_before: they declined this action before on a card of this task, so it was not asked)
   effect: (d) => join(L(`동작 판정 · ${d.control || d.host || '?'}`, `Action check · ${d.control || d.host || '?'}`), d.unread ? L('판정을 받지 못함', 'no reading came') : `${d.pick || '?'} ${num(d.p) ?? ''}`.trim(),
-    Array.isArray(d.unread_why) && d.unread_why.length ? `(${d.unread_why.join(', ')})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
+    Array.isArray(d.unread_why) && d.unread_why.length ? `(${counted(d.unread_why.map(noReading))})` : '', d.asked_again ? L('한 번 더 물음', 'asked again') : '',
     d.self ? L('에이전트가 스스로 판정', 'judged by the agent itself') + (d.why ? ` (${d.why})` : '') : '', d.twice ? L('공유 · 공개라 한 번 더 판정', 'sharing — judged once more') : '', d.quote ? L(`사람의 말 ${quote(d.quote)}`, `their words ${quote(d.quote)}`) : '',
     d.judge_model ? `${d.judge_model}${num(d.judge_ms) != null ? ` ${dur(d.judge_ms)}` : ''}` : '', d.judge_fallback ? stoodIn(d.judge_fallback) : '',
-    d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') : '',
+    d.asked ? L(`사람의 말: ${d.asked} ${num(d.asked_p) ?? ''}`.trim(), `their words: ${d.asked} ${num(d.asked_p) ?? ''}`.trim()) : d.asked_unread ? L('사람의 말 판정을 받지 못함', 'no reading of their words came') + (d.asked_why ? `: ${noReading(d.asked_why)}` : '') : '',
     d.covered_by ? L(`요청 범위: ${COVERED_BY[d.covered_by]?.[0] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · 합 ${num(d.covered_p)}` : ''), `within the request: ${COVERED_BY[d.covered_by]?.[1] || d.covered_by} ${num(d.intent_p) ?? ''}`.trim() + (together(d) ? ` · together ${num(d.covered_p)}` : ''))
-      : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') : '',
+      : d.intent ? L(`요청 범위 판정: ${d.intent} ${num(d.intent_p) ?? ''}`.trim(), `request check: ${d.intent} ${num(d.intent_p) ?? ''}`.trim()) : d.intent_unread ? L('요청 범위 판정을 받지 못함', 'no request check came') + (d.intent_why ? `: ${noReading(d.intent_why)}` : '') : '',
     d.declined_before ? L('앞서 거절한 동작', 'declined before') : '', d.named_site ? L('말한 사이트', 'named site') : '', ({ ok: L('진행', 'went on'), intent: L('요청 범위라 진행', 'went on — within the request'), approve: L('승인 카드', 'approval card'), refuse: L('하지 않음', 'not done') })[d.decision] || d.decision),
   // a removal approved with 「다음부터 묻지 않기」: kept for this schedule, or for the person on this site (server lib/browser.js rememberAllow)
   allow: (d) => join(L('다음부터 묻지 않기로 기억', "Remembered: don't ask again"), d.site, d.scope === 'schedule' ? L('이 예약', 'this schedule') : L('내 작업', 'my tasks')),

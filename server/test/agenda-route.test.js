@@ -31,7 +31,7 @@ after(() => pool.end().catch(() => {}))
 const CASES = JSON.parse(fs.readFileSync(new URL('./agenda-route-cases.json', import.meta.url), 'utf8'))
 const KEY = 'kakao-rest-test-0000000000aa'
 const TMAP = 'tmap-app-test-0000000000bb'
-const plan = (o = {}) => ({ id: 'p1', title: '시니어그룹 모임', location: '강남역 스타벅스', link: '', notes: '', participants: ['u1', 'u2'], dismissedBy: [], status: 'active', placeNav: {}, ...o })
+const plan = (o = {}) => ({ id: 'p1', title: '자문단 모임', location: '강남역 스타벅스', link: '', notes: '', participants: ['u1', 'u2'], dismissedBy: [], status: 'active', placeNav: {}, ...o })
 const C = (i, name, o = {}) => ({ id: String(1000 + i), name, addr: `서울 강남구 강남대로 ${390 + i}`, cat: '음식점 > 카페', lat: 37.49 + i / 1000, lon: 127.02 + i / 1000, ...o })
 
 // a fake Kakao Local: what it was asked (url · header), what it answers

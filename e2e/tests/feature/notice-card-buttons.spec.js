@@ -25,7 +25,7 @@ const AWAY = crypto.randomUUID()
 const NOTES = {} // title → {type, url, level}
 // each notice's title → every button its card has, besides 「닫기」 (in the order shown)
 const CARDS = {
-  '1시간 뒤 · 시니어그룹 모임': ['길 안내', '열기'],
+  '1시간 뒤 · 자문단 모임': ['길 안내', '열기'],
   '1시간 뒤 · 주간 회의': ['열기'], // online: nowhere to go
   '오늘 오후 12:00 · 점심': ['열기'], // two plans agreed in one message: which one is not known
   '지금 출발 · 현장 점검': ['길 안내', '받음', '열기'], // urgent
@@ -48,15 +48,15 @@ test.beforeAll(async () => {
   for (const p of [HY, SY]) await S.join(p)
   await clean()
   for (const p of [HY, SY]) await S.api(p.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } })
-  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id], title: '시니어그룹' } })).id
+  ROOM = (await S.api(HY.token, '/team/threads', { method: 'POST', body: { members: [SY.id], title: '자문단' } })).id
 
   const plan = async (msg, title, location, when, answer) => {
     const [r] = await S.q(`insert into pro_agenda_items (tenant_id, source_kind, room_id, message_ids, source, title, starts_at, tz, location, audience, participants)
                            values ($1,'room',$2,$3,$4,$5,$6,'Asia/Seoul',$7,'room',$8) returning id`,
-    [TENANT, ROOM, [msg], { title: '시니어그룹' }, title, at(...when), location, [HY.id, SY.id]])
+    [TENANT, ROOM, [msg], { title: '자문단' }, title, at(...when), location, [HY.id, SY.id]])
     await S.api(HY.token, `/agenda/${r.id}/place`, { method: 'POST', body: answer })
   }
-  await plan('m-meet', '시니어그룹 모임', '강남역 스타벅스', [2, '15:00'], { query: '강남역 스타벅스' })
+  await plan('m-meet', '자문단 모임', '강남역 스타벅스', [2, '15:00'], { query: '강남역 스타벅스' })
   await plan('m-zoom', '주간 회의', 'Zoom', [1, '10:00'], { none: true })
   await plan('m-site', '현장 점검', '역삼역', [3, '10:00'], { query: '역삼역' })
   await plan('m-two', '점심', '선릉역', [4, '12:00'], { query: '선릉역' })
@@ -68,7 +68,7 @@ test.beforeAll(async () => {
   await S.q(`insert into pro_agenda_trips (tenant_id, item_id, user_id, version, state, needs, odds, base) values ($1,$2,$3,1,'open',array['lodging','transport'],'{}'::jsonb,'Seoul, KR')`, [TENANT, TRIP, HY.id])
 
   const note = (type, title, url, level) => { NOTES[title] = { type, url, level } }
-  note('agenda', '1시간 뒤 · 시니어그룹 모임', `/pro/team/${ROOM}/m-meet`)
+  note('agenda', '1시간 뒤 · 자문단 모임', `/pro/team/${ROOM}/m-meet`)
   note('agenda', '1시간 뒤 · 주간 회의', `/pro/team/${ROOM}/m-zoom`)
   note('agenda', '오늘 오후 12:00 · 점심', `/pro/team/${ROOM}/m-two`)
   note('agenda', '지금 출발 · 현장 점검', `/pro/team/${ROOM}/m-site`, 'urgent')
@@ -161,7 +161,7 @@ test('F-NCB-01 카드 종류마다 제 단추가 모두, 제 단추만 나온다
 
 for (const theme of ['light', 'dark']) {
   test(`F-NCB-02 390 ${theme}: 「길 안내」 · 「받음」 · 「열기」가 겹치거나 잘리지 않는다`, async ({ browser }) => {
-    const cards = { plan: '1시간 뒤 · 시니어그룹 모임', urgent: '지금 출발 · 현장 점검', trip: '출장 준비 · 리더십 특강' }
+    const cards = { plan: '1시간 뒤 · 자문단 모임', urgent: '지금 출발 · 현장 점검', trip: '출장 준비 · 리더십 특강' }
     const p = await home(browser, Object.values(cards), theme)
     for (const [name, title] of Object.entries(cards)) {
       const card = cardOf(p, title)
