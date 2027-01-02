@@ -148,9 +148,9 @@ export async function plan({ board, text, sk, call, owner = false, today = board
 }
 
 // POST /threads/:id/board/say {text, rev, ops?} → { ops, note, asks? }. ops: the changes on the person's screen that are not saved — a draft's, before the
-// goals are set, or their own. What comes back goes after them
+// goals are set (none on a board nothing was written on yet, and no rev), or their own. What comes back goes after them
 export async function say(user, threadId, { text, rev, ops } = {}, { call = forProject(threadId, chatJson) } = {}) {
-  const now = await B.readFor(user.id, threadId), draft = now.empty && Array.isArray(ops) && ops.length > 0
+  const now = await B.readFor(user.id, threadId), draft = now.empty && Array.isArray(ops) && (ops.length > 0 || !rev)
   if (!(now.empty ? now.canEdit : now.canPlan)) throw fail(403, L('프로젝트 주인이나 계획 관리를 맡은 사람만 고칠 수 있어요.', "Only the project's owner, or someone the owner gave the plan to, can change this."), 'not_planner')
   const sk = await goalsSkill(), max = sk.rules.say?.chars || SAY.chars, words = String(text ?? '').trim()
   if (!words) throw fail(400, L('무엇을 바꿀지 적어 주세요.', 'Write what to change.'), 'no_text')

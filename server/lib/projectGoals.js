@@ -590,14 +590,9 @@ async function stateFor(r, threadId, extra = {}) {
   set.wires = set.wires.map((w) => (used.has(w.id) ? { ...w, practices: used.get(w.id) } : w))
   return { ...base, ...(r.isOwner ? set : forMember(set, await SRC.openTo(r.userId, threadId, set))), next: nextOf(row.doc, items, { today, stuckDays: R.stuckDays }), ...draft, history: await historyOf(threadId, R.keepRows) }
 }
-export async function readFor(userId, threadId, { call } = {}) {
-  const r = await roomFor(userId, threadId)
-  // (a project from before the goals: read once when its owner first opens it, as the milestones are. Not one
-  // without a row: opening writes nothing — its first change, or the owner's next turn, comes first)
-  if (r.isOwner && r.project && !filling.has(threadId) && !failing(`fill:${threadId}`) && !(await rowOf(r.ownerId, threadId)) && await PMS.lastMessageId(threadId)) fillOnce({ user: { id: userId }, threadId, call })
-  const busy = filling.has(threadId) || (!!r.project && !!(await load(q, threadId, config.tenantId))?.filling)
-  return stateFor(r, threadId, busy ? { filling: true } : {})
-}
+// What is kept, and nothing else: opening a project asks no model and starts no reading (change goals-show-stored). A draft is looked for when a project is
+// made and after a turn of it (fillOnce · afterTurn), or when its owner asks for one on the board (lib/projectGoalJobs.js)
+export const readFor = async (userId, threadId) => stateFor(await roomFor(userId, threadId), threadId)
 
 // ---------- what the model reads ----------
 // more({refs, note}) → blocks put before the messages: what 「목표 정하기」 reads besides (lib/projectGoalStart.js — topics, files); then what is not a

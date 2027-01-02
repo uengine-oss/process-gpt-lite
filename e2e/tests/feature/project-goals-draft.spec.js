@@ -164,7 +164,8 @@ async function panel(p, id) {
 // the group again, in the same page (the pile's box puts itself away when the sheet opens)
 const group = async (p) => { await p.waitForTimeout(700); const g = p.locator('[data-test="project-goals"]:visible').first(); if (!(await g.count())) await T(p, 'pile').click({ force: true }); await g.waitFor(); return g }
 const rows = (p) => p.locator('[data-test="project-board"] [data-row]')
-const begin = async (g) => g.locator('[data-test="goals-start"]').click()
+// 「목표 정하기」 opens the board; the reading begins when it is chosen there (change goals-show-stored)
+const begin = async (g) => { await g.locator('[data-test="goals-start"]').click(); await g.page().locator('[data-test="goals-make-draft"]').click() }
 const goals = async (id) => S.api(OWNER.token, `/threads/${id}/goals`)
 
 test('F-PGO-16 모델이 오래 걸려도 근거가 붙은 첫 초안이 온다 → 빈 칸만 묻고 → 정한다', async ({ browser }) => {

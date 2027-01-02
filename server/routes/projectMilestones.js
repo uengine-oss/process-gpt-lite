@@ -1,5 +1,5 @@
 // 프로젝트 마일스톤(lib/projectMilestones.js): the room's key dates — read by its owner and the people in the project (a project they cannot
-// read is 404), filled once when its owner first opens a project with none, one item added, changed (its name, first and last day) or taken
+// read is 404; only what is kept — opening asks no model), one item added, changed (its name, first and last day) or taken
 // out on the panel, a change taken back from its chip or the panel. :item — the id the list gives (an 8-character one or a uuid). The owner changes any item; someone in the project adds, and changes or
 // takes out what they added (403 not_yours otherwise — 2026-12-07 change milestone-end-date-edit).
 import express from 'express'

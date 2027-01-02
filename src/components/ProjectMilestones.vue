@@ -32,23 +32,17 @@ const id = computed(() => (props.thread?.kind === 'project' ? props.thread.id : 
 const data = ref(null)
 const err = ref('')
 const el = ref(null)
-let retry = null
-let tries = 0
 
 async function load() {
   const at = id.value
-  clearTimeout(retry)
   if (!at) { data.value = null; return }
   const r = await app.projectMilestones(at).catch(() => null)
   if (id.value !== at) return
   data.value = r
-  // (filled now in the background: the room hears projectMilestones when they are there — a fill that failed says nothing, so ask again a
-  // few times)
-  if (r?.filling && tries < 3) { tries += 1; retry = setTimeout(load, 15000) }
 }
 watch(() => [id.value, app.milestonesTick[id.value] || 0], load, { immediate: true })
-watch(id, () => { tries = 0; open.value = false; adding.value = false; editing.value = null; undo.value = null; err.value = '' })
-onBeforeUnmount(() => { clearTimeout(retry); clearTimeout(undoTimer) })
+watch(id, () => { open.value = false; adding.value = false; editing.value = null; undo.value = null; err.value = '' })
+onBeforeUnmount(() => clearTimeout(undoTimer))
 
 const items = computed(() => data.value?.items || [])
 const today = computed(() => data.value?.today || localDay())
@@ -294,8 +288,7 @@ watch(() => app.milestonesFocus, async (f) => {
     </ul>
     <button v-if="view.more" class="fold press" data-test="milestone-more" @click="open = true">{{ view.more }}개 더 보기</button>
     <button v-if="open && foldable" class="fold press" data-test="milestone-fold" @click="open = false"><Icon name="chevron" :size="12" class="chev up" />접기</button>
-    <p v-if="!items.length && data.filling" class="empty" data-test="milestones-filling">대화와 메일에서 날짜를 찾고 있어요…</p>
-    <p v-else-if="!items.length && !data.filling" class="empty" data-test="milestones-empty">대화나 메일에 날짜가 나오면 여기에 모여요.</p>
+    <p v-if="!items.length" class="empty" data-test="milestones-empty">대화나 메일에 날짜가 나오면 여기에 모여요.</p>
     <p v-if="undo" class="undo" role="status" data-test="milestone-undo-line"><span>마일스톤에서 뺐어요</span><button class="ub press" data-test="milestone-undo" @click="undoRemove">되돌리기</button></p>
     <small v-if="err" class="err" role="alert" data-test="milestone-error">{{ err }}</small>
     </div>

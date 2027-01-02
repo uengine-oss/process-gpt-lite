@@ -691,7 +691,7 @@ export async function make(user, id, body = {}, deps = {}) {
 
 // 프로젝트 마일스톤(lib/projectMilestones.js — 2026-12-06 change project-milestones): the project's key dates, filled once it is made, from what
 // it was made from — the card (its name, purpose, background) and, for a mail's, that mail's body (read from the owner's mailbox) — beside the
-// room's first messages. In the background: the page that opens the project meanwhile waits for the same fill (fillOnce), and the room hears
+// room's first messages. In the background: the page that opens the project meanwhile shows what is kept, and the room hears
 // projectMilestones when they are there. deps.milestones: false — not asked; milestoneCall · milestoneDeps — its model and its mail reader (tests)
 function fillMilestones(user, project, c, card, deps = {}) {
   if (deps.milestones === false) return

@@ -4,14 +4,14 @@
 // 사람 · 회사 · 메일은 지어낸 것이다(정하윤 · 서하린 · 윤지후, 교육운영팀 박서준).
 //   PMS-I-01 메일에서 시작한 프로젝트: 「만들기」 뒤 한 번 채움 — 모델이 카드(이름 · 목적)와 받은 메일 본문(자료로만)을 읽고, 확신이 낮은 것은 넣지 않고,
 //           메일에서 온 항목은 그 메일을 가리킴 · 「마일스톤을 채웠어요」 칩 · 방에 projectMilestones 소식 · 열어 봐도 다시 채우지 않음
-//   PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 한 번(동시에 둘이 열어도 모델 한 번) · 줄마다 누가 언제 · 근거 메시지 ·
+//   PMS-I-02 목록이 없는 기존 프로젝트: 열어도 모델을 부르지 않음(2027-01-01 goals-show-stored 바뀜 — 전에는 처음 열 때 채웠다) · 주인의 다음 턴 뒤 한 번 · 줄마다 누가 언제 · 근거 메시지 ·
 //           함께하는 사람은 읽되 남(AI · 주인)의 항목은 못 고침(403 — 2026-12-07 바뀜) · 모르는 사람 404
 //   PMS-I-03 턴 뒤 고치기: 앞단 계획이 dates 라고 하면 그 뒤의 메시지만 읽고 고침(칩) · dates 가 아니고 턴이 몇 번 안 됐으면 부르지 않음
 //   PMS-I-04 말로 고치기: 방 판정의 보기에 milestone · 고른 말은 에이전트 없이 칩으로 끝 · 사람이 넣은 항목은 고정 · 「하루 미뤄」는 그 항목을 옮김 ·
 //           그 턴 뒤에 다시 읽지 않음
 //   PMS-I-05 마일스톤 + 지금 할 일(work): 칩과 함께 에이전트에게도 · 판정이 milestone 이어도 모델이 바꿀 것이 없다고 하면(none) 보통 길
 //   PMS-I-06 되돌리기 · 패널: 칩의 되돌리기(맨 위면 앞 행으로, 아니면 그 변경만) · 두 번 409 · 더하기(400 · 409) · 빼기 · 기록 되돌리기 · 바뀐 기록
-//   PMS-I-07 실패: 모델 답이 JSON 이 아니면 쉬었다가(그동안 열어도 다시 묻지 않음) · 목록은 빈 채
+//   PMS-I-07 실패: 모델 답이 JSON 이 아니면 쉬었다가(그동안 턴이 끝나도 다시 묻지 않음) · 목록은 빈 채
 //   PMS-I-08 원칙(계획) 행과 섞이지 않음: 같은 note 행이어도 서로의 최신 행 · 기록 · 지우기에 들지 않고, 채팅 목록에도 보이지 않음
 //   PMS-I-09 (2026-12-07 milestone-end-date-edit) 끝 날짜 · 고치기 · 누가: 주인이 끝 날짜를 넣어 더함 · 줄을 고침(이름 · 시작 · 끝, 끝 비우기) → 방에 칩
 //           「마일스톤을 고쳤어요: …」 · 칩의 되돌리기 · 같은 값은 그대로(same) · 400 · 409 · 함께하는 사람은 더하고 자기 것만 고치고 빼고 되돌림 — 남의 것은 403
@@ -314,7 +314,7 @@ test('PMS-I-01 메일에서 시작한 프로젝트: 만들면 한 번 채움 —
 // ---------- PMS-I-02 ----------
 let tid = null
 let resultMsg = null
-test('PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 한 번(둘이 동시에 열어도) · 줄마다 누가 언제 · 근거 메시지 · 함께하는 사람은 남의 것을 못 고침 · 모르는 사람 404', { skip: !db && 'no database' }, async () => {
+test('PMS-I-02 목록이 없는 기존 프로젝트: 열어도 모델을 부르지 않음 · 주인의 다음 턴 뒤 한 번(둘이 겹쳐도) · 줄마다 누가 언제 · 근거 메시지 · 함께하는 사람은 남의 것을 못 고침 · 모르는 사람 404', { skip: !db && 'no database' }, async () => {
   const { me, other, stranger } = await setup()
   tid = await room(me, '하반기 교육 결과 보고')
   resultMsg = await say(tid, 'user', `${ko(D(5))} 오후 3시에 결과 보고가 있어요.`)
@@ -325,10 +325,12 @@ test('PMS-I-02 목록이 없는 기존 프로젝트: 주인이 처음 열 때 �
   try {
     const both = await Promise.all([call(me, 'GET', `/threads/${tid}/milestones`), call(me, 'GET', `/threads/${tid}/milestones`)])
     assert.deepEqual(both.map((x) => x.status), [200, 200])
-    assert.ok(both.every((x) => x.body.filling === true && x.body.items.length === 0), '채우는 중이라고')
-    assert.ok(await until(() => PMS.rowOf(me.id, tid)))
+    assert.ok(both.every((x) => x.body.filling === undefined && x.body.items.length === 0), '저장된 것만: 비었다')
+    assert.deepEqual([PMS._test.filling.size, llm.fill.length, await PMS.rowOf(me.id, tid)], [0, f0, null], '열어도 모델을 부르지 않고 아무것도 쓰지 않는다')
+    await Promise.all([PMS.afterTurn({ user: me, threadId: tid }), PMS.afterTurn({ user: me, threadId: tid })])
+    assert.ok(await PMS.rowOf(me.id, tid))
   } finally { script.delay.fill = 0 }
-  assert.equal(llm.fill.length, f0 + 1, '둘이 열어도 모델은 한 번')
+  assert.equal(llm.fill.length, f0 + 1, '겹쳐도 모델은 한 번')
   const read = llm.fill.at(-1).user
   assert.match(read, /\[m1 · \d{4}-\d{2}-\d{2}\(.\) \d{2}:\d{2} · 사람\] .+ 오후 3시에 결과 보고가 있어요\./)
   assert.match(read, /\[m2 · .+ · 비서\] 네, 보고 자료를 준비할게요\./)
@@ -519,21 +521,20 @@ test('PMS-I-06 되돌리기 · 패널: 칩 되돌리기(맨 위면 앞 행, 아�
 })
 
 // ---------- PMS-I-07 ----------
-test('PMS-I-07 실패: 모델 답이 JSON 이 아니면 쉬었다가 — 그동안 열어도 다시 묻지 않고, 목록은 빈 채', { skip: !db && 'no database' }, async () => {
+test('PMS-I-07 실패: 모델 답이 JSON 이 아니면 쉬었다가 — 그동안 턴이 끝나도 다시 묻지 않고, 목록은 빈 채', { skip: !db && 'no database' }, async () => {
   const { me } = await setup()
   const t2 = await room(me, '견적 회신')
   await say(t2, 'user', `견적서는 ${ko(D(8))}까지 보내야 해요.`)
   const f0 = llm.fill.length
   script.raw.fill = '마일스톤은 없습니다'
   try {
-    const g = await call(me, 'GET', `/threads/${t2}/milestones`)
-    assert.equal(g.body.filling, true)
-    assert.ok(await until(() => llm.fill.length > f0 && !PMS._test.filling.has(t2)))
+    await PMS.afterTurn({ user: me, threadId: t2 })
+    assert.equal(llm.fill.length, f0 + 1)
   } finally { delete script.raw.fill }
   assert.ok(PMS.failing('fill', t2), '쉰다')
+  await PMS.afterTurn({ user: me, threadId: t2 })
   const again = await call(me, 'GET', `/threads/${t2}/milestones`)
   assert.equal(again.status, 200)
-  assert.equal(again.body.filling, undefined, '쉬는 동안은 채우지 않는다')
   assert.deepEqual(again.body.items, [])
   assert.equal(llm.fill.length, f0 + 1, '다시 묻지 않는다')
   assert.equal(await PMS.rowOf(me.id, t2), null, '빈 행도 쓰지 않는다(다음에 다시)')
@@ -685,4 +686,25 @@ test('PMS-I-10 함께하는 사람의 변경은 남의 것을 밀어내지 않�
   assert.equal(first.status, 200, first.text)
   assert.equal(llm.fill.length, f0 + 1, '주인의 채우기 한 번')
   assert.deepEqual((await items(me, t11)).map((x) => x.title).sort(), ['사전 과제', '오리엔테이션'])
+})
+
+// ---------- PMS-I-11 ---------- (2027-01-01 change goals-show-stored)
+// 여는 것이 더는 채우지 않으므로, 사람이 빈 목록에 먼저 더한 프로젝트도 다음 턴 뒤에 지난 대화를 읽어야 한다(전에는 더한 때까지 읽은 것으로 적어 영영 건너뛰었다)
+test('PMS-I-11 빈 목록에 손으로 먼저 더함: 모델 0번 · 다음 턴 뒤 지난 대화를 읽어 그 위에 더하고, 사람이 넣은 것은 그대로', { skip: !db && 'no database' }, async () => {
+  const { me } = await setup()
+  const t = await room(me, '먼저 더한 일정')
+  await say(t, 'user', `시연은 ${ko(D(9))}이에요.`)
+  const n0 = [llm.fill.length, llm.update.length]
+  await call(me, 'GET', `/threads/${t}/milestones`)
+  assert.equal((await call(me, 'POST', `/threads/${t}/milestones`, { title: '자료 모으기', date: D(4) })).status, 200)
+  await call(me, 'GET', `/threads/${t}/milestones`)
+  assert.deepEqual([llm.fill.length, llm.update.length], n0, '열고 더하는 동안 모델 0번')
+  script.update.push({ add: [{ title: '시연', date: D(9), kind: 'event', from: 'm1', confidence: 0.9 }], change: [], remove: [] })
+  await PMS.afterTurn({ user: me, threadId: t })
+  assert.deepEqual([llm.fill.length, llm.update.length], [n0[0], n0[1] + 1])
+  assert.ok(llm.update.at(-1).user.includes('시연은'), '지난 대화를 읽는다')
+  assert.deepEqual((await items(me, t)).map((x) => [x.title, !!x.pinned]).sort(), [['시연', false], ['자료 모으기', true]])
+  // read once: the next turn without a date asks nothing
+  await PMS.afterTurn({ user: me, threadId: t })
+  assert.equal(llm.update.length, n0[1] + 1)
 })

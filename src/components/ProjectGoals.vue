@@ -4,7 +4,8 @@
 // and the milestones, in the right column's list (ArtifactList.vue, place 'list') or the pile's box (ArtifactStack.vue, place 'pile').
 //   · the next milestone and its day, a strip with one segment a wire, the counts, then the wires still to go — the stuck ones first; one
 //     pressed: the sheet on it (ProjectGoalsSheet.vue, mounted in App.vue: the pile's box puts itself away and the sheet stays)
-//   · nothing set yet: the owner is offered the questions (「목표 정하기」), or the first set the AI found in the conversation (「살펴보기」)
+//   · nothing set yet: that, at once — what is kept is what is shown, and opening this starts no reading (change goals-show-stored). One press and the
+//     board itself is there, empty or with the draft the AI found before (goals/GoalsInterview.vue)
 //   · everyone of the project reads it; only the owner changes anything, and only in the sheet
 // Its head folds it to one row — the counts (src/panelFolds.js, key goals).
 import { computed, watch } from 'vue'
@@ -63,14 +64,10 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
       <template v-if="empty">
         <!-- 「목표 정하기」 goes on behind, also with its window closed (server lib/projectGoalJobs.js) -->
         <button v-if="owner && jobNow && !(jobNow === 'failed' && s.draft)" class="found press" aria-haspopup="dialog" data-test="goals-job" :data-status="s.job.status" @click="show({ view: 'interview' })"><span v-if="jobNow === 'going'" class="spin" aria-hidden="true" /><Icon v-else-if="jobNow === 'failed'" :name="halted ? 'pause' : 'alert'" :size="14" /><span v-else class="spark" aria-hidden="true">✦</span><span class="ft" role="status"><span>{{ { going: '목표 초안을 준비하고 있어요…', failed: halted ? '목표 초안 만들기를 멈췄어요' : '목표 초안을 만들지 못했어요', done: '목표 초안이 준비됐어요' }[jobNow] }}</span><small v-if="jobNow === 'going' && about" data-no-i18n data-test="goals-job-about">{{ about }}</small></span><b>{{ { going: '보기', failed: halted ? '보기' : '까닭 보기', done: '살펴보기' }[jobNow] }}</b></button>
-        <template v-else-if="owner && s.draft">
-          <button class="found press" aria-haspopup="dialog" data-test="goals-draft" @click="show({ view: typeof s.draft === 'object' ? 'draft' : 'interview' })"><span class="spark" aria-hidden="true">✦</span><span class="ft">대화에서 목표 초안을 찾았어요</span><b>살펴보기</b></button>
-          <button class="ln own" aria-haspopup="dialog" data-test="goals-start" @click="show({ view: 'interview' })">처음부터 정하기</button>
-        </template>
+        <button v-else-if="owner && s.draft" class="found press" aria-haspopup="dialog" data-test="goals-draft" @click="show()"><span class="spark" aria-hidden="true">✦</span><span class="ft">아직 정하지 않은 목표 초안이 있어요</span><b>살펴보기</b></button>
         <template v-else>
-          <p v-if="s.filling" class="none" role="status" data-test="goals-filling">대화에서 목표를 찾고 있어요…</p>
-          <p v-else class="none" data-test="goals-empty">{{ owner ? '무엇을 이루려는 프로젝트인지 정하면, 어디까지 갖췄는지 여기에 보여요.' : '아직 정한 목표가 없어요. 주인이 정하면 여기에 보여요.' }}</p>
-          <button v-if="owner" class="b go wide press" aria-haspopup="dialog" data-test="goals-start" @click="show({ view: 'interview' })">목표 정하기</button>
+          <p class="none" data-test="goals-empty">{{ owner ? '아직 정한 목표가 없어요. 목표 보드를 열어 바로 적을 수 있어요.' : '아직 정한 목표가 없어요. 주인이 정하면 여기에 보여요.' }}</p>
+          <button v-if="owner" class="b go wide press" aria-haspopup="dialog" data-test="goals-start" @click="show()">목표 정하기</button>
         </template>
       </template>
       <div v-else class="nx">
@@ -141,6 +138,5 @@ function show(o = {}) { app.showGoals(id.value, o); emit('go') }
 .found .spark, .found b { flex: none; color: var(--g-ai); }
 .found .ft { flex: 1; min-width: 0; }
 .found .ft small { display: block; font-size: 12px; color: var(--g-soft); }
-.own { align-self: flex-start; margin: 0 8px; font-size: 12.5px; }
 @media (max-width: 760px) { .ftog, .pb { height: 34px; border-radius: 17px; } .nr { min-height: 46px; } .ask { min-height: 40px; border-radius: 20px; } }
 </style>

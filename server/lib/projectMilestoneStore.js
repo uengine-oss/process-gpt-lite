@@ -149,7 +149,7 @@ export async function recordedChange(tx, st, detail) {
 
 // ---------- the old rows → the tables, and back (server/scripts/project-*-milestones*.mjs) ----------
 // tx: withProject's or runOverProjects' — the project's own company (tx.tenantId), never the request's.
-// moveOne → 'moved' · 'already' · 'nothing' (no old list: it stays unfilled, so its first opening fills it as before) · 'undecided'
+// moveOne → 'moved' · 'already' · 'nothing' (no old list: it stays unfilled, so its owner's next turn fills it) · 'undecided'
 // The newest row's items become the rows, every row's change a record (told, not taken back). A project moved, exported back and moved again
 // keeps its rows: what the old server changed meanwhile is written onto them.
 export async function moveOne(tx) {

@@ -13,7 +13,8 @@
 //   F-PMS-07 휴대폰 390(밝은): 산출물 상자 안 「원칙」 아래에 마일스톤, 옆으로 밀리지 않음, 날짜를 누르면 상자가 닫히고 그 메시지로
 //   F-PMS-08 휴대폰 390(밤 테마): 같은 목록이 밤 색으로, 글이 배경보다 또렷함
 //   F-PMS-09 PC 밤 테마: 패널의 마일스톤, 글이 배경보다 또렷함
-//   F-PMS-10 목록이 없는 기존 프로젝트를 처음 열면 「대화와 메일에서 날짜를 찾고 있어요…」 → 채워지면 그대로 나타남(새로 고치지 않아도)
+//   F-PMS-10 목록이 없는 기존 프로젝트: 여러 번 열어도 모델 0번 · 「찾고 있어요」 없이 빈 말이 바로 → 주인이 한마디 한 뒤 채워지면 그대로 나타남
+//            (2027-01-01 change goals-show-stored 로 바뀜 — 전에는 처음 열 때 찾기 시작했다)
 // 자기 스택(lib/localStack.js: 회사 milestones-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다. 가짜 판정 서버 · 모델 · deepagents 는 이 파일이
 // 빈 포트에 띄운다 — 실제 모델 · 에이전트 · 공용 판정 서버는 부르지 않는다. 지어낸 사람 · 메일: 정하윤, 교육운영팀 박서준.
 //   cd e2e && ~/.claude/tools/lite/reclock.sh run project-milestones -- env RT_WORKERS=1 npx playwright test --project=feature tests/feature/project-milestones.spec.js
@@ -149,7 +150,7 @@ async function room(title, { said = [], items = null } = {}) {
   }
   return { id, ids }
 }
-// (read from its table, not through the page's answer: that one also starts the filling)
+// (read from its table, not through the page's answer)
 const listOf = async (id) => ({ items: await S.q(`select m.title, to_char(m.starts_on, 'YYYY-MM-DD') as date, to_char(m.ends_on, 'YYYY-MM-DD') as end, m.kind, m.pinned, m.created_by_kind as by from pro_project_milestones m where m.project_id=$1 and m.removed_at is null order by m.starts_on`, [id]) })
 async function open(browser, opts, { theme = 'light' } = {}) {
   const ctx = await browser.newContext({ ...opts, baseURL: S.web })
@@ -428,24 +429,27 @@ test('F-PMS-09 PC 밤 테마: 패널의 마일스톤 — 글이 배경보다 또
   expect(p.errors).toEqual([])
 })
 
-test('F-PMS-10 목록이 없는 기존 프로젝트: 처음 열면 「날짜를 찾고 있어요…」 → 채워지면 그대로 나타남', async ({ browser }) => {
+test('F-PMS-10 목록이 없는 기존 프로젝트: 열어도 모델을 부르지 않고 빈 말이 바로 → 다음 턴 뒤 채워지면 그대로 나타남', async ({ browser }) => {
   const r = await room('신제품 발표회', { said: [['user', `발표회는 ${ko(D(14))} 오후 2시예요. 초대장은 ${ko(D(7))}까지 보내야 해요.`], ['agent', '네, 초대장 초안을 준비할게요.']] })
-  script.delay.fill = 2500
   script.fill.push({ milestones: [
     { title: '신제품 발표회', date: D(14), kind: 'event', from: 'm1', confidence: 0.93 },
     { title: '초대장 발송 마감', date: D(7), kind: 'due', from: 'm1', confidence: 0.9 },
   ] })
-  const f0 = llm.fill.length
-  try {
-    const p = await open(browser, DESK)
+  const f0 = llm.fill.length, p = await open(browser, DESK)
+  for (let n = 0; n < 2; n++) {
     await p.goto(`/projects/${r.id}`)
     const g = await milestones(p)
-    await expect(g.locator('[data-test="milestones-filling"]')).toHaveText('대화와 메일에서 날짜를 찾고 있어요…')
-    await expect(rows(g).locator('[data-test="milestone-title"]')).toHaveText(['초대장 발송 마감', '신제품 발표회'], { timeout: 20000 })
-    await expect(g.locator('[data-test="milestones-filling"]')).toHaveCount(0)
-    await expect(row(g, '신제품 발표회').locator('[data-test="milestone-go"]')).toHaveAttribute('title', '대화에서')
-    expect(llm.fill.length).toBe(f0 + 1)
-    await shot(p, 'f-pms-10-filled')
-    expect(p.errors).toEqual([])
-  } finally { script.delay.fill = 0 }
+    await expect(g.locator('[data-test="milestones-empty"]')).toHaveText('대화나 메일에 날짜가 나오면 여기에 모여요.')
+    await expect(p.getByText('찾고 있어요')).toHaveCount(0)
+  }
+  await p.waitForTimeout(1500)
+  expect([llm.fill.length, (await listOf(r.id)).items.length]).toEqual([f0, 0])
+  await shot(p, 'f-pms-10-empty')
+  await send(p, '초대장 문구를 정해 줘')
+  const g = await milestones(p)
+  await expect(rows(g).locator('[data-test="milestone-title"]')).toHaveText(['초대장 발송 마감', '신제품 발표회'], { timeout: 60000 })
+  await expect(row(g, '신제품 발표회').locator('[data-test="milestone-go"]')).toHaveAttribute('title', '대화에서')
+  expect(llm.fill.length).toBe(f0 + 1)
+  await shot(p, 'f-pms-10-filled')
+  expect(p.errors).toEqual([])
 })

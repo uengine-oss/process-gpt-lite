@@ -1,6 +1,6 @@
 // 프로젝트 목표 — 프로젝트 패널의 「목표」와 펼친 화면(change openspec/changes/project-goals-alignment, 스펙 project-goals; 서버 lib/projectGoals.js ·
 // lib/skillFinder.js, 화면 ProjectGoals.vue · ProjectGoalsSheet.vue · goals/*).
-//   F-PGO-01 빈 프로젝트: 「목표 정하기」 → 질문 넷(미리 적힌 답 · 근거) → 「이렇게 이해했어요」에서 고침 → 「이대로 정하기」 → 패널 요약(PC 1280 · 밝은)
+//   F-PGO-01 빈 프로젝트: 「목표 정하기」 → 빈 보드 → 「대화와 문서로 초안 만들기」 → 질문 넷(미리 적힌 답 · 근거) → 「이렇게 이해했어요」에서 고침 → 「이대로 정하기」 → 패널 요약(PC 1280 · 밝은)
 //   F-PGO-02 펼친 화면: 관점 셋 · 줄 일곱의 보드, AI 가 찾은 근거를 「확인」하면 단계 이름이 바뀜 · 「아니에요」는 그 제안을 거둠
 //   F-PGO-03 직접 체크 · 체크 풀기 · 바뀐 기록의 되돌리기 · 목표 고치기
 //   F-PGO-04 대화 한 번 뒤 방에 칩 「목표 · 확인할 것 …」 → 「목표 보기」 → 지금 값 확인 · 근거의 메시지로 감 · 「체크를 풀까요?」
@@ -10,7 +10,7 @@
 //   F-PGO-07 자판만으로: 더미 → 전체 보기 → 화살표 → 확인 → Escape, 초점이 돌아옴
 //   F-PGO-08 휴대폰 390(밝은): 패널 · 카드 아래 펼침 · 옆으로 넘치지 않음
 //   F-PGO-09 밤 테마(PC · 휴대폰): 글이 배경보다 또렷함
-//   F-PGO-10 대화에서 찾은 초안: 「살펴보기」 → 확인 전에는 아무것도 정해지지 않음
+//   F-PGO-10 대화 뒤에 찾아 둔 초안: 「살펴보기」 → 보드에 채워져 보임 · 「비우고 직접 적기」 · 정하기 전에는 아무것도 정해지지 않음
 //   F-PGO-11 영문판: 패널 · 펼친 화면에 한국어 화면 글자가 남지 않음
 //   F-PGO-12 넓은 화면(1728×1117): 오른쪽 목록의 원칙과 마일스톤 사이 · 낮은 화면(1440×800)에서는 한 줄로 접혀 「3 갖춤 · 3 남음 · 1 멈춤」
 //   F-PGO-13 만족시켜야 할 사람: 인터뷰가 역할만 남김(이름 없음) → 주인이 이름을 적고 · 더하고 · 뺌, 함께하는 사람은 읽기만
@@ -18,6 +18,11 @@
 //   F-PGO-15 저장이 테이블이 되기 전에 만든 프로젝트: 막지 않음 — 보기만 하면 아무것도 쓰지 않고, 목표를 정하면 옛 원칙 · 마일스톤이 그대로 남음(PC · 390)
 //   F-PGO-23 초안에서 말로 고치기(저장 전 아무것도 남지 않음) → 정하기 → 계획 고치기 → 되돌리기 · 방의 칩은 저장마다 하나(PC 밝은 · PC 어두운 · 휴대폰)
 //   F-PGO-24 방에서 말로 고치기: 카드로 먼저 보이고 → 「저장」을 눌러야 바뀜(PC · 휴대폰)
+//   F-PGO-26 저장된 것만 바로: 대화가 쌓였지만 목표도 마일스톤도 없는 프로젝트를 주인이 열어도 모델을 부르지 않음(0번) · 「찾고 있어요」 없음 · 누르면 빈 보드
+//            (PC 밝은 · 어두운 · 휴대폰 390 · 펼친 휴대폰 밝은 · 어두운 · 영문)   (change goals-show-stored)
+//   F-PGO-27 빈 보드에서 손으로 처음 정하기: 창을 닫아도 적던 것이 남고, 모델 없이 저장됨
+//   F-PGO-28 「대화와 문서로 초안 만들기」는 보드에서 골라야 시작 · 적어 둔 목표와 확인할 것이 함께 감 · 보드로 돌아와도 적던 것이 남음
+//   F-PGO-29 함께하는 사람: 정한 목표가 없다는 말만, 찾아 둔 초안은 알리지 않음
 // 자기 스택(lib/localStack.js: 회사 project-goals-ui 의 BFF + Vite, 8790 · 5190 부터 빈 포트)을 띄우고 지운다.
 // 대역(진짜가 아닌 것): 모델(질문 · 초안 · 제안 · 순위의 답을 이 파일이 정함) · 판정 서버 · deepagents · 바깥 스킬 목록과 SKILL.md(lib/goalsOutside.mjs) ·
 // GitHub(server/test/fixtures/fakeGithub.mjs). 진짜: BFF · DB · Vite · 화면 · 폴더 가져오기(git). 사람 · 회사는 지어낸 이름이다.
@@ -37,6 +42,8 @@ const expect = expectAt.configure({ timeout: 45_000 })   // (a busy Mac: one sav
 const SHOTS = path.join(REPO, 'openspec/specs/project-goals/e2e/results')
 const DESK = { viewport: { width: 1280, height: 860 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }
+// (a folding phone, opened: wider than a phone and lower than a tablet)
+const FOLD = { ...PHONE, viewport: { width: 884, height: 664 } }
 const NOWHERE = 'http://127.0.0.1:9'
 const TENANT = 'project-goals-ui'
 const PORTS = [Number(process.env.RT_API_FROM) || 8790, Number(process.env.RT_WEB_FROM) || 5190]
@@ -89,7 +96,7 @@ const FIRST = { purpose: { text: '견적 회신을 하루 안에 끝낸다', fro
   goals: DRAFT.goals.map((g) => ({ title: g.title, from: g.from, quote: g.quote, kpi: g.kpi, success: { text: '', from: null, quote: '', question: '무엇을 보면 알 수 있나요?' } })),
   asks: QUESTIONS.questions.slice(1).map((q) => ({ id: q.id, answer: '', from: null, quote: '', question: q.text, hint: q.hint })) }
 const NEED = { need: '이득을 보여 줄 숫자와 사내에 설명할 자료가 없어요', query: 'one pager value proposition' }
-const calls = { interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [], say: [] }
+const calls = { all: 0, interview: 0, draft: [], fill: 0, need: 0, rank: [], update: [], say: [] }
 const fillFinds = new Set()      // project titles whose material holds goals
 const idOf = (text, words) => text.split('\n').find((l) => l.includes(words))?.split(' · ')[0]
 // (a draft is asked for in parts, each with the shape of its own: the whole one here, cut to it)
@@ -122,6 +129,7 @@ function goalsAnswer(sys, user, shape) {
   return null
 }
 function answerLlm(b) {
+  calls.all += 1
   const texts = (b.messages || []).map((m) => (typeof m.content === 'string' ? m.content : ''))
   if (b.logprobs) {
     const pick = [...texts.join('\n').matchAll(/^([A-Z])\) /gm)].map((m) => m[1]).at(-1) || 'A'
@@ -183,7 +191,7 @@ test.beforeAll(async ({ browser }) => {
     res.end(JSON.stringify(r.body || { choices: [{ message: { role: 'assistant', content: r.content }, finish_reason: 'stop' }] }))
   }))
   // (the reading and the draft: the skill's steps through the real tools — what it hands in is FIRST and DRAFT)
-  const agent = await startGoalsAgent({ tools: () => `http://127.0.0.1:${S.apiPort}/mcp/folders`, other: () => '알려 주셔서 고마워요. 정리해 둘게요.', quotes: () => Object.values(SAID).flatMap((t) => t.split(/(?<=\.) /)),
+  const agent = await startGoalsAgent({ before: () => { calls.all += 1 }, tools: () => `http://127.0.0.1:${S.apiPort}/mcp/folders`, other: () => '알려 주셔서 고마워요. 정리해 둘게요.', quotes: () => Object.values(SAID).flatMap((t) => t.split(/(?<=\.) /)),
     first: () => { calls.interview += 1; return FIRST }, frame: (text) => { calls.draft.push(text); return DRAFT }, line: (row) => rowIn(DRAFT, row) })
   servers.push(agent.server)
   GH = await startFakeGithub({ port: freePort(8975, 10) })
@@ -257,6 +265,14 @@ async function panel(p, id = PRJ) {
   await g.waitFor({ timeout: 20_000 })
   return g
 }
+// 「목표 정하기」 → the board, and there 「대화와 문서로 초안 만들기」
+const askDraft = async (p, g, press = (x) => x.click()) => { await press(g.locator('[data-test="goals-start"]')); await expect(T(p, 'project-board')).toBeVisible(); await press(T(p, 'goals-make-draft')) }
+// the owner says something in the room, and the turn ends
+async function turn(p, id, words) {
+  await p.goto(`/projects/${id}`)
+  const box = p.locator('[data-test="chat-composer"] textarea').last()
+  await box.fill(words); await box.press('Enter')
+}
 async function sheet(p, id = PRJ) { const g = await panel(p, id); await g.locator('[data-test="goals-open"]').click(); await expect(T(p, 'project-board')).toBeVisible(); return T(p, 'goals-sheet') }
 // what is kept, as its owner reads it (goals: none while there is only a draft)
 const stored = async (id = PRJ) => { const g = await S.api(HY.token, `/threads/${id}/goals`); return { ...g, goals: g.goals || [] } }
@@ -327,7 +343,7 @@ test('F-PGO-01 빈 프로젝트: 질문 → 이해한 것 → 정하기 → 패�
   await expect(g).toHaveAttribute('data-empty', '1')
   await expect(g.locator('[data-test="goals-empty"]')).toBeVisible()
   await shot(p, 'f-pgo-01-empty')
-  await g.locator('[data-test="goals-start"]').click()
+  await askDraft(p, g)
   await expect(T(p, 'goals-question-text')).toHaveText(QUESTIONS.questions[0].text)
   await expect(T(p, 'goals-answer')).toHaveValue(QUESTIONS.questions[0].suggestion)
   await expect(T(p, 'goals-evidence')).toContainText('시범이 끝나면 하루 안에 나가야 해요')
@@ -702,17 +718,36 @@ test('F-PGO-10 대화에서 찾은 초안은 사람이 정하기 전까지 초�
   fillFinds.add('견적 화면 고치기')
   FOUND = await project('견적 화면 고치기', Object.values(SAID))
   const p = await open(browser, HY, DESK)
+  // (found after a turn, behind: opening the project does not look for it)
+  await turn(p, FOUND, '오늘 회의에서 나온 이야기를 정리해 줘')
+  await expect.poll(async () => (await stored(FOUND)).draft?.goals.length || 0).toBe(2)
   const g = await panel(p, FOUND)
-  await expect(g.locator('[data-test="goals-draft"]')).toBeVisible({ timeout: 30_000 })
+  await expect(g.locator('[data-test="goals-draft"]')).toContainText('아직 정하지 않은 목표 초안이 있어요')
   await shot(p, 'f-pgo-10-found')
   const kept = await stored(FOUND)
   expect([kept.goals.length, kept.draft.goals.length]).toEqual([0, 2])
+  const before = calls.all
   await g.locator('[data-test="goals-draft"]').click()
   await expect(T(p, 'recap-goal')).toHaveCount(2)
+  await expect(T(p, 'goals-not-set')).toContainText('아직 정하지 않은 초안')
+  // the draft is on the board itself, every line of it
+  await card(p, '이해관계자', 1)
+  await expect(chk(p, '결정하는 사람이')).toHaveCount(1)
+  await T(p, 'board-level-close').click()
+  await shot(p, 'f-pgo-10-board')
+  // put away for an empty one — and there again when it is opened anew
+  await T(p, 'goals-clear').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(0)
+  await expect(T(p, 'goals-keep')).toBeDisabled()
+  await card(p, '이해관계자', 1)
+  await expect(T(p, 'board-check')).toHaveCount(0)
+  await T(p, 'board-level-close').click()
+  expect(calls.all).toBe(before)
   await p.keyboard.press('Escape')
   expect((await stored(FOUND)).goals).toHaveLength(0)
   const g2 = await panel(p, FOUND)
   await g2.locator('[data-test="goals-draft"]').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(2)
   await T(p, 'goals-keep').click()
   await expect(T(p, 'goals-interview')).toHaveCount(0)
   await expect(T(p, 'project-board')).toBeVisible()
@@ -817,7 +852,7 @@ test('F-PGO-14 횟수를 넘으면 언제 다시 할 수 있는지 · 지워진 
   await used('interview')
   const q = await open(browser, HY, DESK)
   const g = await panel(q, other)
-  await g.locator('[data-test="goals-start"]').click()
+  await askDraft(q, g)
   await expect(T(q, 'goals-fail')).toContainText('한 시간에 10번까지 할 수 있어요. 40분 뒤에')
   // where it was said is deleted: the confirmed check stands and says so
   await S.q(`delete from pro_messages where thread_id=$1 and content->>'text'=$2`, [PRJ, SAID.who])
@@ -865,7 +900,7 @@ for (const [name, size, title] of [['pc', DESK, '예전 견적 프로젝트'], [
     await expect(T(p, 'pile-plan-edit')).toHaveText('고치기 · 바뀐 기록')
     expect(await rowsOf(id), '보기만 해서는 아무것도 쓰지 않는다').toEqual([])
     await panel(p, id)
-    await g.locator('[data-test="goals-start"]').click()
+    await askDraft(p, g)
     await expect(T(p, 'first-goal')).toHaveCount(2)
     await expect(T(p, 'first-purpose-text')).toHaveValue('견적 회신을 하루 안에 끝낸다')
     await T(p, 'goals-make').click()
@@ -894,7 +929,7 @@ for (const [name, view, theme] of [['pc', DESK, 'light'], ['night', DESK, 'dark'
   await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT])
   const id = await project(`새 시범 ${name}`, Object.values(SAID)), p = await open(browser, HY, view, { theme })
   const pic = (n) => shot(p, `f-pgo-23-${name}-${n}`), press = (x) => (name === 'phone' ? x.tap() : x.click())
-  await press((await panel(p, id)).locator('[data-test="goals-start"]'))
+  await askDraft(p, await panel(p, id), press)
   for (let i = 0; i < 3; i++) await press(T(p, 'goals-next-q'))
   await press(T(p, 'goals-skip'))
   await expect(T(p, 'project-board')).toBeVisible()
@@ -960,5 +995,134 @@ for (const [name, view, theme] of [['pc', DESK, 'light'], ['phone', PHONE, 'dark
   const b = await board()
   expect(level(b), JSON.stringify([b.targets, b.milestones])).toBe(2)
   await shot(p, `f-pgo-24-${name}-saved`)
+  expect(p.errors).toEqual([])
+})
+
+// ---- 저장된 것만 바로 보이고, 목표 정하기는 보드부터 (change goals-show-stored) ----
+// a project with its talk and nothing kept of it: no goals, no milestones (as one from before they were found by themselves)
+async function unread(title, texts = Object.values(SAID)) {
+  const id = await project(title, texts)
+  await S.q('delete from pro_project_milestones where project_id=$1', [id])
+  await S.q('update pro_projects set milestones_ready_at = null, milestones_read_up_to = null where id=$1', [id])
+  return id
+}
+const kept = async (id) => (await S.q('select goals_ready_at, goals_read_up_to, goals_fill_until, milestones_ready_at, (select count(*)::int from pro_project_goal_jobs j where j.project_id = p.id) as jobs, (select count(*)::int from pro_project_changes c where c.project_id = p.id) as changes from pro_projects p where id=$1', [id]))[0]
+const NOTHING = { goals_ready_at: null, goals_read_up_to: null, goals_fill_until: null, milestones_ready_at: null, jobs: 0, changes: 0 }
+for (const [name, view, theme, lang] of [['pc', DESK, 'light'], ['night', DESK, 'dark'], ['phone', PHONE, 'light'], ['phone-night', PHONE, 'dark'], ['fold', FOLD, 'light'], ['fold-night', FOLD, 'dark'], ['en', DESK, 'light', 'en']]) test(`F-PGO-26 열어도 읽지 않고 저장된 것만 바로 보인다 · 누르면 빈 보드가 뜬다 (${name})`, async ({ browser }) => {
+  const id = await unread(lang ? 'Quote pilot' : '견적 자동화 시범'), p = await open(browser, HY, view, { theme, lang }), press = (x) => (view.hasTouch ? x.tap() : x.click())
+  if (lang) await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang } })
+  try {
+    const before = calls.all, g = await panel(p, id)
+    await expect(g.locator('[data-test="goals-empty"]')).toBeVisible()
+    await expect(p.locator('[data-test="milestones-empty"]:visible')).toHaveCount(1)
+    if (!lang) await expect(g.locator('[data-test="goals-empty"]')).toContainText('아직 정한 목표가 없어요')
+    await noSideScroll(p)
+    await shot(p, `f-pgo-26-${name}-panel`)
+    await press(g.locator('[data-test="goals-start"]'))
+    await expect(T(p, 'project-board')).toBeVisible()
+    await expect(p.locator('[data-test="project-board"] [data-row]')).toHaveCount(7)
+    await expect(T(p, 'goals-wait')).toHaveCount(0)
+    await expect(T(p, 'goals-question')).toHaveCount(0)
+    await expect(T(p, 'goals-keep')).toBeDisabled()
+    await noSideScroll(p)
+    await shot(p, `f-pgo-26-${name}-board`)
+    // (long enough for a reading begun behind to have asked)
+    await p.waitForTimeout(2500)
+    await expect(p.getByText('찾고 있어요')).toHaveCount(0)
+    expect(calls.all, '여는 것만으로 모델을 부르지 않는다').toBe(before)
+    expect(await kept(id), '읽기를 시작하지도 않는다').toEqual(NOTHING)
+    if (lang) {
+      const left = await T(p, 'goals-interview').evaluate((root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (/[가-힣]/.test(w.currentNode.data)) out.push(w.currentNode.data.trim()); return out })
+      expect(left).toEqual([])
+    }
+    if (theme === 'dark') for (const x of ['goals-not-set', 'goals-fill-note']) expect(await inkOn(p, T(p, x))).toBeGreaterThan(4.5)
+    expect(p.errors).toEqual([])
+  } finally { if (lang) await S.api(HY.token, '/me/lang', { method: 'PUT', body: { lang: 'ko' } }) }
+})
+
+for (const [name, view] of [['pc', DESK], ['phone', PHONE]]) test(`F-PGO-27 빈 보드에 손으로 적어 처음 정한다 · 모델은 부르지 않는다 (${name})`, async ({ browser }) => {
+  const id = await project(`손으로 정하는 시범 ${name}`, Object.values(SAID)), p = await open(browser, HY, view), press = (x) => (view.hasTouch ? x.tap() : x.click()), before = calls.all
+  await press((await panel(p, id)).locator('[data-test="goals-start"]'))
+  await expect(T(p, 'project-board')).toBeVisible()
+  await press(T(p, 'recap-goal-add'))
+  await T(p, 'goal-form-title').fill('견적 회신을 하루 안에 한다')
+  await press(T(p, 'goal-form-save'))
+  await expect(T(p, 'recap-goal')).toHaveCount(1)
+  await card(p, '일', 1)
+  await press(T(p, 'board-check-add'))
+  await T(p, 'board-check-text').fill('시범을 맡을 사람을 정했어요')
+  await press(T(p, 'board-check-form').locator('button[type="submit"]'))
+  await expect(chk(p, '시범을 맡을 사람을')).toHaveCount(1)
+  await press(T(p, 'board-level-close'))
+  await shot(p, `f-pgo-27-${name}-written`)
+  // closed with it unsaved: nothing is kept in the project, and it is all there when the board is opened again
+  await press(T(p, 'goals-interview-close'))
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
+  expect((await stored(id)).goals).toEqual([])
+  if (!(await p.locator('[data-test="goals-start"]:visible').count())) await T(p, 'pile').click({ force: true })
+  await press(p.locator('[data-test="goals-start"]:visible').first())
+  await expect(T(p, 'recap-goal')).toHaveCount(1)
+  await card(p, '일', 1)
+  await expect(chk(p, '시범을 맡을 사람을')).toHaveCount(1)
+  await press(T(p, 'goals-keep'))
+  await expect(T(p, 'goals-interview')).toHaveCount(0)
+  await expect(T(p, 'project-board')).toBeVisible()
+  const s = await stored(id)
+  expect(s.goals.map((x) => [x.title, x.by])).toEqual([['견적 회신을 하루 안에 한다', 'person']])
+  expect(wire(s, 'work').levels[0].checks.map((c) => [c.text, c.by])).toEqual([['시범을 맡을 사람을 정했어요', 'person']])
+  expect(wire(s, 'team').levels.every((l) => l.checks.length === 1), '적지 않은 줄에는 기본 확인할 것').toBe(true)
+  expect(calls.all).toBe(before)
+  await shot(p, `f-pgo-27-${name}-set`)
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-28 초안 만들기는 보드에서 골라야 시작하고, 적어 둔 것이 함께 간다', async ({ browser }) => {
+  await S.q('delete from pro_project_call_log where tenant_id=$1', [TENANT])
+  const id = await project('초안을 부탁하는 시범', Object.values(SAID)), p = await open(browser, HY, DESK)
+  await (await panel(p, id)).locator('[data-test="goals-start"]').click()
+  await expect(T(p, 'project-board')).toBeVisible()
+  await T(p, 'recap-goal-add').click()
+  await T(p, 'goal-form-title').fill('새 견적 방식을 두 팀에 알린다')
+  await T(p, 'goal-form-save').click()
+  await card(p, '팀', 1)
+  await T(p, 'board-check-add').click()
+  await T(p, 'board-check-text').fill('두 팀의 담당을 적었어요')
+  await T(p, 'board-check-form').locator('button[type="submit"]').click()
+  const before = calls.all
+  await T(p, 'goals-make-draft').click()
+  // (three messages and nothing else: it begins with the questions, and the goal they wrote answers the one about the goals)
+  await expect(T(p, 'goals-question')).toBeVisible()
+  expect(calls.all).toBeGreaterThan(before)
+  await expect(T(p, 'goals-answer')).toHaveValue('새 견적 방식을 두 팀에 알린다')
+  await shot(p, 'f-pgo-28-carried')
+  // back on the board: as it was left
+  await T(p, 'goals-to-board').click()
+  await expect(T(p, 'recap-goal')).toHaveCount(1)
+  await card(p, '팀', 1)
+  await expect(chk(p, '두 팀의 담당을')).toHaveCount(1)
+  await T(p, 'goals-make-draft').click()
+  await expect(T(p, 'goals-question')).toBeVisible()
+  for (let i = 0; i < 3; i++) await T(p, 'goals-next-q').click()
+  await T(p, 'goals-skip').click()
+  await expect(T(p, 'project-board')).toBeVisible()
+  await card(p, '팀', 1)
+  await expect(chk(p, '두 팀의 담당을')).toHaveCount(1)
+  await expect(chk(p, '필요한 역할을 적었어요')).toHaveCount(1)
+  await shot(p, 'f-pgo-28-draft')
+  expect((await stored(id)).goals).toEqual([])
+  expect(p.errors).toEqual([])
+})
+
+test('F-PGO-29 함께하는 사람에게는 정한 목표가 없다는 말만 보이고, 찾아 둔 초안은 알리지 않는다', async ({ browser }) => {
+  fillFinds.add('함께 보는 시범')
+  const id = await project('함께 보는 시범', Object.values(SAID)), o = await open(browser, HY, DESK)
+  await S.q(`insert into pro_project_members (thread_id, user_id, state, invited_by, tenant_id) values ($1,$2,'accepted',$3,$4)`, [id, HR.id, HY.id, TENANT])
+  await turn(o, id, '오늘 회의에서 나온 이야기를 정리해 줘')
+  await expect.poll(async () => (await stored(id)).draft?.goals.length || 0, { timeout: 60_000 }).toBe(2)
+  const p = await open(browser, HR, DESK), before = calls.all, g = await panel(p, id)
+  await expect(g.locator('[data-test="goals-empty"]')).toHaveText('아직 정한 목표가 없어요. 주인이 정하면 여기에 보여요.')
+  for (const x of ['goals-draft', 'goals-start']) await expect(g.locator(`[data-test="${x}"]`)).toHaveCount(0)
+  expect((await S.api(HR.token, `/threads/${id}/goals`)).draft).toBeUndefined()
+  expect(calls.all).toBe(before)
   expect(p.errors).toEqual([])
 })
